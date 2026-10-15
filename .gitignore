@@ -1,0 +1,42 @@
+# Maven
+target/
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+release.properties
+dependency-reduced-pom.xml
+
+# Compilados
+*.class
+*.jar
+*.war
+
+# VS Code
+.vscode/
+.factorypath
+.classpath
+.project
+.settings/
+bin/
+
+# IntelliJ / Eclipse / NetBeans (por si cambias de editor)
+.idea/
+*.iml
+.metadata/
+nbproject/
+
+# Sistema operativo
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Logs
+*.log
+hs_err_pid*
+
+# Datos locales de la aplicación (tu historial personal)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+covers/
