@@ -1,4 +1,4 @@
-package com.esmic;
+package com.checklist;
 
 import java.io.IOException;
 import javafx.fxml.FXML;

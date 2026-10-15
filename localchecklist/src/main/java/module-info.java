@@ -1,7 +1,8 @@
 module com.esmic {
     requires javafx.controls;
     requires javafx.fxml;
+    requires java.sql;
 
-    opens com.esmic to javafx.fxml;
-    exports com.esmic;
+    opens com.checklist to javafx.fxml;
+    exports com.checklist;
 }
