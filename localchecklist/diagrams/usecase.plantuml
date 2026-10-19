@@ -1,0 +1,43 @@
+@startuml usecase
+
+    Actor GeneralUser as gu
+    Actor UserRegister as ur
+    Actor UserNonRegister as unr
+    Actor User as u
+    Actor Admin as a
+
+    (catalogo obras "registrado") as cor
+    (catalogo obras) as co
+    (marcar obra) as ma
+    (Vista obra) as vo
+    (vista reseñas personales) as vr
+
+    cor --|> co
+    gu --> co
+    ur -> cor
+    cor <-- ma : <<exclude>>
+    ma <- (Reseñar) : <<exclude>>
+    ma <- (Valorar) : <<exclude>>
+    ma -> (añadir fecha) : <<include>>
+
+    u --> vo
+    vo -> (ver reseñas publicas) : <<include>>
+    vo -> (ver valoraciones) : <<include>>
+
+    u --> vr
+
+    vr <- (Eliminar reseña) : <<exclude>>
+    vr <-- (Modificar estado reseña) : <<exclude>>
+
+    a --> (vetar usuario)
+    a --> (ver usuarios)
+    
+    a --|> ur
+    u --|> ur
+    unr --|> gu
+    ur --|> gu
+
+    unr -> (registrarse) 
+    unr -> (iniciar sesión)
+
+@enduml

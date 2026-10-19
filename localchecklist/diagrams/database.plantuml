@@ -1,0 +1,85 @@
+@startuml database
+
+    class Artwork {
+        artworkId : int
+        title : String
+        image : image
+    }
+
+    class Franchise {
+        franchiseId : int
+        franchise : String
+    }
+
+    class WhereToSee {
+        whereToSeeId : int
+        whereToSee : String
+    }
+
+    class GamePlatform {
+        gamePlatformId : int
+        gamePlatform : String
+    }
+
+    class AudioVisual {
+        duration : float
+    }
+
+    class Videogame {
+        duration : float
+    }
+
+    class Film {
+
+    }
+
+    class Serie {
+        numSeason : int
+        numEspisode : int
+    }
+
+    class Book {
+        pages : int
+        chapters : int
+        format : BookFormat
+    }
+
+    enum BookFormat {
+        PAPER
+        DIGITAL
+        AUDIOBOOK
+    }
+
+    class View {
+        rating : int
+        review : String
+        state : ViewState
+        beginDate : Date
+        endDate : Date
+    }
+
+    enum ViewState {
+        PENDING
+        WATCHING
+        DONE 
+    }
+
+    class Category {
+        categoryId : int
+        category : String
+    }
+
+    AudioVisual "0..*"--"0..*" WhereToSee
+    Artwork "0..*"---"0..*" Franchise
+    Videogame "0..*"---"0..*" GamePlatform
+    Serie --|> AudioVisual
+    Film --|> AudioVisual
+    AudioVisual --|> Artwork
+    Videogame --|> Artwork
+    Book --|> Artwork
+    Book ..> BookFormat
+    Artwork "0..*"---"0..*"Category
+    View ..> ViewState
+    View "0..*"---"1" Artwork
+
+@enduml
