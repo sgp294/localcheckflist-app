@@ -1,4 +1,4 @@
-module com.esmic {
+module com.checklist {
     requires javafx.controls;
     requires javafx.fxml;
     requires java.sql;
