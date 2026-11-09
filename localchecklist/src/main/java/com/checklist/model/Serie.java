@@ -17,7 +17,6 @@ public class Serie extends AudioVisual{
 
     @Override
     public ArtworkType getType() {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'getType'");
+        return ArtworkType.SERIE;
     }
 }
