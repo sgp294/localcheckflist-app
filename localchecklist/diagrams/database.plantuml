@@ -1,85 +1,148 @@
 @startuml database
 
-    class Artwork {
-        artworkId : int
-        title : String
-        image : image
-    }
+skinparam backgroundColor #F8FAFC
+skinparam shadowing false
+skinparam nodesep 50
+skinparam ranksep 60
+skinparam classAttributeIconSize 0
+skinparam ArrowColor #64748B
+skinparam ArrowThickness 1.2
 
-    class Franchise {
-        franchiseId : int
-        franchise : String
-    }
+skinparam class {
+    BackgroundColor #FFFFFF
+    BorderColor #64748B
+    FontColor #1E293B
+    HeaderBackgroundColor #E2E8F0
+    AttributeFontColor #334155
+}
 
-    class WhereToSee {
-        whereToSeeId : int
-        whereToSee : String
-    }
+skinparam class<<abstract>> {
+    BackgroundColor #DBEAFE
+    BorderColor #3B82F6
+}
 
-    class GamePlatform {
-        gamePlatformId : int
-        gamePlatform : String
-    }
+skinparam class<<junction>> {
+    BackgroundColor #FEF3C7
+    BorderColor #D97706
+}
 
-    class AudioVisual {
-        duration : float
-    }
+' ───────── Núcleo ─────────
+abstract class Artwork <<abstract>> {
+    artworkId : int
+    title : String
+    image : image
+}
 
-    class Videogame {
-        duration : float
-    }
+' ───────── Seguimiento (arriba) ─────────
+class Review {
+    reviewId : int
+    rating : int
+    review : String
+    state : ReviewState
+    beginDate : Date
+    endDate : Date
+}
 
-    class Film {
+enum ReviewState {
+    PENDING
+    WATCHING
+    DONE
+}
 
-    }
+Review "0..*" -down- "1" Artwork
+Review .right.> ReviewState
 
-    class Serie {
-        numSeason : int
-        numEspisode : int
-    }
+' ───────── Categorías (izquierda) ─────────
+class Category {
+    categoryId : int
+    category : String
+}
 
-    class Book {
-        pages : int
-        chapters : int
-        format : BookFormat
-    }
+class CategoryArtwork <<junction>> {
+    categoryId : int
+    artworkId : int
+}
 
-    enum BookFormat {
-        PAPER
-        DIGITAL
-        AUDIOBOOK
-    }
+Category "1" -right- "0..*" CategoryArtwork
+CategoryArtwork "0..*" -right- "1" Artwork
 
-    class View {
-        rating : int
-        review : String
-        state : ViewState
-        beginDate : Date
-        endDate : Date
-    }
+' ───────── Franquicias (derecha) ─────────
+class Franchise {
+    franchiseId : int
+    franchise : String
+}
 
-    enum ViewState {
-        PENDING
-        WATCHING
-        DONE 
-    }
+class FranchiseArtwork <<junction>> {
+    franchiseId : int
+    artworkId : int
+}
 
-    class Category {
-        categoryId : int
-        category : String
-    }
+Artwork "1" -right- "0..*" FranchiseArtwork
+FranchiseArtwork "0..*" -right- "1" Franchise
 
-    AudioVisual "0..*"--"0..*" WhereToSee
-    Artwork "0..*"---"0..*" Franchise
-    Videogame "0..*"---"0..*" GamePlatform
-    Serie --|> AudioVisual
-    Film --|> AudioVisual
-    AudioVisual --|> Artwork
-    Videogame --|> Artwork
-    Book --|> Artwork
-    Book ..> BookFormat
-    Artwork "0..*"---"0..*"Category
-    View ..> ViewState
-    View "0..*"---"1" Artwork
+' ───────── Herencia (debajo de Artwork) ─────────
+class AudioVisual {
+    duration : float
+}
+
+class Videogame {
+    duration : float
+}
+
+class Book {
+    pages : int
+    chapters : int
+    format : BookFormat
+}
+
+enum BookFormat {
+    PAPER
+    DIGITAL
+    AUDIOBOOK
+}
+
+AudioVisual -up-|> Artwork
+Videogame -up-|> Artwork
+Book -up-|> Artwork
+Book .down.> BookFormat
+
+' ───────── Película y serie ─────────
+class Film
+
+class Serie {
+    numSeason : int
+    numEspisode : int
+}
+
+Film -up-|> AudioVisual
+Serie -up-|> AudioVisual
+
+' ───────── Dónde ver (izquierda de AudioVisual) ─────────
+class WhereToSeeAudioVisual <<junction>> {
+    whereToSeeId : int
+    artworkId : int
+}
+
+class WhereToSee {
+    whereToSeeId : int
+    whereToSee : String
+}
+
+WhereToSeeAudioVisual "0..*" -right- "1" AudioVisual
+WhereToSee "1" -down- "0..*" WhereToSeeAudioVisual
+
+' ───────── Plataformas (debajo de Videogame) ─────────
+class GamePlatformVideogame <<junction>> {
+    gamePlatformId : int
+    artworkId : int
+}
+
+class GamePlatform {
+    gamePlatformId : int
+    gamePlatform : String
+}
+
+Videogame "1" -down- "0..*" GamePlatformVideogame
+GamePlatformVideogame "0..*" -down- "1" GamePlatform
 
 @enduml
