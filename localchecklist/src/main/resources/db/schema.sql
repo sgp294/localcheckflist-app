@@ -93,5 +93,3 @@ CREATE TABLE IF NOT EXISTS book_format (
   PRIMARY KEY (artwork_id, format),
   FOREIGN KEY (artwork_id) REFERENCES artwork(artwork_id) ON DELETE CASCADE
 );
-
-COMMIT TRANSACTION;
