@@ -11,21 +11,26 @@ import java.util.List;
 import com.checklist.model.Category;
 
 /**
- * Acceso a la tabla category. Todo el SQL de categorías vive aquí.
+ * Provides data access operations for the {@code category} table.
  *
- * Cada operación tiene dos versiones:
- *  - sin Connection: abre y cierra su propia conexión (uso normal).
- *  - con Connection: usa la que le pasan, para poder participar en una
- *    transacción de otro DAO (por ejemplo, al guardar una obra con sus categorías).
+ * <p>Methods without a {@link Connection} open and close their own connection.
+ * Overloads that accept a connection use the caller-provided connection and can
+ * participate in a transaction managed by another DAO.</p>
  */
 public class CategoryDAO {
 
     private static final String COLUMNAS = "category_id, name";
 
     // ---------------------------------------------------------------
-    // Lectura
+    // Read operations
     // ---------------------------------------------------------------
 
+    /**
+     * Retrieves all categories ordered by name.
+     *
+     * @return all categories
+     * @throws SQLException if a database error occurs
+     */
     public List<Category> findAll() throws SQLException {
         String sql = "SELECT " + COLUMNAS + " FROM category ORDER BY name";
         try (Connection conn = Database.getConnection();
@@ -40,13 +45,27 @@ public class CategoryDAO {
         }
     }
 
-    /** Devuelve la categoría o null si no existe. */
+    /**
+     * Finds a category by its ID.
+     *
+     * @param id the category ID
+     * @return the category, or {@code null} if it does not exist
+     * @throws SQLException if a database error occurs
+     */
     public Category findById(int id) throws SQLException {
         try (Connection conn = Database.getConnection()) {
             return findById(conn, id);
         }
     }
 
+    /**
+     * Finds a category by its ID using the provided connection.
+     *
+     * @param conn the connection to use
+     * @param id the category ID
+     * @return the category, or {@code null} if it does not exist
+     * @throws SQLException if a database error occurs
+     */
     public Category findById(Connection conn, int id) throws SQLException {
         String sql = "SELECT " + COLUMNAS + " FROM category WHERE category_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -57,13 +76,27 @@ public class CategoryDAO {
         }
     }
 
-    /** Busca por nombre sin distinguir mayúsculas. Devuelve null si no existe. */
+    /**
+     * Finds a category by name, ignoring case.
+     *
+     * @param name the category name
+     * @return the category, or {@code null} if it does not exist
+     * @throws SQLException if a database error occurs
+     */
     public Category findByName(String name) throws SQLException {
         try (Connection conn = Database.getConnection()) {
             return findByName(conn, name);
         }
     }
 
+    /**
+     * Finds a category by name using the provided connection, ignoring case.
+     *
+     * @param conn the connection to use
+     * @param name the category name
+     * @return the category, or {@code null} if the name is {@code null} or no category matches
+     * @throws SQLException if a database error occurs
+     */
     public Category findByName(Connection conn, String name) throws SQLException {
         if (name == null) {
             return null;
@@ -78,16 +111,33 @@ public class CategoryDAO {
     }
 
     // ---------------------------------------------------------------
-    // Escritura
+    // Write operations
     // ---------------------------------------------------------------
 
-    /** Inserta una categoría nueva y la devuelve con su id ya asignado. */
+    /**
+     * Inserts a category and returns it with its generated ID.
+     *
+     * @param name the category name
+     * @return the inserted category
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
     public Category insert(String name) throws SQLException {
         try (Connection conn = Database.getConnection()) {
             return insert(conn, name);
         }
     }
 
+    /**
+     * Inserts a category using the provided connection and returns it with its
+     * generated ID.
+     *
+     * @param conn the connection to use
+     * @param name the category name
+     * @return the inserted category
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
     public Category insert(Connection conn, String name) throws SQLException {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("El nombre de la categoría no puede estar vacío");
@@ -108,8 +158,13 @@ public class CategoryDAO {
     }
 
     /**
-     * Busca la categoría por nombre y, si no existe, la crea.
-     * Es el método que usará ArtworkDao al guardar una obra.
+     * Finds a category by name and creates it if it does not exist.
+     * This method can be used by an artwork DAO when saving an artwork.
+     *
+     * @param name the category name
+     * @return the existing or newly created category
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
      */
     public Category findOrCreate(String name) throws SQLException {
         try (Connection conn = Database.getConnection()) {
@@ -117,6 +172,16 @@ public class CategoryDAO {
         }
     }
 
+    /**
+     * Finds a category by name using the provided connection, creating it if it
+     * does not exist.
+     *
+     * @param conn the connection to use
+     * @param name the category name
+     * @return the existing or newly created category
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
     public Category findOrCreate(Connection conn, String name) throws SQLException {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("El nombre de la categoría no puede estar vacío");
@@ -126,7 +191,14 @@ public class CategoryDAO {
         return existente != null ? existente : insert(conn, limpio);
     }
 
-    /** Cambia el nombre de una categoría. Devuelve true si existía. */
+    /**
+     * Updates a category's name.
+     *
+     * @param category the category with the updated name
+     * @return {@code true} if a category with that ID was updated
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the category or its name is null or blank
+     */
     public boolean update(Category category) throws SQLException {
         if (category == null) {
             throw new IllegalArgumentException("La categoría no puede ser null");
@@ -145,8 +217,12 @@ public class CategoryDAO {
     }
 
     /**
-     * Borra una categoría. Gracias a ON DELETE CASCADE también desaparecen
-     * sus filas en artwork_category (las obras no se borran).
+     * Deletes a category. With {@code ON DELETE CASCADE}, its rows in
+     * {@code artwork_category} are also deleted; the artworks themselves remain.
+     *
+     * @param id the category ID
+     * @return {@code true} if a category with that ID was deleted
+     * @throws SQLException if a database error occurs
      */
     public boolean delete(int id) throws SQLException {
         String sql = "DELETE FROM category WHERE category_id = ?";
@@ -158,7 +234,7 @@ public class CategoryDAO {
     }
 
     // ---------------------------------------------------------------
-    // Conversión fila -> objeto
+    // Result-set mapping
     // ---------------------------------------------------------------
 
     private Category deFila(ResultSet rs) throws SQLException {

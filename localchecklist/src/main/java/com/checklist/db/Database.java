@@ -11,9 +11,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
- * Se encarga de tres cosas: saber dónde está el archivo .db, entregar
- * conexiones ya configuradas y crear las tablas la primera vez.
- * No contiene consultas de negocio (eso va en los DAO).
+ * Manages the database file location, provides configured connections, and
+ * initializes the database schema. Business queries belong in the DAOs.
  */
 public final class Database {
 
@@ -23,26 +22,32 @@ public final class Database {
     private static final String URL = "jdbc:sqlite:" + ARCHIVO_DB;
     private static final String RUTA_ESQUEMA = "/db/schema.sql";
 
-    // Clase de utilidad: no se instancia.
+    // Utility class; instances are not needed.
     private Database() {
     }
 
     /**
-     * Abre una conexión nueva con las claves foráneas activadas.
-     * Quien la pida debe cerrarla con try-with-resources.
+     * Opens a new connection with foreign-key enforcement enabled.
+     * The caller is responsible for closing it, preferably with
+     * try-with-resources.
+     *
+     * @return a configured database connection
+     * @throws SQLException if a database connection cannot be opened or configured
      */
     public static Connection getConnection() throws SQLException {
         Connection conn = DriverManager.getConnection(URL);
         try (Statement st = conn.createStatement()) {
-            // SQLite las trae desactivadas: sin esto no funciona ON DELETE CASCADE.
+            // SQLite disables foreign keys by default; cascading deletes depend on this.
             st.execute("PRAGMA foreign_keys = ON");
         }
         return conn;
     }
 
     /**
-     * Crea la carpeta de datos y las tablas si no existen.
-     * Llamar una sola vez al arrancar la aplicación.
+     * Creates the data directory and database tables if they do not exist.
+     * Call once when the application starts.
+     *
+     * @throws IllegalStateException if the data directory or database schema cannot be initialized
      */
     public static void init() {
         try {
@@ -69,7 +74,7 @@ public final class Database {
         }
     }
 
-    /** Lee schema.sql, quita los comentarios y lo parte en sentencias sueltas. */
+    /** Reads {@code schema.sql}, removes comments, and splits it into individual statements. */
     private static String[] leerEsquema() {
         try (InputStream in = Database.class.getResourceAsStream(RUTA_ESQUEMA)) {
             if (in == null) {
@@ -77,10 +82,10 @@ public final class Database {
             }
             String texto = new String(in.readAllBytes(), StandardCharsets.UTF_8);
 
-            // Quitar comentarios de línea (-- ...) para que un ';' dentro de uno no rompa el troceado.
+            // Remove line comments (-- ...) so a semicolon inside one does not break statement splitting.
             texto = texto.replaceAll("--[^\\r\\n]*", "");
 
-            // Partir por ';' y descartar los trozos vacíos.
+            // Split on semicolons and discard empty fragments.
             return java.util.Arrays.stream(texto.split(";"))
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
@@ -90,7 +95,7 @@ public final class Database {
         }
     }
 
-    /** Ruta del archivo .db (útil para mostrarla o hacer copias de seguridad). */
+    /** @return the database file path, useful for display or backups */
     public static Path getArchivoDb() {
         return ARCHIVO_DB;
     }
