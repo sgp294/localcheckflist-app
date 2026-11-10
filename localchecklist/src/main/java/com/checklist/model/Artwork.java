@@ -23,6 +23,10 @@ public abstract class Artwork {
         return artworkId;
     }
 
+    public void setArtworkId(Integer artworkId) {
+        this.artworkId = artworkId;
+    }
+
     public String getTitle() {
         return title;
     }

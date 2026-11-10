@@ -3,12 +3,12 @@ package com.checklist.model;
 import java.util.List;
 
 public class Videogame extends Artwork {
-    float duration;
+    Float duration;
     
     List<GamePlatform> platform;
 
     public Videogame(Integer artworkId, String title, String image, List<Category> categories,
-            List<Franchise> franchises, float duration, List<GamePlatform> platform) {
+            List<Franchise> franchises, Float duration, List<GamePlatform> platform) {
         super(artworkId, title, image, categories, franchises);
         this.duration = duration;
         this.platform = platform;
@@ -19,11 +19,11 @@ public class Videogame extends Artwork {
         return ArtworkType.VIDEOGAME;
     }
 
-    public float getDuration() {
+    public Float getDuration() {
         return duration;
     }
 
-    public void setDuration(float duration) {
+    public void setDuration(Float duration) {
         this.duration = duration;
     }
 

@@ -4,7 +4,7 @@ import java.util.Date;
 
 public class Review {
     private int reviewId;
-    private int rating;
+    private Integer rating;
     private String review;
     private ReviewState state;
     private Date beginDate;
@@ -12,7 +12,7 @@ public class Review {
 
     private Artwork associatedArtwork;
 
-    public Review(int reviewId, int rating, String review, ReviewState state, Date beginDate, Date endDate, Artwork associatedArtwork) {
+    public Review(int reviewId, Integer rating, String review, ReviewState state, Date beginDate, Date endDate, Artwork associatedArtwork) {
         this.reviewId = reviewId;
         this.rating = rating;
         this.review = review;
@@ -26,11 +26,11 @@ public class Review {
         return reviewId;
     }
 
-    public int getRating() {
+    public Integer getRating() {
         return rating;
     }
 
-    public void setRating(int rating) {
+    public void setRating(Integer rating) {
         this.rating = rating;
     }
 
@@ -68,6 +68,10 @@ public class Review {
 
     public Artwork getAssociatedArtwork() {
         return associatedArtwork;
+    }
+
+    public void setAssociatedArtwork(Artwork associatedArtwork) {
+        this.associatedArtwork = associatedArtwork;
     }
 
 }

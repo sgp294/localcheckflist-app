@@ -36,8 +36,9 @@ Desktop.ini
 hs_err_pid*
 
 # Datos locales de la aplicación (tu historial personal)
-#*.db
-#*.db-journal
-#*.sqlite
-#*.sqlite3
-#covers/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3

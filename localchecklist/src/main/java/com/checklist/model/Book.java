@@ -3,11 +3,11 @@ package com.checklist.model;
 import java.util.List;
 
 public class Book extends Artwork {
-    private int numPages;
-    private int numChapters;
+    private Integer numPages;
+    private Integer numChapters;
     private List<BookFormat> formats;
 
-    public Book(Integer artworkId, String title, String image, List<Category> categories, List<Franchise> franchises, int numPages, int numChapters, List<BookFormat> formats) {
+    public Book(Integer artworkId, String title, String image, List<Category> categories, List<Franchise> franchises, Integer numPages, Integer numChapters, List<BookFormat> formats) {
         super(artworkId, title, image, categories, franchises);
         this.numPages = numPages;
         this.numChapters = numChapters;
@@ -19,19 +19,19 @@ public class Book extends Artwork {
         return ArtworkType.BOOK;
     }
 
-    public int getNumPages() {
+    public Integer getNumPages() {
         return numPages;
     }
 
-    public void setNumPages(int numPages) {
+    public void setNumPages(Integer numPages) {
         this.numPages = numPages;
     }
 
-    public int getNumChapters() {
+    public Integer getNumChapters() {
         return numChapters;
     }
 
-    public void setNumChapters(int numChapters) {
+    public void setNumChapters(Integer numChapters) {
         this.numChapters = numChapters;
     }
 
