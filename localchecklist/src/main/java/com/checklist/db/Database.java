@@ -75,6 +75,7 @@ public final class Database {
     }
 
     /** Reads {@code schema.sql}, removes comments, and splits it into individual statements. */
+    /** Loads the schema resource and splits it into executable SQL statements. */
     private static String[] leerEsquema() {
         try (InputStream in = Database.class.getResourceAsStream(RUTA_ESQUEMA)) {
             if (in == null) {

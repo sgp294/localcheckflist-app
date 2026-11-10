@@ -237,6 +237,7 @@ public class CategoryDAO {
     // Result-set mapping
     // ---------------------------------------------------------------
 
+    /** Maps the current result-set row to a category. */
     private Category deFila(ResultSet rs) throws SQLException {
         return new Category(rs.getInt("category_id"), rs.getString("name"));
     }
