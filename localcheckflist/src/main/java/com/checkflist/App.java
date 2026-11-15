@@ -9,6 +9,7 @@ import javafx.stage.Stage;
 import java.io.IOException;
 
 import com.checkflist.db.Database;
+import com.checkflist.ui.MainView;
 
 /**
  * JavaFX App
@@ -20,7 +21,11 @@ public class App extends Application {
     @Override
     public void start(Stage stage) throws IOException {
         Database.init();
-        scene = new Scene(loadFXML("primary"), 640, 480);
+        // scene = new Scene(loadFXML("primary"), 640, 480);
+
+        scene = new Scene(new MainView(), 900, 600);
+        stage.setTitle("CheckFlist");
+        
         stage.setScene(scene);
         stage.show();
     }
