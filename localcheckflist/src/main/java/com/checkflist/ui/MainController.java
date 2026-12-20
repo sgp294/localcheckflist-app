@@ -1,6 +1,12 @@
 package com.checkflist.ui;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
+import com.checkflist.service.ArtworkService;
+import com.checkflist.service.ReviewService;
 
 import javafx.scene.control.Tab;
 import javafx.scene.control.Toggle;
@@ -8,9 +14,8 @@ import javafx.scene.control.Toggle;
 /**
  * Controlador de {@link MainView}.
  *
- * <p>En esta primera fase gestiona el estado de los filtros, garantiza que el
- * selector segmentado siempre tenga una opción activa y actualiza el mensaje
- * de estado vacío mostrado en pantalla.</p>
+ * <p>Gestiona pestañas, selector segmentado, filtros en tiempo real, recálculo
+ * de desplegables y renderizado de tarjetas a partir de los servicios.</p>
  */
 public class MainController {
 
@@ -21,25 +26,24 @@ public class MainController {
     public static final String TODAS_FRANQUICIAS = "Todas las franquicias";
 
     private final MainView vista;
+    private final ArtworkService artworkService;
+    private final ReviewService reviewService;
+    private boolean actualizandoFiltros;
 
     /**
      * Crea el controlador y enlaza los eventos de la vista principal.
      *
      * @param vista vista principal que se va a controlar
+     * @param artworkService servicio de obras
+     * @param reviewService servicio de registros
      */
-    public MainController(MainView vista) {
+    public MainController(MainView vista, ArtworkService artworkService, ReviewService reviewService) {
         this.vista = vista;
-        inicializarFiltros();
+        this.artworkService = artworkService;
+        this.reviewService = reviewService;
+        recargarOpcionesFiltros();
         enlazarEventos();
-        actualizarEstadoVacio();
-    }
-
-    private void inicializarFiltros() {
-        vista.getFiltroCategoria().getItems().setAll(TODAS_CATEGORIAS);
-        vista.getFiltroCategoria().getSelectionModel().selectFirst();
-
-        vista.getFiltroFranquicia().getItems().setAll(TODAS_FRANQUICIAS);
-        vista.getFiltroFranquicia().getSelectionModel().selectFirst();
+        recargar();
     }
 
     private void enlazarEventos() {
@@ -50,30 +54,112 @@ public class MainController {
                 vista.getGrupoModo().selectToggle(restaurar);
                 return;
             }
-            actualizarEstadoVacio();
+            recargar();
         });
 
         vista.getPestanas().getSelectionModel().selectedItemProperty()
-            .addListener((obs, anterior, nueva) -> actualizarEstadoVacio());
+            .addListener((obs, anterior, nueva) -> {
+                recargarOpcionesFiltros();
+                recargar();
+            });
 
         vista.getCampoBusqueda().textProperty()
-            .addListener((obs, anterior, nuevo) -> actualizarEstadoVacio());
+            .addListener((obs, anterior, nuevo) -> recargar());
 
         vista.getFiltroCategoria().valueProperty()
-            .addListener((obs, anterior, nuevo) -> actualizarEstadoVacio());
+            .addListener((obs, anterior, nuevo) -> {
+                if (!actualizandoFiltros) {
+                    recargar();
+                }
+            });
 
         vista.getFiltroFranquicia().valueProperty()
-            .addListener((obs, anterior, nuevo) -> actualizarEstadoVacio());
+            .addListener((obs, anterior, nuevo) -> {
+                if (!actualizandoFiltros) {
+                    recargar();
+                }
+            });
 
         vista.getBotonNuevaObra().setOnAction(evento -> alPulsarNuevaObra());
     }
 
-    private void actualizarEstadoVacio() {
+    private void recargarOpcionesFiltros() {
+        actualizandoFiltros = true;
+        try {
+            ArtworkType tipo = obtenerTipoActivo();
+
+            String categoriaPrevia = vista.getFiltroCategoria().getValue();
+            List<String> opcionesCategoria = new ArrayList<>();
+            opcionesCategoria.add(TODAS_CATEGORIAS);
+            opcionesCategoria.addAll(artworkService.listCategories(tipo));
+            vista.getFiltroCategoria().getItems().setAll(opcionesCategoria);
+            if (categoriaPrevia != null && opcionesCategoria.contains(categoriaPrevia)) {
+                vista.getFiltroCategoria().setValue(categoriaPrevia);
+            } else {
+                vista.getFiltroCategoria().setValue(TODAS_CATEGORIAS);
+            }
+
+            String franquiciaPrevia = vista.getFiltroFranquicia().getValue();
+            List<String> opcionesFranquicia = new ArrayList<>();
+            opcionesFranquicia.add(TODAS_FRANQUICIAS);
+            opcionesFranquicia.addAll(artworkService.listFranchises(tipo));
+            vista.getFiltroFranquicia().getItems().setAll(opcionesFranquicia);
+            if (franquiciaPrevia != null && opcionesFranquicia.contains(franquiciaPrevia)) {
+                vista.getFiltroFranquicia().setValue(franquiciaPrevia);
+            } else {
+                vista.getFiltroFranquicia().setValue(TODAS_FRANQUICIAS);
+            }
+        } finally {
+            actualizandoFiltros = false;
+        }
+    }
+
+    /** Reconsulta el servicio con los filtros actuales y actualiza la cuadrícula. */
+    public void recargar() {
+        ArtworkType tipo = obtenerTipoActivo();
         boolean enPendientes = vista.getBotonPendientes().isSelected();
         String textoBusqueda = vista.getCampoBusqueda().getText();
+        String categoria = vista.getFiltroCategoria().getValue();
+        String franquicia = vista.getFiltroFranquicia().getValue();
+
+        List<Artwork> obras = artworkService.listFiltered(
+                tipo,
+                textoBusqueda,
+                categoria,
+                franquicia,
+                enPendientes);
+
+        if (obras.isEmpty()) {
+            mostrarMensajeVacio(tipo, enPendientes, textoBusqueda, categoria, franquicia);
+            return;
+        }
+
+        boolean mostrarTipo = tipo == null;
+        List<ArtworkCard> tarjetas = new ArrayList<>(obras.size());
+        for (Artwork obra : obras) {
+            int id = obra.getArtworkId();
+            tarjetas.add(new ArtworkCard(
+                    obra,
+                    reviewService.getDisplayedRating(id),
+                    reviewService.getLatestRecordForCard(id, enPendientes),
+                    enPendientes,
+                    mostrarTipo,
+                    this::alAbrirObra));
+        }
+
+        vista.getCuadriculaObras().getChildren().setAll(tarjetas);
+        vista.mostrarCuadricula();
+    }
+
+    private void mostrarMensajeVacio(
+            ArtworkType tipo,
+            boolean enPendientes,
+            String textoBusqueda,
+            String categoria,
+            String franquicia) {
         boolean hayFiltros = (textoBusqueda != null && !textoBusqueda.isBlank())
-            || !TODAS_CATEGORIAS.equals(vista.getFiltroCategoria().getValue())
-            || !TODAS_FRANQUICIAS.equals(vista.getFiltroFranquicia().getValue());
+            || (categoria != null && !TODAS_CATEGORIAS.equals(categoria))
+            || (franquicia != null && !TODAS_FRANQUICIAS.equals(franquicia));
 
         if (hayFiltros) {
             vista.mostrarEstadoVacio(
@@ -83,8 +169,7 @@ public class MainController {
             return;
         }
 
-        ArtworkType tipo = obtenerTipoActivo();
-        String seccion = nombreSeccionPlural(tipo);
+        String seccion = Formats.formatArtworkTypePluralLower(tipo);
         String modo = enPendientes ? "pendientes" : "en el historial";
 
         String titulo = tipo == null
@@ -106,16 +191,8 @@ public class MainController {
         return (ArtworkType) pestana.getUserData();
     }
 
-    private String nombreSeccionPlural(ArtworkType tipo) {
-        if (tipo == null) {
-            return "obras";
-        }
-        return switch (tipo) {
-            case FILM -> "películas";
-            case SERIE -> "series";
-            case VIDEOGAME -> "videojuegos";
-            case BOOK -> "libros";
-        };
+    private void alAbrirObra(Artwork obra) {
+        // Se conectará con la ficha modal de obra en la fase 4.
     }
 
     private void alPulsarNuevaObra() {
