@@ -3,12 +3,16 @@ package com.checkflist.service;
 import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
@@ -27,6 +31,8 @@ public class ArtworkService {
     static {
         SPANISH_COLLATOR.setStrength(Collator.PRIMARY);
     }
+
+    private static final Pattern YEAR_PATTERN = Pattern.compile("^(\\d{4})(?:-(\\d{2}))?(?:-(\\d{2}))?$");
 
     private final InMemoryStore store;
 
@@ -55,6 +61,30 @@ public class ArtworkService {
             String category,
             String franchise,
             boolean pendingOnly) {
+        return listFiltered(type, searchText, category, franchise, null, null, pendingOnly);
+    }
+
+    /**
+     * Devuelve las obras que cumplen los filtros indicados, incluyendo año y
+     * mes opcionales sobre sus registros del modo activo.
+     *
+     * @param type tipo de obra, o {@code null} para incluir todos los tipos
+     * @param searchText texto buscado en el título (sin distinguir mayúsculas)
+     * @param category nombre de categoría a filtrar, o {@code null}/vacío/«Todas…»
+     * @param franchise nombre de franquicia a filtrar, o {@code null}/vacío/«Todas…»
+     * @param year año de 4 cifras, o {@code null} para todos los años
+     * @param month mes de 1 a 12, o {@code null} para todos los meses
+     * @param pendingOnly {@code true} para mostrar pendientes; {@code false} para historial
+     * @return lista filtrada de obras
+     */
+    public List<Artwork> listFiltered(
+            ArtworkType type,
+            String searchText,
+            String category,
+            String franchise,
+            Integer year,
+            Integer month,
+            boolean pendingOnly) {
         String normalizedSearch = InMemoryStore.normalizeKey(searchText);
         String normalizedCategory = isAllFilter(category) ? "" : InMemoryStore.normalizeKey(category);
         String normalizedFranchise = isAllFilter(franchise) ? "" : InMemoryStore.normalizeKey(franchise);
@@ -65,6 +95,9 @@ public class ArtworkService {
                 continue;
             }
             if (!matchesMode(artwork.getArtworkId(), pendingOnly)) {
+                continue;
+            }
+            if (!matchesTime(artwork.getArtworkId(), year, month, pendingOnly)) {
                 continue;
             }
             if (!normalizedSearch.isEmpty()
@@ -80,6 +113,26 @@ public class ArtworkService {
             result.add(artwork);
         }
         return result;
+    }
+
+    /**
+     * Lista los años únicos presentes en las fechas de los registros de las
+     * obras del tipo indicado, ordenados del más reciente al más antiguo.
+     *
+     * @param type tipo de obra, o {@code null} para incluir todas
+     * @return años únicos en orden descendente
+     */
+    public List<Integer> listYears(ArtworkType type) {
+        Set<Integer> years = new TreeSet<>(Comparator.reverseOrder());
+        for (ReviewRecord record : store.records().values()) {
+            Artwork artwork = store.artworks().get(record.artworkId());
+            if (artwork == null || (type != null && artwork.getType() != type)) {
+                continue;
+            }
+            extractYear(record.beginDate()).ifPresent(years::add);
+            extractYear(record.endDate()).ifPresent(years::add);
+        }
+        return new ArrayList<>(years);
     }
 
     /**
@@ -255,6 +308,63 @@ public class ArtworkService {
         }
         // Historial incluye obras terminadas, en curso o recién creadas sin registros.
         return hasHistory || !hasAny;
+    }
+
+    private boolean matchesTime(int artworkId, Integer year, Integer month, boolean pendingOnly) {
+        if (year == null && month == null) {
+            return true;
+        }
+        for (ReviewRecord record : store.records().values()) {
+            if (record.artworkId() != artworkId) {
+                continue;
+            }
+            boolean relevant = pendingOnly
+                    ? record.state() == ReviewState.PENDING
+                    : record.state() != ReviewState.PENDING;
+            if (!relevant) {
+                continue;
+            }
+            if (dateMatches(record.endDate(), year, month) || dateMatches(record.beginDate(), year, month)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean dateMatches(String rawDate, Integer year, Integer month) {
+        if (rawDate == null || rawDate.isBlank()) {
+            return false;
+        }
+        Matcher matcher = YEAR_PATTERN.matcher(rawDate.trim());
+        if (!matcher.matches()) {
+            return false;
+        }
+        int dateYear = Integer.parseInt(matcher.group(1));
+        if (year != null && dateYear != year) {
+            return false;
+        }
+        if (month != null) {
+            String monthGroup = matcher.group(2);
+            if (monthGroup == null) {
+                return false;
+            }
+            int dateMonth = Integer.parseInt(monthGroup);
+            if (dateMonth != month) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private Optional<Integer> extractYear(String rawDate) {
+        if (rawDate == null || rawDate.isBlank()) {
+            return Optional.empty();
+        }
+        Matcher matcher = YEAR_PATTERN.matcher(rawDate.trim());
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        return Optional.of(Integer.parseInt(matcher.group(1)));
     }
 
     private boolean hasCategory(Artwork artwork, String normalizedCategory) {
