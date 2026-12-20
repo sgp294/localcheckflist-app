@@ -6,7 +6,9 @@ import java.util.Optional;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
+import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
+import com.checkflist.service.CatalogEntry;
 import com.checkflist.service.ReviewService;
 
 import javafx.scene.Node;
@@ -86,7 +88,7 @@ public class MainController {
             }
             if (evento.getCode() == KeyCode.N) {
                 evento.consume();
-                alPulsarNuevaObra();
+                alPulsarNuevoRegistro();
             } else if (evento.getCode() == KeyCode.F) {
                 evento.consume();
                 if (vista.estaDetalleAbierto()) {
@@ -178,7 +180,9 @@ public class MainController {
                 }
             });
 
-        vista.getBotonNuevaObra().setOnAction(evento -> alPulsarNuevaObra());
+        vista.getVistaAjustes().setOnHistoryOrderChanged(this::recargar);
+
+        vista.getBotonNuevoRegistro().setOnAction(evento -> alPulsarNuevoRegistro());
     }
 
     private boolean clicDentroDePestana(Object target) {
@@ -264,28 +268,28 @@ public class MainController {
 
         vista.actualizarIndicadorFiltros(contarFiltrosPanelActivos(categoria, franquicia, anio, mes));
 
-        List<Artwork> obras = artworkService.listFiltered(
+        List<CatalogEntry> entradas = artworkService.listEntries(
                 tipo,
                 textoBusqueda,
                 categoria,
                 franquicia,
                 anio,
                 mes,
-                enPendientes);
+                enPendientes,
+                AppPreferences.isHistoryNewestFirst());
 
-        if (obras.isEmpty()) {
+        if (entradas.isEmpty()) {
             mostrarMensajeVacio(tipo, enPendientes, textoBusqueda, categoria, franquicia, anio, mes);
             return;
         }
 
         boolean mostrarTipo = tipo == null;
-        List<ArtworkCard> tarjetas = new ArrayList<>(obras.size());
-        for (Artwork obra : obras) {
-            int id = obra.getArtworkId();
+        List<ArtworkCard> tarjetas = new ArrayList<>(entradas.size());
+        for (CatalogEntry entrada : entradas) {
             tarjetas.add(new ArtworkCard(
-                    obra,
-                    reviewService.getDisplayedRating(id),
-                    reviewService.getLatestRecordForCard(id, enPendientes),
+                    entrada.artwork(),
+                    Optional.ofNullable(entrada.record().rating()),
+                    Optional.of(entrada.record()),
                     enPendientes,
                     mostrarTipo,
                     this::alAbrirObra));
@@ -352,7 +356,7 @@ public class MainController {
 
         String subtitulo = enPendientes
             ? "Las obras que marques como pendientes o en curso aparecerán aquí."
-            : "Usa el botón «Nueva obra» para añadir tu primer título.";
+            : "Usa el botón «Nuevo registro» para añadir tu primer registro.";
 
         vista.mostrarEstadoVacio(titulo, subtitulo);
     }
@@ -380,15 +384,15 @@ public class MainController {
         recargar();
     }
 
-    private void alPulsarNuevaObra() {
+    private void alPulsarNuevoRegistro() {
         Window owner = vista.getScene() != null ? vista.getScene().getWindow() : null;
-        Optional<Artwork> creada = ArtworkFormDialog
-                .forCreate(owner, artworkService, obtenerTipoActivo())
+        ReviewState estadoInicial = vista.getBotonPendientes().isSelected()
+                ? ReviewState.PENDING
+                : ReviewState.DONE;
+        RecordFormDialog
+                .forCreateFromCatalog(owner, artworkService, reviewService, obtenerTipoActivo(), estadoInicial)
                 .showAndReturn();
-        if (creada.isPresent()) {
-            recargarOpcionesFiltros();
-            recargar();
-            alAbrirObra(creada.get());
-        }
+        recargarOpcionesFiltros();
+        recargar();
     }
 }

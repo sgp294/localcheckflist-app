@@ -116,6 +116,99 @@ public class ArtworkService {
     }
 
     /**
+     * Devuelve todas las obras ordenadas alfabéticamente en español.
+     *
+     * @return lista completa de obras
+     */
+    public List<Artwork> listAll() {
+        List<Artwork> result = new ArrayList<>(store.artworks().values());
+        result.sort((a, b) -> SPANISH_COLLATOR.compare(
+                a.getTitle() == null ? "" : a.getTitle(),
+                b.getTitle() == null ? "" : b.getTitle()));
+        return result;
+    }
+
+    /**
+     * Devuelve entradas de catálogo basadas en registros:
+     * <ul>
+     *   <li>En {@code Pendientes}: obras cuyo último registro es
+     *       {@code PENDING} o {@code WATCHING} (una tarjeta por obra,
+     *       mostrando primero las que están en curso).</li>
+     *   <li>En {@code Historial}: una entrada por cada registro {@code DONE},
+     *       ordenadas por fecha de completado (los registros sin fecha al
+     *       final).</li>
+     * </ul>
+     */
+    public List<CatalogEntry> listEntries(
+            ArtworkType type,
+            String searchText,
+            String category,
+            String franchise,
+            Integer year,
+            Integer month,
+            boolean pendingOnly,
+            boolean newestFirst) {
+        String normalizedSearch = InMemoryStore.normalizeKey(searchText);
+        String normalizedCategory = isAllFilter(category) ? "" : InMemoryStore.normalizeKey(category);
+        String normalizedFranchise = isAllFilter(franchise) ? "" : InMemoryStore.normalizeKey(franchise);
+
+        List<CatalogEntry> entries = new ArrayList<>();
+        for (Artwork artwork : store.artworks().values()) {
+            if (type != null && artwork.getType() != type) {
+                continue;
+            }
+            if (!normalizedSearch.isEmpty()
+                    && !InMemoryStore.normalizeKey(artwork.getTitle()).contains(normalizedSearch)) {
+                continue;
+            }
+            if (!normalizedCategory.isEmpty() && !hasCategory(artwork, normalizedCategory)) {
+                continue;
+            }
+            if (!normalizedFranchise.isEmpty() && !hasFranchise(artwork, normalizedFranchise)) {
+                continue;
+            }
+
+            if (pendingOnly) {
+                Optional<ReviewRecord> latestOpt = store.records().values().stream()
+                        .filter(r -> r.artworkId() == artwork.getArtworkId())
+                        .max(Comparator.comparingLong(ReviewRecord::creationOrder));
+                if (latestOpt.isPresent()) {
+                    ReviewRecord latest = latestOpt.get();
+                    boolean isActive = latest.state() == ReviewState.PENDING
+                            || latest.state() == ReviewState.WATCHING;
+                    if (isActive && recordMatchesTime(latest, year, month)) {
+                        entries.add(new CatalogEntry(artwork, latest));
+                    }
+                }
+            } else {
+                for (ReviewRecord record : store.records().values()) {
+                    if (record.artworkId() != artwork.getArtworkId()) {
+                        continue;
+                    }
+                    if (record.state() == ReviewState.DONE && recordMatchesTime(record, year, month)) {
+                        entries.add(new CatalogEntry(artwork, record));
+                    }
+                }
+            }
+        }
+
+        if (pendingOnly) {
+            entries.sort((a, b) -> {
+                int rankA = a.record().state() == ReviewState.WATCHING ? 0 : 1;
+                int rankB = b.record().state() == ReviewState.WATCHING ? 0 : 1;
+                int cmp = Integer.compare(rankA, rankB);
+                if (cmp != 0) {
+                    return cmp;
+                }
+                return Long.compare(b.record().creationOrder(), a.record().creationOrder());
+            });
+        } else {
+            entries.sort((a, b) -> compareByCompletionDate(a.record(), b.record(), newestFirst));
+        }
+        return entries;
+    }
+
+    /**
      * Lista los años únicos presentes en las fechas de los registros de las
      * obras del tipo indicado, ordenados del más reciente al más antiguo.
      *
@@ -329,6 +422,51 @@ public class ArtworkService {
             }
         }
         return false;
+    }
+
+    private boolean recordMatchesTime(ReviewRecord record, Integer year, Integer month) {
+        if (year == null && month == null) {
+            return true;
+        }
+        return dateMatches(record.endDate(), year, month) || dateMatches(record.beginDate(), year, month);
+    }
+
+    private int compareByCompletionDate(ReviewRecord a, ReviewRecord b, boolean newestFirst) {
+        int[] dateA = parseSortableDate(a);
+        int[] dateB = parseSortableDate(b);
+        boolean hasA = dateA != null;
+        boolean hasB = dateB != null;
+
+        if (hasA != hasB) {
+            // Los registros sin fecha van siempre al final.
+            return hasA ? -1 : 1;
+        }
+        if (hasA) {
+            for (int i = 0; i < 3; i++) {
+                int cmp = newestFirst
+                        ? Integer.compare(dateB[i], dateA[i])
+                        : Integer.compare(dateA[i], dateB[i]);
+                if (cmp != 0) {
+                    return cmp;
+                }
+            }
+        }
+        return Long.compare(b.creationOrder(), a.creationOrder());
+    }
+
+    private int[] parseSortableDate(ReviewRecord record) {
+        String raw = !record.endDate().isEmpty() ? record.endDate() : record.beginDate();
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        Matcher matcher = YEAR_PATTERN.matcher(raw.trim());
+        if (!matcher.matches()) {
+            return null;
+        }
+        int year = Integer.parseInt(matcher.group(1));
+        int month = matcher.group(2) != null ? Integer.parseInt(matcher.group(2)) : 0;
+        int day = matcher.group(3) != null ? Integer.parseInt(matcher.group(3)) : 0;
+        return new int[] { year, month, day };
     }
 
     private boolean dateMatches(String rawDate, Integer year, Integer month) {

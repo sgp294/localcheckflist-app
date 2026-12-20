@@ -54,7 +54,7 @@ public class MainView extends BorderPane {
     private final ToggleButton botonPendientes = new ToggleButton("Pendientes");
     private final TextField campoBusqueda = new TextField();
     private final Button botonFiltros = new Button("Filtros");
-    private final Button botonNuevaObra = new Button("Nueva obra");
+    private final Button botonNuevoRegistro = new Button("Nuevo registro");
 
     // Controles dentro del panel lateral desplegable de filtros
     private final ComboBox<String> filtroCategoria = new ComboBox<>();
@@ -99,6 +99,7 @@ public class MainView extends BorderPane {
             crearPestana("Videojuegos", ArtworkType.VIDEOGAME),
             crearPestana("Libros", ArtworkType.BOOK)
         );
+        seleccionarPestanaPorTipo(AppPreferences.getDefaultTab());
         HBox.setHgrow(pestanas, Priority.ALWAYS);
 
         botonAjustes.getStyleClass().add("boton-ajustes-cabecera");
@@ -119,15 +120,16 @@ public class MainView extends BorderPane {
     }
 
     private HBox construirBarraHerramientas() {
+        boolean iniciarEnPendientes = AppPreferences.isDefaultPending();
         botonPendientes.setToggleGroup(grupoModo);
         botonPendientes.getStyleClass().addAll("boton-segmento", "segmento-izquierdo");
-        botonPendientes.setSelected(true);
+        botonPendientes.setSelected(iniciarEnPendientes);
         botonPendientes.setAccessibleText("Mostrar obras pendientes o en curso");
 
         botonHistorial.setToggleGroup(grupoModo);
         botonHistorial.getStyleClass().addAll("boton-segmento", "segmento-derecho");
-        botonHistorial.setSelected(false);
-        botonHistorial.setAccessibleText("Mostrar historial de obras");
+        botonHistorial.setSelected(!iniciarEnPendientes);
+        botonHistorial.setAccessibleText("Mostrar historial de registros");
 
         HBox selectorSegmentado = new HBox(botonPendientes, botonHistorial);
         selectorSegmentado.getStyleClass().add("selector-segmentado");
@@ -156,11 +158,11 @@ public class MainView extends BorderPane {
         barraFiltros.getStyleClass().add("barra-filtros");
         HBox.setHgrow(barraFiltros, Priority.ALWAYS);
 
-        botonNuevaObra.getStyleClass().add("boton-principal");
-        botonNuevaObra.setMinWidth(Region.USE_PREF_SIZE);
-        botonNuevaObra.setAccessibleText("Añadir nueva obra (Ctrl+N)");
+        botonNuevoRegistro.getStyleClass().add("boton-principal");
+        botonNuevoRegistro.setMinWidth(Region.USE_PREF_SIZE);
+        botonNuevoRegistro.setAccessibleText("Crear nuevo registro (Ctrl+N)");
 
-        HBox barraHerramientas = new HBox(12, barraFiltros, botonNuevaObra);
+        HBox barraHerramientas = new HBox(12, barraFiltros, botonNuevoRegistro);
         barraHerramientas.setAlignment(Pos.BOTTOM_LEFT);
         barraHerramientas.getStyleClass().add("barra-herramientas");
         return barraHerramientas;
@@ -512,9 +514,26 @@ public class MainView extends BorderPane {
         return botonLimpiarFiltros;
     }
 
-    /** @return el botón principal para crear una nueva obra */
-    public Button getBotonNuevaObra() {
-        return botonNuevaObra;
+    private void seleccionarPestanaPorTipo(ArtworkType tipoInicial) {
+        for (Tab tab : pestanas.getTabs()) {
+            if (tab.getUserData() == tipoInicial) {
+                pestanas.getSelectionModel().select(tab);
+                return;
+            }
+        }
+        if (!pestanas.getTabs().isEmpty()) {
+            pestanas.getSelectionModel().select(0);
+        }
+    }
+
+    /** @return la vista de ajustes integrada */
+    public SettingsView getVistaAjustes() {
+        return vistaAjustes;
+    }
+
+    /** @return el botón principal para crear un nuevo registro */
+    public Button getBotonNuevoRegistro() {
+        return botonNuevoRegistro;
     }
 
     /** @return el panel de flujo que alojará las tarjetas de obras */

@@ -60,6 +60,9 @@ public class ReviewService {
             String review,
             RepeatAction repeatAction) {
         ensureArtworkExists(artworkId);
+        if (isCurrentlyPending(artworkId)) {
+            throw new IllegalStateException("Esta obra ya tiene un registro pendiente o en curso.");
+        }
         RepeatAction action = repeatAction == null ? RepeatAction.ADD : repeatAction;
 
         Integer effectiveRating = rating;
@@ -177,6 +180,27 @@ public class ReviewService {
             return update(record.id(), ReviewState.DONE, record.beginDate(), end, record.rating(), record.review());
         }
         return create(artworkId, ReviewState.DONE, "", today, null, "", RepeatAction.ADD);
+    }
+
+    /** Devuelve el último registro creado para la obra, si existe. */
+    public Optional<ReviewRecord> getLatestRecord(int artworkId) {
+        return store.records().values().stream()
+                .filter(r -> r.artworkId() == artworkId)
+                .max(Comparator.comparingLong(ReviewRecord::creationOrder));
+    }
+
+    /**
+     * Devuelve el último registro de la obra únicamente si su estado actual es
+     * {@code PENDING} o {@code WATCHING}.
+     */
+    public Optional<ReviewRecord> getActivePendingRecord(int artworkId) {
+        return getLatestRecord(artworkId)
+                .filter(r -> r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING);
+    }
+
+    /** Indica si la obra tiene actualmente un registro pendiente o en curso. */
+    public boolean isCurrentlyPending(int artworkId) {
+        return getActivePendingRecord(artworkId).isPresent();
     }
 
     /** Indica si la obra tiene algún registro con el estado indicado. */
