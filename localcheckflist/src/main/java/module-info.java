@@ -9,5 +9,6 @@ module com.checkflist {
 
     exports com.checkflist;
     exports com.checkflist.model;
+    exports com.checkflist.service;
     exports com.checkflist.ui;
 }

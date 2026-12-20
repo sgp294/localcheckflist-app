@@ -453,3 +453,99 @@
     -fx-font-size: 13px;
     -fx-text-fill: -fx-texto-atenuado-color;
 }
+
+/* ==========================================================================
+   Tarjetas de obra, portadas y etiquetas
+   ========================================================================== */
+
+.button.tarjeta-obra {
+    -fx-background-color: -fx-superficie-color;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-border-insets: 0;
+    -fx-padding: 12;
+    -fx-alignment: top-left;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.button.tarjeta-obra:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-color;
+}
+
+.button.tarjeta-obra:pressed {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-hover-color;
+}
+
+.button.tarjeta-obra:focused {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.portada-obra {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-background-radius: 6;
+    -fx-effect: none;
+}
+
+.portada-inicial {
+    -fx-font-size: 26px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #ffffff;
+}
+
+.tarjeta-valoracion {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-estrellas-color;
+}
+
+.tarjeta-valoracion-base,
+.tarjeta-sin-valorar,
+.tarjeta-fecha,
+.tarjeta-franquicia {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-texto-atenuado-color;
+}
+
+.chip-categoria {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 2 7 2 7;
+}
+
+.chip-tipo {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #ffffff;
+    -fx-background-radius: 6;
+    -fx-padding: 2 7 2 7;
+}
+
+.etiqueta-tipo-pelicula {
+    -fx-background-color: -fx-tipo-pelicula-color;
+}
+
+.etiqueta-tipo-serie {
+    -fx-background-color: -fx-tipo-serie-color;
+}
+
+.etiqueta-tipo-videojuego {
+    -fx-background-color: -fx-tipo-videojuego-color;
+}
+
+.etiqueta-tipo-libro {
+    -fx-background-color: -fx-tipo-libro-color;
+}
+

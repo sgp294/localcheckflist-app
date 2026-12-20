@@ -120,6 +120,7 @@ public class MainView extends BorderPane {
 
     private StackPane construirCentro() {
         cuadriculaObras.getStyleClass().add("cuadricula-obras");
+        cuadriculaObras.setAlignment(Pos.TOP_LEFT);
 
         zonaDesplazamiento.setContent(cuadriculaObras);
         zonaDesplazamiento.setFitToWidth(true);
