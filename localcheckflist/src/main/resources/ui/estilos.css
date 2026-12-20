@@ -1,0 +1,455 @@
+/* Hoja de estilos centralizada de LocalCheckflist (JavaFX 24).
+ * Solo JavaFX estándar, esquinas de 6 px, bordes de 1 px, sin sombras ni
+ * degradados decorativos.
+ */
+
+/* ==========================================================================
+   Variables de tema claro (por defecto) y tema oscuro
+   ========================================================================== */
+
+.root {
+    -fx-fondo-color: #e9ede9;
+    -fx-superficie-color: #ffffff;
+    -fx-superficie-suave-color: #f3f6f4;
+    -fx-texto-color: #1b2a31;
+    -fx-texto-atenuado-color: #5d6e75;
+    -fx-borde-color: #d3dbd7;
+    -fx-acento-color: #1d6b66;
+    -fx-acento-hover-color: #165551;
+    -fx-acento-texto-color: #ffffff;
+    -fx-estrellas-color: #b9791a;
+    -fx-peligro-color: #a8372d;
+    -fx-peligro-hover-color: #8c2c24;
+    -fx-peligro-texto-color: #ffffff;
+
+    -fx-tipo-pelicula-color: #7a4fa3;
+    -fx-tipo-serie-color: #2f6fa8;
+    -fx-tipo-videojuego-color: #b4552b;
+    -fx-tipo-libro-color: #4b7a35;
+
+    /* Integración con variables base de Modena */
+    -fx-base: -fx-superficie-color;
+    -fx-background: -fx-fondo-color;
+    -fx-control-inner-background: -fx-superficie-color;
+    -fx-text-base-color: -fx-texto-color;
+    -fx-text-inner-color: -fx-texto-color;
+    -fx-focus-color: -fx-acento-color;
+    -fx-faint-focus-color: transparent;
+    -fx-shadow-highlight-color: transparent;
+    -fx-outer-border: -fx-borde-color;
+    -fx-inner-border: transparent;
+
+    -fx-font-family: "System", "Segoe UI", sans-serif;
+    -fx-font-size: 14px;
+    -fx-background-color: -fx-fondo-color;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.root.tema-oscuro {
+    -fx-fondo-color: #13191c;
+    -fx-superficie-color: #1c2529;
+    -fx-superficie-suave-color: #232e32;
+    -fx-texto-color: #e4ecea;
+    -fx-texto-atenuado-color: #93a4a9;
+    -fx-borde-color: #2e3b40;
+    -fx-acento-color: #4fb5ad;
+    -fx-acento-hover-color: #63c5bd;
+    -fx-acento-texto-color: #13191c;
+    -fx-estrellas-color: #e3a84a;
+    -fx-peligro-color: #e07a6f;
+    -fx-peligro-hover-color: #e99288;
+    -fx-peligro-texto-color: #13191c;
+}
+
+/* ==========================================================================
+   Tipografía y utilidades
+   ========================================================================== */
+
+.label {
+    -fx-text-fill: -fx-texto-color;
+}
+
+.texto-atenuado {
+    -fx-font-size: 13px;
+    -fx-text-fill: -fx-texto-atenuado-color;
+}
+
+.titulo-tarjeta {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.titulo-modal {
+    -fx-font-size: 20px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+}
+
+/* ==========================================================================
+   Pestañas principales (barra de navegación superior)
+   ========================================================================== */
+
+.pestanas-principales {
+    -fx-background-color: transparent;
+    -fx-tab-min-height: 40px;
+}
+
+.pestanas-principales > .tab-header-area {
+    -fx-padding: 0 16 0 16;
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: transparent transparent -fx-borde-color transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.pestanas-principales > .tab-header-area > .tab-header-background {
+    -fx-background-color: transparent;
+    -fx-effect: none;
+}
+
+.pestanas-principales > .tab-header-area > .headers-region > .tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 3 0;
+    -fx-padding: 10 16 10 16;
+    -fx-cursor: hand;
+}
+
+.pestanas-principales > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-font-size: 14px;
+    -fx-font-weight: normal;
+}
+
+.pestanas-principales > .tab-header-area > .headers-region > .tab:hover > .tab-container > .tab-label {
+    -fx-text-fill: -fx-texto-color;
+}
+
+.pestanas-principales > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent -fx-acento-color transparent;
+    -fx-border-width: 0 0 3 0;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+}
+
+.pestanas-principales > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
+    -fx-text-fill: -fx-texto-color;
+    -fx-font-weight: bold;
+}
+
+.pestanas-principales > .tab-header-area > .headers-region > .tab:selected > .tab-container > .focus-indicator {
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+}
+
+.pestanas-principales:focused > .tab-header-area > .headers-region > .tab:selected {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2 2 3 2;
+    -fx-border-radius: 6 6 0 0;
+}
+
+.pestanas-principales > .tab-content-area {
+    -fx-padding: 0;
+    -fx-min-height: 0;
+    -fx-pref-height: 0;
+    -fx-max-height: 0;
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+}
+
+/* ==========================================================================
+   Barra de herramientas y filtros
+   ========================================================================== */
+
+.barra-herramientas {
+    -fx-padding: 12 16 12 16;
+    -fx-background-color: -fx-fondo-color;
+    -fx-border-color: transparent transparent -fx-borde-color transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.barra-filtros {
+    -fx-background-color: transparent;
+}
+
+/* ==========================================================================
+   Selector segmentado (Historial | Pendientes)
+   ========================================================================== */
+
+.selector-segmentado {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-spacing: 0;
+}
+
+.boton-segmento {
+    -fx-background-color: -fx-superficie-color;
+    -fx-text-fill: -fx-texto-color;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-insets: 0;
+    -fx-padding: 7 14 7 14;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.segmento-izquierdo {
+    -fx-background-radius: 5 0 0 5;
+    -fx-border-radius: 5 0 0 5;
+    -fx-border-color: transparent -fx-borde-color transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.segmento-derecho {
+    -fx-background-radius: 0 5 5 0;
+    -fx-border-radius: 0 5 5 0;
+}
+
+.boton-segmento:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+}
+
+.boton-segmento:selected {
+    -fx-background-color: -fx-acento-color;
+    -fx-text-fill: -fx-acento-texto-color;
+    -fx-font-weight: bold;
+    -fx-border-color: transparent;
+}
+
+.boton-segmento:selected:hover {
+    -fx-background-color: -fx-acento-hover-color;
+}
+
+.boton-segmento:focused {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+/* ==========================================================================
+   Botones
+   ========================================================================== */
+
+.button {
+    -fx-background-color: -fx-superficie-color;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-border-insets: 0;
+    -fx-text-fill: -fx-texto-color;
+    -fx-padding: 7 14 7 14;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.button:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+}
+
+.button:pressed {
+    -fx-background-color: -fx-borde-color;
+}
+
+.button:focused {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.button.boton-principal {
+    -fx-background-color: -fx-acento-color;
+    -fx-border-color: -fx-acento-color;
+    -fx-text-fill: -fx-acento-texto-color;
+    -fx-font-weight: bold;
+}
+
+.button.boton-principal:hover {
+    -fx-background-color: -fx-acento-hover-color;
+    -fx-border-color: -fx-acento-hover-color;
+}
+
+.button.boton-principal:focused {
+    -fx-border-color: -fx-texto-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.button.boton-peligro {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-peligro-color;
+    -fx-text-fill: -fx-peligro-color;
+}
+
+.button.boton-peligro:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+}
+
+.button.boton-peligro:focused {
+    -fx-border-color: -fx-peligro-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.button.boton-peligro-solido {
+    -fx-background-color: -fx-peligro-color;
+    -fx-border-color: -fx-peligro-color;
+    -fx-text-fill: -fx-peligro-texto-color;
+    -fx-font-weight: bold;
+}
+
+.button.boton-peligro-solido:hover {
+    -fx-background-color: -fx-peligro-hover-color;
+    -fx-border-color: -fx-peligro-hover-color;
+}
+
+.button.boton-peligro-solido:focused {
+    -fx-border-color: -fx-texto-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+/* ==========================================================================
+   Campos de texto y desplegables
+   ========================================================================== */
+
+.text-field,
+.text-area {
+    -fx-background-color: -fx-superficie-color;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-border-insets: 0;
+    -fx-text-fill: -fx-texto-color;
+    -fx-prompt-text-fill: -fx-texto-atenuado-color;
+    -fx-highlight-fill: -fx-acento-color;
+    -fx-highlight-text-fill: -fx-acento-texto-color;
+    -fx-padding: 7 10 7 10;
+    -fx-effect: none;
+}
+
+.text-area .content {
+    -fx-background-color: -fx-superficie-color;
+    -fx-background-radius: 6;
+}
+
+.text-field:focused,
+.text-area:focused {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.combo-box-base {
+    -fx-background-color: -fx-superficie-color;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-border-insets: 0;
+    -fx-padding: 2 4 2 4;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.combo-box-base:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+}
+
+.combo-box-base:focused,
+.combo-box-base:showing {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.combo-box-base > .list-cell {
+    -fx-background-color: transparent;
+    -fx-text-fill: -fx-texto-color;
+    -fx-padding: 5 8 5 8;
+}
+
+.combo-box-base > .arrow-button {
+    -fx-background-color: transparent;
+}
+
+.combo-box-base > .arrow-button > .arrow {
+    -fx-background-color: -fx-texto-atenuado-color;
+}
+
+.combo-box-popup > .list-view {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-effect: none;
+}
+
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell {
+    -fx-background-color: -fx-superficie-color;
+    -fx-text-fill: -fx-texto-color;
+    -fx-padding: 7 10 7 10;
+}
+
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected,
+.combo-box-popup > .list-view > .virtual-flow > .clipped-container > .sheet > .list-cell:filled:selected:hover {
+    -fx-background-color: -fx-acento-color;
+    -fx-text-fill: -fx-acento-texto-color;
+}
+
+/* ==========================================================================
+   Zona de desplazamiento, cuadrícula y estado vacío
+   ========================================================================== */
+
+.contenedor-central {
+    -fx-background-color: -fx-fondo-color;
+}
+
+.zona-desplazamiento {
+    -fx-background-color: -fx-fondo-color;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-border-width: 0;
+    -fx-effect: none;
+}
+
+.zona-desplazamiento > .viewport {
+    -fx-background-color: -fx-fondo-color;
+}
+
+.cuadricula-obras {
+    -fx-padding: 16;
+    -fx-background-color: -fx-fondo-color;
+}
+
+.estado-vacio {
+    -fx-padding: 32;
+    -fx-background-color: transparent;
+}
+
+.estado-vacio-titulo {
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.estado-vacio-subtitulo {
+    -fx-font-size: 13px;
+    -fx-text-fill: -fx-texto-atenuado-color;
+}

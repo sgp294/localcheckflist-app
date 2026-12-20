@@ -1,46 +1,48 @@
 package com.checkflist;
 
+import java.net.URL;
+
+import com.checkflist.db.Database;
+import com.checkflist.ui.MainController;
+import com.checkflist.ui.MainView;
+
 import javafx.application.Application;
-import javafx.fxml.FXMLLoader;
-import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 
-import java.io.IOException;
-
-import com.checkflist.db.Database;
-import com.checkflist.ui.MainView;
-
 /**
- * JavaFX App
+ * Punto de entrada de la aplicación de escritorio LocalCheckflist.
  */
 public class App extends Application {
 
-    private static Scene scene;
+    private static final double ANCHO_INICIAL = 1100;
+    private static final double ALTO_INICIAL = 760;
+    private static final double ANCHO_MINIMO = 820;
+    private static final double ALTO_MINIMO = 560;
+    private static final String RUTA_ESTILOS = "/ui/estilos.css";
 
     @Override
-    public void start(Stage stage) throws IOException {
+    public void start(Stage stage) {
         Database.init();
-        // scene = new Scene(loadFXML("primary"), 640, 480);
 
-        scene = new Scene(new MainView(), 900, 600);
-        stage.setTitle("CheckFlist");
-        
+        MainView mainView = new MainView();
+        new MainController(mainView);
+
+        Scene scene = new Scene(mainView, ANCHO_INICIAL, ALTO_INICIAL);
+        URL urlEstilos = App.class.getResource(RUTA_ESTILOS);
+        if (urlEstilos == null) {
+            throw new IllegalStateException("No se encuentra la hoja de estilos: " + RUTA_ESTILOS);
+        }
+        scene.getStylesheets().add(urlEstilos.toExternalForm());
+
+        stage.setTitle("LocalCheckflist");
+        stage.setMinWidth(ANCHO_MINIMO);
+        stage.setMinHeight(ALTO_MINIMO);
         stage.setScene(scene);
         stage.show();
-    }
-
-    static void setRoot(String fxml) throws IOException {
-        scene.setRoot(loadFXML(fxml));
-    }
-
-    private static Parent loadFXML(String fxml) throws IOException {
-        FXMLLoader fxmlLoader = new FXMLLoader(App.class.getResource(fxml + ".fxml"));
-        return fxmlLoader.load();
     }
 
     public static void main(String[] args) {
         launch();
     }
-
 }
