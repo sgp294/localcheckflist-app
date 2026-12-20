@@ -8,18 +8,18 @@
    ========================================================================== */
 
 .root {
-    -fx-fondo-color: #e9ede9;
+    -fx-fondo-color: #e8eef7;
     -fx-superficie-color: #ffffff;
-    -fx-superficie-suave-color: #f3f6f4;
-    -fx-texto-color: #1b2a31;
-    -fx-texto-atenuado-color: #5d6e75;
-    -fx-borde-color: #d3dbd7;
-    -fx-acento-color: #1d6b66;
-    -fx-acento-hover-color: #165551;
+    -fx-superficie-suave-color: #f2f6fc;
+    -fx-texto-color: #162235;
+    -fx-texto-atenuado-color: #556885;
+    -fx-borde-color: #ccd6e6;
+    -fx-acento-color: #245ec7;
+    -fx-acento-hover-color: #1c4da6;
     -fx-acento-texto-color: #ffffff;
     -fx-estrellas-color: #b9791a;
-    -fx-peligro-color: #a8372d;
-    -fx-peligro-hover-color: #8c2c24;
+    -fx-peligro-color: #b53830;
+    -fx-peligro-hover-color: #962c26;
     -fx-peligro-texto-color: #ffffff;
 
     -fx-tipo-pelicula-color: #7a4fa3;
@@ -46,19 +46,19 @@
 }
 
 .root.tema-oscuro {
-    -fx-fondo-color: #13191c;
-    -fx-superficie-color: #1c2529;
-    -fx-superficie-suave-color: #232e32;
-    -fx-texto-color: #e4ecea;
-    -fx-texto-atenuado-color: #93a4a9;
-    -fx-borde-color: #2e3b40;
-    -fx-acento-color: #4fb5ad;
-    -fx-acento-hover-color: #63c5bd;
-    -fx-acento-texto-color: #13191c;
-    -fx-estrellas-color: #e3a84a;
-    -fx-peligro-color: #e07a6f;
-    -fx-peligro-hover-color: #e99288;
-    -fx-peligro-texto-color: #13191c;
+    -fx-fondo-color: #0d131f;
+    -fx-superficie-color: #151e2e;
+    -fx-superficie-suave-color: #1c283d;
+    -fx-texto-color: #e6edf8;
+    -fx-texto-atenuado-color: #8fa3c0;
+    -fx-borde-color: #273652;
+    -fx-acento-color: #5898ff;
+    -fx-acento-hover-color: #74abff;
+    -fx-acento-texto-color: #0b111c;
+    -fx-estrellas-color: #f0b44c;
+    -fx-peligro-color: #e37b73;
+    -fx-peligro-hover-color: #ec938c;
+    -fx-peligro-texto-color: #0d131f;
 }
 
 /* ==========================================================================
@@ -1088,7 +1088,7 @@
 }
 
 .fondo-panel-filtros {
-    -fx-background-color: rgba(19, 25, 28, 0.35);
+    -fx-background-color: rgba(10, 16, 28, 0.45);
 }
 
 .panel-filtros-lateral {
