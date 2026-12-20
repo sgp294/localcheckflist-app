@@ -46,7 +46,7 @@ public class RecordFormDialog extends Stage {
     private final ComboBox<ReviewState> desplegableEstado = new ComboBox<>();
     private final PartialDateField campoInicio = new PartialDateField();
     private final PartialDateField campoFin = new PartialDateField();
-    private final ComboBox<Integer> desplegableValoracion = new ComboBox<>();
+    private final StarRatingControl selectorValoracion = new StarRatingControl();
     private final TextArea areaResena = new TextArea();
     private final Label etiquetaError = new Label();
 
@@ -124,10 +124,10 @@ public class RecordFormDialog extends Stage {
         encabezado.setWrapText(true);
 
         configurarDesplegableEstado();
-        configurarDesplegableValoracion();
 
         campoInicio.setOnChange(this::ocultarError);
         campoFin.setOnChange(this::ocultarError);
+        selectorValoracion.setOnChange(this::ocultarError);
 
         GridPane rejillaFechas = new GridPane();
         rejillaFechas.setHgap(16);
@@ -152,20 +152,20 @@ public class RecordFormDialog extends Stage {
             desplegableEstado.setValue(registroExistente.state());
             campoInicio.setDateValue(registroExistente.beginDate());
             campoFin.setDateValue(registroExistente.endDate());
-            desplegableValoracion.setValue(registroExistente.rating());
+            selectorValoracion.setRating(registroExistente.rating());
             areaResena.setText(registroExistente.review());
         } else {
             desplegableEstado.setValue(ReviewState.DONE);
             campoInicio.setDateValue("");
             campoFin.setDateValue(LocalDate.now().toString());
-            desplegableValoracion.setValue(null);
+            selectorValoracion.setRating(null);
             areaResena.clear();
         }
 
         VBox panelFormulario = new VBox(12,
                 crearGrupoCampo("Estado", desplegableEstado, desplegableEstado),
                 rejillaFechas,
-                crearGrupoCampo("Valoración", desplegableValoracion, desplegableValoracion),
+                crearGrupoCampo("Valoración", selectorValoracion, selectorValoracion.getFocusControl()),
                 crearGrupoCampo("Reseña privada", areaResena, areaResena));
         panelFormulario.getStyleClass().add("formulario-panel");
 
@@ -217,41 +217,6 @@ public class RecordFormDialog extends Stage {
         });
     }
 
-    private void configurarDesplegableValoracion() {
-        desplegableValoracion.getItems().add(null);
-        for (int nota = 1; nota <= 10; nota++) {
-            desplegableValoracion.getItems().add(nota);
-        }
-        desplegableValoracion.setMaxWidth(Double.MAX_VALUE);
-        desplegableValoracion.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Integer rating) {
-                return rating == null ? "Sin valorar" : String.valueOf(rating);
-            }
-
-            @Override
-            public Integer fromString(String string) {
-                return null;
-            }
-        });
-        desplegableValoracion.setCellFactory(listView -> crearCeldaValoracion());
-        desplegableValoracion.setButtonCell(crearCeldaValoracion());
-    }
-
-    private ListCell<Integer> crearCeldaValoracion() {
-        return new ListCell<>() {
-            @Override
-            protected void updateItem(Integer item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty) {
-                    setText(null);
-                } else {
-                    setText(item == null ? "Sin valorar" : String.valueOf(item));
-                }
-            }
-        };
-    }
-
     private VBox crearGrupoCampo(String textoEtiqueta, Node contenido, Node nodoDestinoEtiqueta) {
         Label etiqueta = new Label(textoEtiqueta);
         etiqueta.getStyleClass().add("etiqueta-campo");
@@ -285,7 +250,7 @@ public class RecordFormDialog extends Stage {
         ReviewState estado = desplegableEstado.getValue();
         String inicio = campoInicio.getDateValue();
         String fin = campoFin.getDateValue();
-        Integer valoracion = desplegableValoracion.getValue();
+        Integer valoracion = selectorValoracion.getRating();
         String resena = areaResena.getText() == null ? "" : areaResena.getText().trim();
 
         if (registroExistente != null) {
