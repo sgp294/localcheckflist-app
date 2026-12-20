@@ -1,5 +1,6 @@
 package com.checkflist.ui;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,11 +14,16 @@ import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextArea;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -26,8 +32,9 @@ import javafx.stage.Window;
 
 /**
  * Vista integrada de detalle de una obra que se muestra en el área principal
- * inferior (donde aparecen las listas), con botón para volver a la vista
- * anterior, acciones rápidas de estado, registros, edición y borrado.
+ * inferior. Si la obra está pendiente o en curso, abre su último registro
+ * integrado y editable directamente en la ficha, e impide añadir otro hasta
+ * completarlo o borrarlo.
  */
 public class DetailView extends BorderPane {
 
@@ -39,8 +46,11 @@ public class DetailView extends BorderPane {
     private final Runnable alVolver;
 
     private final VBox contenedorCabecera = new VBox();
-    private final FlowPane filaEstado = new FlowPane(8, 8);
+    private final VBox contenedorRegistroActivo = new VBox();
+    private final Label tituloListaRegistros = new Label("Registros");
     private final VBox listaRegistros = new VBox(10);
+    private final Button botonAnadirRegistro = new Button("Añadir registro");
+    private final Label avisoPendiente = new Label();
 
     private Artwork obraActual;
 
@@ -74,14 +84,16 @@ public class DetailView extends BorderPane {
         HBox barraNavegacion = new HBox(botonVolver);
         barraNavegacion.setAlignment(Pos.CENTER_LEFT);
 
-        Label tituloRegistros = new Label("Registros");
-        tituloRegistros.getStyleClass().add("subtitulo-seccion");
+        tituloListaRegistros.getStyleClass().add("subtitulo-seccion");
+
+        avisoPendiente.getStyleClass().add("texto-atenuado");
+        avisoPendiente.setWrapText(true);
 
         VBox cuerpo = new VBox(16,
                 barraNavegacion,
                 contenedorCabecera,
-                filaEstado,
-                new VBox(10, tituloRegistros, listaRegistros));
+                contenedorRegistroActivo,
+                new VBox(10, tituloListaRegistros, listaRegistros));
         cuerpo.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
         cuerpo.getStyleClass().add("ficha-cuerpo");
         HBox.setHgrow(cuerpo, Priority.ALWAYS);
@@ -114,7 +126,6 @@ public class DetailView extends BorderPane {
         botonEditarObra.setAccessibleText("Editar datos de la obra");
         botonEditarObra.setOnAction(evento -> alEditarObra());
 
-        Button botonAnadirRegistro = new Button("Añadir registro");
         botonAnadirRegistro.getStyleClass().add("boton-principal");
         botonAnadirRegistro.setAccessibleText("Añadir un nuevo registro a esta obra");
         botonAnadirRegistro.setOnAction(evento -> alAnadirRegistro());
@@ -139,9 +150,11 @@ public class DetailView extends BorderPane {
         }
         obraActual = optObra.get();
 
+        Optional<ReviewRecord> registroActivo = reviewService.getActivePendingRecord(artworkId);
+
         actualizarCabecera();
-        actualizarBotonesEstado();
-        actualizarListaRegistros();
+        actualizarRegistroActivo(registroActivo);
+        actualizarListaRegistros(registroActivo);
     }
 
     private void actualizarCabecera() {
@@ -199,40 +212,153 @@ public class DetailView extends BorderPane {
         contenedorCabecera.getChildren().setAll(cabecera);
     }
 
-    private void actualizarBotonesEstado() {
-        filaEstado.getChildren().clear();
-
-        if (!reviewService.hasState(artworkId, ReviewState.PENDING)) {
-            Button botonPendiente = new Button("Marcar pendiente");
-            botonPendiente.setOnAction(evento -> {
-                reviewService.markPending(artworkId);
-                refrescar();
-            });
-            filaEstado.getChildren().add(botonPendiente);
+    private void actualizarRegistroActivo(Optional<ReviewRecord> registroActivoOpt) {
+        if (registroActivoOpt.isEmpty()) {
+            contenedorRegistroActivo.getChildren().clear();
+            contenedorRegistroActivo.setVisible(false);
+            contenedorRegistroActivo.setManaged(false);
+            botonAnadirRegistro.setDisable(false);
+            botonAnadirRegistro.setTooltip(null);
+            return;
         }
 
-        if (!reviewService.hasState(artworkId, ReviewState.WATCHING)) {
-            Button botonEnCurso = new Button("Marcar en curso");
-            botonEnCurso.setOnAction(evento -> {
-                reviewService.markWatching(artworkId);
-                refrescar();
-            });
-            filaEstado.getChildren().add(botonEnCurso);
-        }
+        ReviewRecord activo = registroActivoOpt.get();
+        botonAnadirRegistro.setDisable(true);
+        botonAnadirRegistro.setTooltip(
+                new Tooltip("Completa o borra el registro actual antes de añadir otro."));
 
-        Button botonTerminada = new Button("Marcar terminada");
-        botonTerminada.getStyleClass().add("boton-principal");
-        botonTerminada.setOnAction(evento -> {
-            reviewService.markDone(artworkId);
+        String tituloTexto = activo.state() == ReviewState.WATCHING
+                ? "Registro en curso"
+                : "Registro pendiente";
+        Label tituloPanel = new Label(tituloTexto);
+        tituloPanel.getStyleClass().add("subtitulo-seccion");
+
+        avisoPendiente.setText("Edita este registro aquí. No puedes añadir otro mientras siga pendiente o en curso.");
+
+        StateSelector selectorEstado = new StateSelector();
+        selectorEstado.setState(activo.state());
+
+        PartialDateField campoInicio = new PartialDateField();
+        campoInicio.setDateValue(activo.beginDate());
+
+        PartialDateField campoFin = new PartialDateField();
+        campoFin.setDateValue(activo.endDate());
+
+        StarRatingControl selectorValoracion = new StarRatingControl();
+        selectorValoracion.setRating(activo.rating());
+
+        TextArea areaResena = new TextArea(activo.review());
+        areaResena.setPrefRowCount(3);
+        areaResena.setWrapText(true);
+        areaResena.setPromptText("Escribe tu reseña o notas personales (opcional)");
+
+        Label errorPanel = new Label();
+        errorPanel.getStyleClass().add("mensaje-error");
+        errorPanel.setWrapText(true);
+        errorPanel.setVisible(false);
+        errorPanel.setManaged(false);
+
+        selectorEstado.setOnChange(() -> {
+            ocultarError(errorPanel);
+            String hoy = LocalDate.now().toString();
+            if (selectorEstado.getState() == ReviewState.WATCHING && campoInicio.getDateValue().isEmpty()) {
+                campoInicio.setDateValue(hoy);
+            } else if (selectorEstado.getState() == ReviewState.DONE && campoFin.getDateValue().isEmpty()) {
+                campoFin.setDateValue(hoy);
+            }
+        });
+        campoInicio.setOnChange(() -> ocultarError(errorPanel));
+        campoFin.setOnChange(() -> ocultarError(errorPanel));
+        selectorValoracion.setOnChange(() -> ocultarError(errorPanel));
+
+        GridPane rejillaFechas = new GridPane();
+        rejillaFechas.setHgap(16);
+        ColumnConstraints col1 = new ColumnConstraints();
+        col1.setPercentWidth(50);
+        col1.setHgrow(Priority.ALWAYS);
+        ColumnConstraints col2 = new ColumnConstraints();
+        col2.setPercentWidth(50);
+        col2.setHgrow(Priority.ALWAYS);
+        rejillaFechas.getColumnConstraints().addAll(col1, col2);
+        rejillaFechas.add(crearGrupoCampo("Fecha de inicio", campoInicio, campoInicio.getFocusControl()), 0, 0);
+        rejillaFechas.add(crearGrupoCampo("Fecha de fin", campoFin, campoFin.getFocusControl()), 1, 0);
+
+        Button botonBorrar = new Button("Borrar registro");
+        botonBorrar.getStyleClass().add("boton-peligro");
+        botonBorrar.setOnAction(evento -> {
+            reviewService.delete(activo.id());
             refrescar();
         });
-        filaEstado.getChildren().add(botonTerminada);
+
+        Region espaciador = new Region();
+        HBox.setHgrow(espaciador, Priority.ALWAYS);
+
+        Button botonGuardar = new Button("Guardar cambios");
+        botonGuardar.getStyleClass().add("boton-principal");
+        botonGuardar.setOnAction(evento -> {
+            ocultarError(errorPanel);
+            Optional<String> errInicio = campoInicio.validate("la fecha de inicio");
+            if (errInicio.isPresent()) {
+                mostrarError(errorPanel, errInicio.get(), campoInicio.getFocusControl());
+                return;
+            }
+            Optional<String> errFin = campoFin.validate("la fecha de fin");
+            if (errFin.isPresent()) {
+                mostrarError(errorPanel, errFin.get(), campoFin.getFocusControl());
+                return;
+            }
+            Optional<LocalDate> inicioFull = campoInicio.getFullDate();
+            Optional<LocalDate> finFull = campoFin.getFullDate();
+            if (inicioFull.isPresent() && finFull.isPresent() && finFull.get().isBefore(inicioFull.get())) {
+                mostrarError(errorPanel, "La fecha de fin no puede ser anterior a la de inicio.",
+                        campoFin.getFocusControl());
+                return;
+            }
+
+            reviewService.update(
+                    activo.id(),
+                    selectorEstado.getState(),
+                    campoInicio.getDateValue(),
+                    campoFin.getDateValue(),
+                    selectorValoracion.getRating(),
+                    areaResena.getText() == null ? "" : areaResena.getText().trim());
+            refrescar();
+        });
+
+        HBox filaBotones = new HBox(8, botonBorrar, espaciador, botonGuardar);
+        filaBotones.setAlignment(Pos.CENTER_LEFT);
+
+        VBox panel = new VBox(12,
+                new VBox(2, tituloPanel, avisoPendiente),
+                crearGrupoCampo("Estado", selectorEstado, selectorEstado.getFocusControl()),
+                rejillaFechas,
+                crearGrupoCampo("Valoración", selectorValoracion, selectorValoracion.getFocusControl()),
+                crearGrupoCampo("Reseña privada", areaResena, areaResena),
+                errorPanel,
+                filaBotones);
+        panel.getStyleClass().add("formulario-panel");
+
+        contenedorRegistroActivo.getChildren().setAll(panel);
+        contenedorRegistroActivo.setVisible(true);
+        contenedorRegistroActivo.setManaged(true);
     }
 
-    private void actualizarListaRegistros() {
+    private void actualizarListaRegistros(Optional<ReviewRecord> registroActivoOpt) {
         List<ReviewRecord> registros = reviewService.listByArtwork(artworkId);
+        if (registroActivoOpt.isPresent()) {
+            int activoId = registroActivoOpt.get().id();
+            registros = registros.stream()
+                    .filter(r -> r.id() != activoId)
+                    .toList();
+            tituloListaRegistros.setText("Registros anteriores");
+        } else {
+            tituloListaRegistros.setText("Registros");
+        }
+
         if (registros.isEmpty()) {
-            Label vacio = new Label("Sin registros todavía.");
+            Label vacio = new Label(registroActivoOpt.isPresent()
+                    ? "Sin registros anteriores."
+                    : "Sin registros todavía.");
             vacio.getStyleClass().add("texto-atenuado");
             listaRegistros.getChildren().setAll(vacio);
             return;
@@ -299,6 +425,28 @@ public class DetailView extends BorderPane {
         return caja;
     }
 
+    private VBox crearGrupoCampo(String textoEtiqueta, Node contenido, Node nodoDestinoEtiqueta) {
+        Label etiqueta = new Label(textoEtiqueta);
+        etiqueta.getStyleClass().add("etiqueta-campo");
+        etiqueta.setLabelFor(nodoDestinoEtiqueta);
+        return new VBox(5, etiqueta, contenido);
+    }
+
+    private void mostrarError(Label etiqueta, String mensaje, Node enfocar) {
+        etiqueta.setText(mensaje);
+        etiqueta.setVisible(true);
+        etiqueta.setManaged(true);
+        if (enfocar != null) {
+            enfocar.requestFocus();
+        }
+    }
+
+    private void ocultarError(Label etiqueta) {
+        etiqueta.setText("");
+        etiqueta.setVisible(false);
+        etiqueta.setManaged(false);
+    }
+
     private void alEditarObra() {
         Optional<Artwork> editada = ArtworkFormDialog
                 .forEdit(obtenerVentana(), artworkService, obraActual)
@@ -323,6 +471,9 @@ public class DetailView extends BorderPane {
     }
 
     private void alAnadirRegistro() {
+        if (reviewService.isCurrentlyPending(artworkId)) {
+            return;
+        }
         Optional<ReviewRecord> creado = RecordFormDialog
                 .forCreate(obtenerVentana(), reviewService, obraActual)
                 .showAndReturn();

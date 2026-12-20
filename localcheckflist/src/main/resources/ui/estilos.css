@@ -257,6 +257,11 @@
     -fx-background-color: -fx-borde-color;
 }
 
+.button:disabled {
+    -fx-opacity: 0.5;
+    -fx-cursor: default;
+}
+
 .button:focused {
     -fx-border-color: -fx-acento-color;
     -fx-border-width: 2;
