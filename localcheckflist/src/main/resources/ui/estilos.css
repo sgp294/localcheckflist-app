@@ -97,9 +97,8 @@
 
 .pestanas-principales > .tab-header-area {
     -fx-padding: 0 16 0 16;
-    -fx-background-color: -fx-superficie-color;
-    -fx-border-color: transparent transparent -fx-borde-color transparent;
-    -fx-border-width: 0 0 1 0;
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
 }
 
 .pestanas-principales > .tab-header-area > .tab-header-background {
@@ -1009,6 +1008,118 @@
     -fx-shape: " ";
     -fx-padding: 0;
 }
+
+/* ==========================================================================
+   Barra superior con botón de ajustes, panel lateral de filtros y ajustes
+   ========================================================================== */
+
+.barra-superior {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: transparent transparent -fx-borde-color transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 0 12 0 0;
+}
+
+.pestanas-principales.pestanas-inactivas > .tab-header-area > .headers-region > .tab:selected {
+    -fx-border-color: transparent;
+}
+
+.pestanas-principales.pestanas-inactivas > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-font-weight: normal;
+}
+
+.toggle-button.boton-ajustes-cabecera {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 3 0;
+    -fx-padding: 10 14 10 14;
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-font-size: 14px;
+    -fx-font-weight: normal;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.toggle-button.boton-ajustes-cabecera:hover {
+    -fx-text-fill: -fx-texto-color;
+}
+
+.toggle-button.boton-ajustes-cabecera:selected {
+    -fx-text-fill: -fx-texto-color;
+    -fx-font-weight: bold;
+    -fx-border-color: transparent transparent -fx-acento-color transparent;
+    -fx-border-width: 0 0 3 0;
+}
+
+.toggle-button.boton-ajustes-cabecera:focused {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2 2 3 2;
+    -fx-border-radius: 6 6 0 0;
+}
+
+.button.boton-filtros-activo {
+    -fx-border-color: -fx-acento-color;
+    -fx-text-fill: -fx-acento-color;
+    -fx-font-weight: bold;
+}
+
+.fondo-panel-filtros {
+    -fx-background-color: rgba(19, 25, 28, 0.35);
+}
+
+.panel-filtros-lateral {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: transparent transparent transparent -fx-borde-color;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 18;
+}
+
+.scroll-panel-filtros {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-padding: 0;
+    -fx-border-width: 0;
+}
+
+.scroll-panel-filtros > .viewport {
+    -fx-background-color: transparent;
+}
+
+.panel-filtros-campos {
+    -fx-padding: 2 2 8 0;
+}
+
+.ajustes-fondo {
+    -fx-background-color: -fx-fondo-color;
+    -fx-padding: 24 20 32 20;
+}
+
+.ajustes-contenedor {
+    -fx-background-color: transparent;
+}
+
+.segmento-medio {
+    -fx-background-radius: 0;
+    -fx-border-radius: 0;
+    -fx-border-color: transparent -fx-borde-color transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.atajo-tecla {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 3 8 3 8;
+}
+
 
 
 
