@@ -837,6 +837,62 @@
     -fx-font-weight: bold;
 }
 
+/* ==========================================================================
+   Selector interactivo de estrellas (5 estrellas por mitades = 1..10)
+   ========================================================================== */
+
+.selector-estrellas {
+    -fx-padding: 4 6 4 6;
+    -fx-background-radius: 6;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+}
+
+.selector-estrellas:focused {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.estrella-ranura {
+    -fx-cursor: hand;
+}
+
+.estrella-vacia {
+    -fx-fill: -fx-superficie-suave-color;
+    -fx-stroke: -fx-borde-color;
+    -fx-stroke-width: 1.5;
+}
+
+.estrella-rellena {
+    -fx-fill: -fx-estrellas-color;
+    -fx-stroke: -fx-estrellas-color;
+    -fx-stroke-width: 1;
+}
+
+.button.boton-quitar-valoracion {
+    -fx-font-size: 12px;
+    -fx-padding: 3 8 3 8;
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+
+.button.boton-quitar-valoracion:hover {
+    -fx-text-fill: -fx-peligro-color;
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+}
+
+.button.boton-quitar-valoracion:focused {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+
 
 
 
