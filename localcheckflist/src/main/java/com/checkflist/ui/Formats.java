@@ -1,12 +1,20 @@
 package com.checkflist.ui;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
+import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
+import com.checkflist.model.Book;
 import com.checkflist.model.BookFormat;
+import com.checkflist.model.Film;
 import com.checkflist.model.ReviewState;
+import com.checkflist.model.Serie;
+import com.checkflist.model.Videogame;
 import com.checkflist.service.ReviewRecord;
 
 /**
@@ -93,6 +101,87 @@ public final class Formats {
     /** Formatea un número de veces en singular o plural. */
     public static String formatTimes(int count) {
         return count == 1 ? "1 vez" : count + " veces";
+    }
+
+    /**
+     * Construye una línea con los datos propios del tipo de obra separados por
+     * « · », omitiendo los campos nulos o vacíos.
+     */
+    public static String formatArtworkDetails(Artwork artwork) {
+        if (artwork == null) {
+            return "";
+        }
+        List<String> parts = new ArrayList<>();
+        switch (artwork) {
+            case Film film -> {
+                addMinutes(parts, film.getDuration());
+            }
+            case Videogame game -> {
+                addMinutes(parts, game.getDuration());
+            }
+            case Serie serie -> {
+                addMinutes(parts, serie.getDuration());
+                if (serie.getNumSeason() != null && serie.getNumSeason() > 0) {
+                    int n = serie.getNumSeason();
+                    parts.add(n == 1 ? "1 temporada" : n + " temporadas");
+                }
+                if (serie.getNumEpisodes() != null && serie.getNumEpisodes() > 0) {
+                    int n = serie.getNumEpisodes();
+                    parts.add(n == 1 ? "1 episodio" : n + " episodios");
+                }
+            }
+            case Book book -> {
+                if (book.getNumPages() != null && book.getNumPages() > 0) {
+                    int n = book.getNumPages();
+                    parts.add(n == 1 ? "1 página" : n + " páginas");
+                }
+                if (book.getNumChapters() != null && book.getNumChapters() > 0) {
+                    int n = book.getNumChapters();
+                    parts.add(n == 1 ? "1 capítulo" : n + " capítulos");
+                }
+                if (book.getFormats() != null && !book.getFormats().isEmpty()) {
+                    String formatsText = book.getFormats().stream()
+                            .map(Formats::formatBookFormat)
+                            .filter(s -> !s.isEmpty())
+                            .collect(Collectors.joining(", "));
+                    if (!formatsText.isEmpty()) {
+                        parts.add(formatsText);
+                    }
+                }
+            }
+            default -> {
+            }
+        }
+        return String.join(" · ", parts);
+    }
+
+    /**
+     * Formatea el rango de fechas de un registro para la lista de la ficha de
+     * obra.
+     */
+    public static String formatRecordDateRange(ReviewRecord record) {
+        if (record == null) {
+            return "Sin fechas (no lo recuerdo)";
+        }
+        String begin = formatPartialDate(record.beginDate(), "");
+        String end = formatPartialDate(record.endDate(), "");
+
+        if (begin.isEmpty() && end.isEmpty()) {
+            return "Sin fechas (no lo recuerdo)";
+        }
+        if (!begin.isEmpty() && !end.isEmpty()) {
+            return begin.equals(end) ? begin : begin + " – " + end;
+        }
+        if (!end.isEmpty()) {
+            return end;
+        }
+        return record.state() == ReviewState.WATCHING ? "Desde " + begin : begin;
+    }
+
+    private static void addMinutes(List<String> parts, Float duration) {
+        if (duration != null && duration > 0) {
+            parts.add(Math.round(duration) + " min");
+        }
     }
 
     /** Devuelve el nombre en español de un tipo de obra. */

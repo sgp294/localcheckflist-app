@@ -194,7 +194,10 @@ public class MainController {
     }
 
     private void alAbrirObra(Artwork obra) {
-        // Se conectará con la ficha modal de obra en la fase 4.
+        Window owner = vista.getScene() != null ? vista.getScene().getWindow() : null;
+        new DetailDialog(owner, artworkService, reviewService, obra.getArtworkId()).showAndWait();
+        recargarOpcionesFiltros();
+        recargar();
     }
 
     private void alPulsarNuevaObra() {
@@ -203,6 +206,9 @@ public class MainController {
                 .forCreate(owner, artworkService, obtenerTipoActivo())
                 .showAndReturn();
         if (creada.isPresent()) {
+            recargarOpcionesFiltros();
+            recargar();
+            new DetailDialog(owner, artworkService, reviewService, creada.get().getArtworkId()).showAndWait();
             recargarOpcionesFiltros();
             recargar();
         }
