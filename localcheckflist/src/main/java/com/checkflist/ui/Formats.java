@@ -82,8 +82,13 @@ public final class Formats {
                 return "Pendiente";
             }
             ReviewRecord record = recordOpt.get();
+            if (record.state() == ReviewState.WATCHING) {
+                String start = formatPartialDate(record.beginDate(), "");
+                return start.isEmpty() ? "En curso" : "En curso · " + start;
+            }
             String date = !record.beginDate().isEmpty() ? record.beginDate() : record.endDate();
-            return date.isEmpty() ? "Pendiente" : formatPartialDate(date, "Pendiente");
+            String formatted = formatPartialDate(date, "");
+            return formatted.isEmpty() ? "Pendiente" : "Pendiente · " + formatted;
         }
 
         if (recordOpt.isEmpty()) {

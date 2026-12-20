@@ -217,8 +217,8 @@ public class ReviewService {
         return store.records().values().stream()
                 .filter(r -> r.artworkId() == artworkId)
                 .filter(r -> pendingOnly
-                        ? r.state() == ReviewState.PENDING
-                        : (r.state() == ReviewState.DONE || r.state() == ReviewState.WATCHING))
+                        ? (r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING)
+                        : r.state() == ReviewState.DONE)
                 .max(Comparator.comparingLong(ReviewRecord::creationOrder));
     }
 

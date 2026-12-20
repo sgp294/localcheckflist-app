@@ -93,11 +93,11 @@ public class MainView extends BorderPane {
         pestanas.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         pestanas.setAccessibleText("Tipos de obra");
         pestanas.getTabs().addAll(
+            crearPestana("Todo", null),
             crearPestana("Películas", ArtworkType.FILM),
             crearPestana("Series", ArtworkType.SERIE),
             crearPestana("Videojuegos", ArtworkType.VIDEOGAME),
-            crearPestana("Libros", ArtworkType.BOOK),
-            crearPestana("Todo", null)
+            crearPestana("Libros", ArtworkType.BOOK)
         );
         HBox.setHgrow(pestanas, Priority.ALWAYS);
 
@@ -119,16 +119,17 @@ public class MainView extends BorderPane {
     }
 
     private HBox construirBarraHerramientas() {
+        botonPendientes.setToggleGroup(grupoModo);
+        botonPendientes.getStyleClass().addAll("boton-segmento", "segmento-izquierdo");
+        botonPendientes.setSelected(true);
+        botonPendientes.setAccessibleText("Mostrar obras pendientes o en curso");
+
         botonHistorial.setToggleGroup(grupoModo);
-        botonHistorial.getStyleClass().addAll("boton-segmento", "segmento-izquierdo");
-        botonHistorial.setSelected(true);
+        botonHistorial.getStyleClass().addAll("boton-segmento", "segmento-derecho");
+        botonHistorial.setSelected(false);
         botonHistorial.setAccessibleText("Mostrar historial de obras");
 
-        botonPendientes.setToggleGroup(grupoModo);
-        botonPendientes.getStyleClass().addAll("boton-segmento", "segmento-derecho");
-        botonPendientes.setAccessibleText("Mostrar obras pendientes");
-
-        HBox selectorSegmentado = new HBox(botonHistorial, botonPendientes);
+        HBox selectorSegmentado = new HBox(botonPendientes, botonHistorial);
         selectorSegmentado.getStyleClass().add("selector-segmentado");
         selectorSegmentado.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -146,7 +147,7 @@ public class MainView extends BorderPane {
         botonFiltros.setMinWidth(Region.USE_PREF_SIZE);
 
         FlowPane barraFiltros = new FlowPane(8, 8,
-            crearFiltroConEtiqueta("Vista", selectorSegmentado, botonHistorial),
+            crearFiltroConEtiqueta("Vista", selectorSegmentado, botonPendientes),
             crearFiltroConEtiqueta("Buscar", campoBusqueda, campoBusqueda),
             crearFiltroConEtiqueta("Opciones", botonFiltros, botonFiltros)
         );
