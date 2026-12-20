@@ -8,18 +8,19 @@
    ========================================================================== */
 
 .root {
-    -fx-fondo-color: #e8eef7;
+    -fx-fondo-color: #ececef;
     -fx-superficie-color: #ffffff;
-    -fx-superficie-suave-color: #f2f6fc;
-    -fx-texto-color: #162235;
-    -fx-texto-atenuado-color: #556885;
-    -fx-borde-color: #ccd6e6;
-    -fx-acento-color: #245ec7;
-    -fx-acento-hover-color: #1c4da6;
-    -fx-acento-texto-color: #ffffff;
-    -fx-estrellas-color: #b9791a;
-    -fx-peligro-color: #b53830;
-    -fx-peligro-hover-color: #962c26;
+    -fx-superficie-suave-color: #e4e5e8;
+    -fx-texto-color: #161618;
+    -fx-texto-atenuado-color: #5b5e66;
+    -fx-borde-color: #cfd1d6;
+    -fx-acento-color: #f5c518;
+    -fx-acento-hover-color: #e2b40e;
+    -fx-acento-texto-color: #121214;
+    -fx-acento-enlace-color: #8c6800;
+    -fx-estrellas-color: #c99700;
+    -fx-peligro-color: #b8322c;
+    -fx-peligro-hover-color: #992722;
     -fx-peligro-texto-color: #ffffff;
 
     -fx-tipo-pelicula-color: #7a4fa3;
@@ -46,19 +47,20 @@
 }
 
 .root.tema-oscuro {
-    -fx-fondo-color: #0d131f;
-    -fx-superficie-color: #151e2e;
-    -fx-superficie-suave-color: #1c283d;
-    -fx-texto-color: #e6edf8;
-    -fx-texto-atenuado-color: #8fa3c0;
-    -fx-borde-color: #273652;
-    -fx-acento-color: #5898ff;
-    -fx-acento-hover-color: #74abff;
-    -fx-acento-texto-color: #0b111c;
-    -fx-estrellas-color: #f0b44c;
-    -fx-peligro-color: #e37b73;
-    -fx-peligro-hover-color: #ec938c;
-    -fx-peligro-texto-color: #0d131f;
+    -fx-fondo-color: #121214;
+    -fx-superficie-color: #1a1b1e;
+    -fx-superficie-suave-color: #242529;
+    -fx-texto-color: #f2f2f4;
+    -fx-texto-atenuado-color: #a0a3ab;
+    -fx-borde-color: #32343a;
+    -fx-acento-color: #f5c518;
+    -fx-acento-hover-color: #ffd33d;
+    -fx-acento-texto-color: #121214;
+    -fx-acento-enlace-color: #f5c518;
+    -fx-estrellas-color: #f5c518;
+    -fx-peligro-color: #e56b65;
+    -fx-peligro-hover-color: #ef847f;
+    -fx-peligro-texto-color: #121214;
 }
 
 /* ==========================================================================
@@ -96,7 +98,7 @@
 }
 
 .pestanas-principales > .tab-header-area {
-    -fx-padding: 0 16 0 16;
+    -fx-padding: 0;
     -fx-background-color: transparent;
     -fx-border-width: 0;
 }
@@ -111,8 +113,8 @@
     -fx-background-insets: 0;
     -fx-background-radius: 0;
     -fx-border-color: transparent;
-    -fx-border-width: 0 0 3 0;
-    -fx-padding: 10 16 10 16;
+    -fx-border-width: 0;
+    -fx-padding: 11 18 11 18;
     -fx-cursor: hand;
 }
 
@@ -127,15 +129,17 @@
 }
 
 .pestanas-principales > .tab-header-area > .headers-region > .tab:selected {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent transparent -fx-acento-color transparent;
-    -fx-border-width: 0 0 3 0;
+    -fx-background-color: -fx-acento-color;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
     -fx-focus-color: transparent;
     -fx-faint-focus-color: transparent;
 }
 
 .pestanas-principales > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
-    -fx-text-fill: -fx-texto-color;
+    -fx-text-fill: -fx-acento-texto-color;
     -fx-font-weight: bold;
 }
 
@@ -145,9 +149,9 @@
 }
 
 .pestanas-principales:focused > .tab-header-area > .headers-region > .tab:selected {
-    -fx-border-color: -fx-acento-color;
-    -fx-border-width: 2 2 3 2;
-    -fx-border-radius: 6 6 0 0;
+    -fx-border-color: -fx-texto-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -2;
 }
 
 .pestanas-principales > .tab-content-area {
@@ -668,9 +672,9 @@
 
 .chip-franquicia {
     -fx-font-size: 12px;
-    -fx-text-fill: -fx-acento-color;
+    -fx-text-fill: -fx-acento-enlace-color;
     -fx-background-color: -fx-superficie-color;
-    -fx-border-color: -fx-acento-color;
+    -fx-border-color: -fx-acento-enlace-color;
     -fx-border-width: 1;
     -fx-border-radius: 6;
     -fx-background-radius: 6;
@@ -1022,10 +1026,11 @@
     -fx-background-color: -fx-superficie-color;
     -fx-border-color: transparent transparent -fx-borde-color transparent;
     -fx-border-width: 0 0 1 0;
-    -fx-padding: 0 12 0 0;
+    -fx-padding: 0;
 }
 
 .pestanas-principales.pestanas-inactivas > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: transparent;
     -fx-border-color: transparent;
 }
 
@@ -1039,8 +1044,8 @@
     -fx-background-insets: 0;
     -fx-background-radius: 0;
     -fx-border-color: transparent;
-    -fx-border-width: 0 0 3 0;
-    -fx-padding: 10 14 10 14;
+    -fx-border-width: 0;
+    -fx-padding: 11 18 11 18;
     -fx-text-fill: -fx-texto-atenuado-color;
     -fx-font-size: 14px;
     -fx-font-weight: normal;
@@ -1053,21 +1058,29 @@
 }
 
 .toggle-button.boton-ajustes-cabecera:selected {
-    -fx-text-fill: -fx-texto-color;
+    -fx-background-color: -fx-acento-color;
+    -fx-text-fill: -fx-acento-texto-color;
     -fx-font-weight: bold;
-    -fx-border-color: transparent transparent -fx-acento-color transparent;
-    -fx-border-width: 0 0 3 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-background-radius: 0;
 }
 
 .toggle-button.boton-ajustes-cabecera:focused {
     -fx-border-color: -fx-acento-color;
-    -fx-border-width: 2 2 3 2;
-    -fx-border-radius: 6 6 0 0;
+    -fx-border-width: 2;
+    -fx-border-insets: -2;
+}
+
+.toggle-button.boton-ajustes-cabecera:selected:focused {
+    -fx-border-color: -fx-texto-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -2;
 }
 
 .button.boton-filtros-activo {
-    -fx-border-color: -fx-acento-color;
-    -fx-text-fill: -fx-acento-color;
+    -fx-border-color: -fx-acento-enlace-color;
+    -fx-text-fill: -fx-acento-enlace-color;
     -fx-font-weight: bold;
 }
 
@@ -1080,7 +1093,7 @@
 }
 
 .button.boton-filtros-activo .icono-filtro {
-    -fx-stroke: -fx-acento-color;
+    -fx-stroke: -fx-acento-enlace-color;
 }
 
 .ficha-envoltura {
@@ -1088,7 +1101,7 @@
 }
 
 .fondo-panel-filtros {
-    -fx-background-color: rgba(10, 16, 28, 0.45);
+    -fx-background-color: rgba(12, 12, 14, 0.5);
 }
 
 .panel-filtros-lateral {

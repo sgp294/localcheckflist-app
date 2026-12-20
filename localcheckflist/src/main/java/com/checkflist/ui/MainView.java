@@ -1,5 +1,9 @@
 package com.checkflist.ui;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.function.BooleanSupplier;
+
 import com.checkflist.model.ArtworkType;
 
 import javafx.animation.Interpolator;
@@ -30,12 +34,14 @@ import javafx.util.Duration;
 import javafx.util.StringConverter;
 
 /**
- * Vista principal de LocalCheckflist con pestañas por tipo, botón de ajustes a
- * la derecha de la cabecera, barra de herramientas compacta, panel lateral
- * desplegable de filtros (categoría, franquicia y tiempo) y cuadrícula de
- * obras.
+ * Vista principal de LocalCheckflist con barra de pestañas superior, botón de
+ * ajustes, barra de herramientas limpia, panel lateral desplegable de filtros y
+ * pila de vistas integradas (ficha de obra, registro y formulario de obra).
  */
 public class MainView extends BorderPane {
+
+    private record SubViewEntry(Node node, Runnable onReturn, BooleanSupplier canClose) {
+    }
 
     private static final double ANCHO_PANEL_FILTROS = 310;
     private static final Duration DURACION_PANEL = Duration.millis(180);
@@ -74,7 +80,7 @@ public class MainView extends BorderPane {
 
     private final BorderPane vistaObras = new BorderPane();
     private final SettingsView vistaAjustes = new SettingsView();
-    private DetailView vistaDetalleActual;
+    private final Deque<SubViewEntry> pilaVistas = new ArrayDeque<>();
 
     private TranslateTransition animacionPanel;
     private boolean panelFiltrosAbierto;
@@ -105,9 +111,11 @@ public class MainView extends BorderPane {
         botonAjustes.getStyleClass().add("boton-ajustes-cabecera");
         botonAjustes.setAccessibleText("Abrir ajustes");
         botonAjustes.setMinWidth(Region.USE_PREF_SIZE);
+        botonAjustes.setMaxHeight(Double.MAX_VALUE);
 
         HBox barraSuperior = new HBox(pestanas, botonAjustes);
-        barraSuperior.setAlignment(Pos.BOTTOM_LEFT);
+        barraSuperior.setAlignment(Pos.CENTER_LEFT);
+        barraSuperior.setFillHeight(true);
         barraSuperior.getStyleClass().add("barra-superior");
         return barraSuperior;
     }
@@ -149,11 +157,11 @@ public class MainView extends BorderPane {
         botonFiltros.setMinWidth(Region.USE_PREF_SIZE);
 
         FlowPane barraFiltros = new FlowPane(8, 8,
-            crearFiltroConEtiqueta("Vista", selectorSegmentado, botonPendientes),
-            crearFiltroConEtiqueta("Buscar", campoBusqueda, campoBusqueda),
-            crearFiltroConEtiqueta("Opciones", botonFiltros, botonFiltros)
+            selectorSegmentado,
+            campoBusqueda,
+            botonFiltros
         );
-        barraFiltros.setAlignment(Pos.BOTTOM_LEFT);
+        barraFiltros.setAlignment(Pos.CENTER_LEFT);
         barraFiltros.setMinWidth(0);
         barraFiltros.getStyleClass().add("barra-filtros");
         HBox.setHgrow(barraFiltros, Priority.ALWAYS);
@@ -163,16 +171,9 @@ public class MainView extends BorderPane {
         botonNuevoRegistro.setAccessibleText("Crear nuevo registro (Ctrl+N)");
 
         HBox barraHerramientas = new HBox(12, barraFiltros, botonNuevoRegistro);
-        barraHerramientas.setAlignment(Pos.BOTTOM_LEFT);
+        barraHerramientas.setAlignment(Pos.CENTER_LEFT);
         barraHerramientas.getStyleClass().add("barra-herramientas");
         return barraHerramientas;
-    }
-
-    private VBox crearFiltroConEtiqueta(String texto, Node control, Node destinoFoco) {
-        Label etiqueta = new Label(texto);
-        etiqueta.getStyleClass().add("etiqueta-filtro");
-        etiqueta.setLabelFor(destinoFoco);
-        return new VBox(3, etiqueta, control);
     }
 
     private StackPane construirCentroConPanel() {
@@ -204,7 +205,6 @@ public class MainView extends BorderPane {
         centro.getStyleClass().add("contenedor-central");
         StackPane.setAlignment(panelFiltros, Pos.CENTER_RIGHT);
 
-        // Recortar el contenedor para que el panel deslizable no salga de sus límites.
         Rectangle recorte = new Rectangle();
         recorte.widthProperty().bind(centro.widthProperty());
         recorte.heightProperty().bind(centro.heightProperty());
@@ -391,42 +391,77 @@ public class MainView extends BorderPane {
     public void mostrarAjustes(boolean mostrar) {
         if (mostrar) {
             cerrarPanelFiltros();
-            vistaDetalleActual = null;
-            vistaAjustes.sincronizarConTemaActual();
+            pilaVistas.clear();
+            vistaAjustes.sincronizarConPreferencias();
             setCenter(vistaAjustes);
             if (!pestanas.getStyleClass().contains("pestanas-inactivas")) {
                 pestanas.getStyleClass().add("pestanas-inactivas");
             }
         } else {
-            vistaDetalleActual = null;
-            setCenter(vistaObras);
             pestanas.getStyleClass().remove("pestanas-inactivas");
+            setCenter(pilaVistas.isEmpty() ? vistaObras : pilaVistas.peek().node());
         }
     }
 
-    /** Muestra la ficha integrada de una obra en el lugar de las listas. */
-    public void mostrarDetalle(DetailView detalle) {
+    /** Apila y muestra una vista integrada en el lugar de las listas. */
+    public void pushSubView(Node vista, Runnable onReturn, BooleanSupplier canClose) {
         cerrarPanelFiltros();
-        vistaDetalleActual = detalle;
         if (botonAjustes.isSelected()) {
             botonAjustes.setSelected(false);
         }
-        setCenter(detalle);
+        pilaVistas.push(new SubViewEntry(vista, onReturn, canClose != null ? canClose : () -> true));
         pestanas.getStyleClass().remove("pestanas-inactivas");
+        setCenter(vista);
     }
 
-    /** Cierra la ficha integrada y regresa a la vista de listas de obras. */
-    public void cerrarDetalle() {
-        vistaDetalleActual = null;
+    /** Cierra la subvista superior si lo permite y regresa a la anterior. */
+    public boolean popSubView() {
+        if (pilaVistas.isEmpty()) {
+            return false;
+        }
+        SubViewEntry actual = pilaVistas.peek();
+        if (!actual.canClose().getAsBoolean()) {
+            return false;
+        }
+        pilaVistas.pop();
+        if (pilaVistas.isEmpty()) {
+            setCenter(vistaObras);
+        } else {
+            setCenter(pilaVistas.peek().node());
+        }
+        if (actual.onReturn() != null) {
+            actual.onReturn().run();
+        }
+        return true;
+    }
+
+    /** Comprueba si todas las subvistas apiladas permiten cerrarse. */
+    public boolean puedeCerrarSubVistas() {
+        for (SubViewEntry entry : pilaVistas) {
+            if (!entry.canClose().getAsBoolean()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Cierra todas las subvistas apiladas si todas lo permiten. */
+    public boolean clearSubViews() {
+        if (!puedeCerrarSubVistas()) {
+            return false;
+        }
+        boolean habia = !pilaVistas.isEmpty();
+        pilaVistas.clear();
         if (!botonAjustes.isSelected()) {
             setCenter(vistaObras);
             pestanas.getStyleClass().remove("pestanas-inactivas");
         }
+        return habia;
     }
 
-    /** Indica si actualmente se está mostrando la ficha integrada de una obra. */
-    public boolean estaDetalleAbierto() {
-        return vistaDetalleActual != null;
+    /** Indica si hay alguna subvista integrada abierta (ficha, registro u obra). */
+    public boolean tieneSubVistasAbiertas() {
+        return !pilaVistas.isEmpty();
     }
 
     private void detenerAnimacionPanel() {
@@ -452,6 +487,23 @@ public class MainView extends BorderPane {
         estadoVacio.setManaged(false);
         zonaDesplazamiento.setVisible(true);
         zonaDesplazamiento.setManaged(true);
+    }
+
+    private void seleccionarPestanaPorTipo(ArtworkType tipoInicial) {
+        for (Tab tab : pestanas.getTabs()) {
+            if (tab.getUserData() == tipoInicial) {
+                pestanas.getSelectionModel().select(tab);
+                return;
+            }
+        }
+        if (!pestanas.getTabs().isEmpty()) {
+            pestanas.getSelectionModel().select(0);
+        }
+    }
+
+    /** @return la vista de ajustes integrada */
+    public SettingsView getVistaAjustes() {
+        return vistaAjustes;
     }
 
     /** @return el panel de pestañas de tipos de obra */
@@ -512,23 +564,6 @@ public class MainView extends BorderPane {
     /** @return el botón para limpiar todos los filtros del panel lateral */
     public Button getBotonLimpiarFiltros() {
         return botonLimpiarFiltros;
-    }
-
-    private void seleccionarPestanaPorTipo(ArtworkType tipoInicial) {
-        for (Tab tab : pestanas.getTabs()) {
-            if (tab.getUserData() == tipoInicial) {
-                pestanas.getSelectionModel().select(tab);
-                return;
-            }
-        }
-        if (!pestanas.getTabs().isEmpty()) {
-            pestanas.getSelectionModel().select(0);
-        }
-    }
-
-    /** @return la vista de ajustes integrada */
-    public SettingsView getVistaAjustes() {
-        return vistaAjustes;
     }
 
     /** @return el botón principal para crear un nuevo registro */

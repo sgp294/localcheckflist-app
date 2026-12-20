@@ -242,7 +242,7 @@ public final class Formats {
     /** Color hexadecimal asociado a cada tipo de obra según la paleta. */
     public static String typeColorHex(ArtworkType type) {
         if (type == null) {
-            return "#245ec7";
+            return "#f5c518";
         }
         return switch (type) {
             case FILM -> "#7a4fa3";

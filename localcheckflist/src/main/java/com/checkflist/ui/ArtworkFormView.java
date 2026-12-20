@@ -11,6 +11,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
@@ -27,36 +28,37 @@ import com.checkflist.service.ArtworkService;
 
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 /**
- * Diálogo modal para dar de alta o editar una obra, con campos dinámicos según
- * el tipo seleccionado y copia asíncrona de la imagen de portada a
- * {@code covers/}.
+ * Vista integrada en la ventana principal para dar de alta o editar una obra,
+ * con selectores de categorías/franquicias, campos dinámicos según el tipo y
+ * copia asíncrona de la imagen de portada a {@code covers/}.
  */
-public class ArtworkFormDialog extends Stage {
+public class ArtworkFormView extends BorderPane {
 
+    private static final double ANCHO_MAXIMO_CONTENIDO = 720;
     private static final Path CARPETA_PORTADAS = Path.of("covers");
 
     private final ArtworkService artworkService;
     private final Artwork obraExistente;
+    private final Consumer<Artwork> alGuardar;
+    private final Runnable alVolver;
 
     private final ComboBox<ArtworkType> desplegableTipo = new ComboBox<>();
     private final TextField campoTitulo = new TextField();
@@ -66,7 +68,6 @@ public class ArtworkFormDialog extends Stage {
     private final TagSelector selectorFranquicias;
     private final VBox bloqueEspecifico = new VBox(12);
 
-    // Campos dinámicos por tipo
     private final TextField campoDuracion = new TextField();
     private final TextField campoTemporadas = new TextField();
     private final TextField campoEpisodios = new TextField();
@@ -77,119 +78,81 @@ public class ArtworkFormDialog extends Stage {
     private final CheckBox casillaAudiolibro = new CheckBox("Audiolibro");
 
     private final Label etiquetaError = new Label();
+    private final Button botonVolver = new Button("← Volver");
     private final Button botonCancelar = new Button("Cancelar");
     private final Button botonGuardar = new Button("Guardar obra");
 
     private File archivoImagenSeleccionado;
     private String rutaImagenActual;
     private boolean copiaEnCurso;
-    private Artwork obraGuardada;
 
-    private ArtworkFormDialog(
-            Window owner,
+    private ArtworkFormView(
             ArtworkService artworkService,
             ArtworkType defaultType,
-            Artwork obraExistente) {
+            Artwork obraExistente,
+            Consumer<Artwork> alGuardar,
+            Runnable alVolver) {
         this.artworkService = Objects.requireNonNull(artworkService, "El servicio de obras es obligatorio");
         this.obraExistente = obraExistente;
+        this.alGuardar = Objects.requireNonNull(alGuardar, "El callback de guardado es obligatorio");
+        this.alVolver = Objects.requireNonNull(alVolver, "El callback de volver es obligatorio");
 
-        Runnable ajustarTamanio = () -> {
-            if (isShowing()) {
-                sizeToScene();
-            }
-        };
         this.selectorCategorias = new TagSelector(
                 artworkService.listCategories(null),
                 "Elige una categoría o escribe una nueva",
                 "Categorías",
-                ajustarTamanio);
+                null);
         this.selectorFranquicias = new TagSelector(
                 artworkService.listFranchises(null),
                 "Elige una franquicia o escribe una nueva",
                 "Franquicias",
-                ajustarTamanio);
+                null);
 
-        initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            initOwner(owner);
-        }
-        setResizable(false);
-
-        boolean editando = obraExistente != null;
-        String tituloModal = editando ? "Editar obra" : "Nueva obra";
-        setTitle(tituloModal);
-
-        VBox raiz = construirContenido(tituloModal, defaultType, editando);
-        Scene scene = new Scene(raiz);
-        ThemeManager.apply(scene, this);
-        setScene(scene);
-
-        setMinWidth(480);
-        raiz.setPrefWidth(520);
-
-        scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
-            if (evento.getCode() == KeyCode.ESCAPE && !copiaEnCurso) {
-                evento.consume();
-                close();
-            }
-        });
-
-        setOnCloseRequest(evento -> {
-            if (copiaEnCurso) {
-                evento.consume();
-            }
-        });
+        construirEstructura(defaultType, obraExistente != null);
     }
 
-    /**
-     * Crea el formulario en modo alta.
-     *
-     * @param owner ventana propietaria
-     * @param artworkService servicio de obras
-     * @param defaultType tipo de la pestaña activa, o {@code null} (usa película)
-     * @return diálogo listo para mostrarse
-     */
-    public static ArtworkFormDialog forCreate(
-            Window owner,
+    /** Crea la vista integrada en modo alta de obra. */
+    public static ArtworkFormView forCreate(
             ArtworkService artworkService,
-            ArtworkType defaultType) {
+            ArtworkType defaultType,
+            Consumer<Artwork> alGuardar,
+            Runnable alVolver) {
         ArtworkType inicial = defaultType != null ? defaultType : ArtworkType.FILM;
-        return new ArtworkFormDialog(owner, artworkService, inicial, null);
+        return new ArtworkFormView(artworkService, inicial, null, alGuardar, alVolver);
     }
 
-    /**
-     * Crea el formulario en modo edición con el tipo bloqueado y datos cargados.
-     *
-     * @param owner ventana propietaria
-     * @param artworkService servicio de obras
-     * @param existing obra existente a editar
-     * @return diálogo listo para mostrarse
-     */
-    public static ArtworkFormDialog forEdit(
-            Window owner,
+    /** Crea la vista integrada en modo edición de obra existente. */
+    public static ArtworkFormView forEdit(
             ArtworkService artworkService,
-            Artwork existing) {
+            Artwork existing,
+            Consumer<Artwork> alGuardar,
+            Runnable alVolver) {
         Objects.requireNonNull(existing, "La obra a editar es obligatoria");
-        return new ArtworkFormDialog(owner, artworkService, existing.getType(), existing);
+        return new ArtworkFormView(artworkService, existing.getType(), existing, alGuardar, alVolver);
     }
 
-    /**
-     * Muestra el diálogo de forma modal y devuelve la obra guardada si el
-     * usuario confirmó el formulario.
-     */
-    public Optional<Artwork> showAndReturn() {
-        showAndWait();
-        return Optional.ofNullable(obraGuardada);
+    /** Indica si actualmente hay una copia de imagen de portada en curso. */
+    public boolean estaCopiando() {
+        return copiaEnCurso;
     }
 
-    private VBox construirContenido(String tituloModal, ArtworkType defaultType, boolean editando) {
-        Label encabezado = new Label(tituloModal);
+    private void construirEstructura(ArtworkType defaultType, boolean editando) {
+        botonVolver.setAccessibleText("Volver a la vista anterior");
+        botonVolver.setOnAction(evento -> {
+            if (!copiaEnCurso) {
+                alVolver.run();
+            }
+        });
+
+        HBox barraNavegacion = new HBox(botonVolver);
+        barraNavegacion.setAlignment(Pos.CENTER_LEFT);
+
+        Label encabezado = new Label(editando ? "Editar obra" : "Nueva obra");
         encabezado.getStyleClass().add("titulo-modal");
 
         configurarDesplegableTipo(defaultType, editando);
 
         campoTitulo.setPromptText("Título de la obra");
-
         campoDuracion.setPromptText("Ej.: 125");
         campoTemporadas.setPromptText("Ej.: 2");
         campoEpisodios.setPromptText("Ej.: 24");
@@ -205,8 +168,8 @@ public class ArtworkFormDialog extends Stage {
         filaImagen.setAlignment(Pos.CENTER_LEFT);
 
         VBox panelFormulario = new VBox(12,
-                crearGrupoCampo("Tipo", desplegableTipo),
-                crearGrupoCampo("Título", campoTitulo),
+                crearGrupoCampo("Tipo", desplegableTipo, desplegableTipo),
+                crearGrupoCampo("Título", campoTitulo, campoTitulo),
                 crearGrupoCampo("Imagen (opcional)", filaImagen, botonElegirImagen),
                 crearGrupoCampo("Categorías", selectorCategorias, selectorCategorias.getFocusControl()),
                 crearGrupoCampo("Franquicias", selectorFranquicias, selectorFranquicias.getFocusControl()),
@@ -222,24 +185,45 @@ public class ArtworkFormDialog extends Stage {
         etiquetaError.setWrapText(true);
         ocultarError();
 
-        botonCancelar.setCancelButton(true);
+        VBox cuerpo = new VBox(16, barraNavegacion, encabezado, panelFormulario, etiquetaError);
+        cuerpo.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
+        cuerpo.getStyleClass().add("ficha-cuerpo");
+        HBox.setHgrow(cuerpo, Priority.ALWAYS);
+
+        HBox envoltura = new HBox(cuerpo);
+        envoltura.setAlignment(Pos.TOP_CENTER);
+        envoltura.getStyleClass().add("ficha-envoltura");
+
+        ScrollPane scroll = new ScrollPane(envoltura);
+        scroll.setFitToWidth(true);
+        scroll.setFocusTraversable(false);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.getStyleClass().add("zona-desplazamiento");
+
+        setCenter(scroll);
+        setBottom(construirPie());
+    }
+
+    private HBox construirPie() {
         botonCancelar.setOnAction(evento -> {
             if (!copiaEnCurso) {
-                close();
+                alVolver.run();
             }
         });
 
         botonGuardar.getStyleClass().add("boton-principal");
-        botonGuardar.setDefaultButton(true);
         botonGuardar.setOnAction(evento -> guardar());
 
-        HBox filaAcciones = new HBox(10, botonCancelar, botonGuardar);
-        filaAcciones.setAlignment(Pos.CENTER_RIGHT);
-        filaAcciones.getStyleClass().add("modal-acciones");
+        HBox contenidoPie = new HBox(10, botonCancelar, botonGuardar);
+        contenidoPie.setAlignment(Pos.CENTER_RIGHT);
+        contenidoPie.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
+        HBox.setHgrow(contenidoPie, Priority.ALWAYS);
 
-        VBox raiz = new VBox(14, encabezado, panelFormulario, etiquetaError, filaAcciones);
-        raiz.getStyleClass().add("modal-contenedor");
-        return raiz;
+        HBox pie = new HBox(contenidoPie);
+        pie.setAlignment(Pos.CENTER);
+        pie.getStyleClass().add("ficha-pie");
+        return pie;
     }
 
     private void configurarDesplegableTipo(ArtworkType defaultType, boolean editando) {
@@ -272,9 +256,6 @@ public class ArtworkFormDialog extends Stage {
         desplegableTipo.valueProperty().addListener((obs, anterior, nuevo) -> {
             ocultarError();
             actualizarBloqueEspecifico(nuevo);
-            if (isShowing()) {
-                sizeToScene();
-            }
         });
     }
 
@@ -346,21 +327,21 @@ public class ArtworkFormDialog extends Stage {
         }
         switch (tipo) {
             case FILM, VIDEOGAME -> bloqueEspecifico.getChildren().add(
-                    crearGrupoCampo("Duración (minutos)", campoDuracion));
+                    crearGrupoCampo("Duración (minutos)", campoDuracion, campoDuracion));
             case SERIE -> {
-                VBox grupoTemporadas = crearGrupoCampo("Temporadas", campoTemporadas);
-                VBox grupoEpisodios = crearGrupoCampo("Episodios", campoEpisodios);
+                VBox grupoTemporadas = crearGrupoCampo("Temporadas", campoTemporadas, campoTemporadas);
+                VBox grupoEpisodios = crearGrupoCampo("Episodios", campoEpisodios, campoEpisodios);
                 HBox.setHgrow(grupoTemporadas, Priority.ALWAYS);
                 HBox.setHgrow(grupoEpisodios, Priority.ALWAYS);
                 HBox filaSerie = new HBox(12, grupoTemporadas, grupoEpisodios);
 
                 bloqueEspecifico.getChildren().addAll(
-                        crearGrupoCampo("Duración (minutos)", campoDuracion),
+                        crearGrupoCampo("Duración (minutos)", campoDuracion, campoDuracion),
                         filaSerie);
             }
             case BOOK -> {
-                VBox grupoPaginas = crearGrupoCampo("Páginas", campoPaginas);
-                VBox grupoCapitulos = crearGrupoCampo("Capítulos", campoCapitulos);
+                VBox grupoPaginas = crearGrupoCampo("Páginas", campoPaginas, campoPaginas);
+                VBox grupoCapitulos = crearGrupoCampo("Capítulos", campoCapitulos, campoCapitulos);
                 HBox.setHgrow(grupoPaginas, Priority.ALWAYS);
                 HBox.setHgrow(grupoCapitulos, Priority.ALWAYS);
                 HBox filaLibro = new HBox(12, grupoPaginas, grupoCapitulos);
@@ -378,14 +359,7 @@ public class ArtworkFormDialog extends Stage {
         }
     }
 
-    private VBox crearGrupoCampo(String textoEtiqueta, javafx.scene.Node control) {
-        return crearGrupoCampo(textoEtiqueta, control, control);
-    }
-
-    private VBox crearGrupoCampo(
-            String textoEtiqueta,
-            javafx.scene.Node contenido,
-            javafx.scene.Node nodoDestinoEtiqueta) {
+    private VBox crearGrupoCampo(String textoEtiqueta, Node contenido, Node nodoDestinoEtiqueta) {
         Label etiqueta = new Label(textoEtiqueta);
         etiqueta.getStyleClass().add("etiqueta-campo");
         etiqueta.setLabelFor(nodoDestinoEtiqueta);
@@ -399,7 +373,7 @@ public class ArtworkFormDialog extends Stage {
                 new FileChooser.ExtensionFilter(
                         "Imágenes (*.png, *.jpg, *.jpeg, *.gif, *.webp)",
                         "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp"));
-        File seleccionado = selector.showOpenDialog(this);
+        File seleccionado = selector.showOpenDialog(obtenerVentana());
         if (seleccionado != null) {
             archivoImagenSeleccionado = seleccionado;
             etiquetaArchivo.setText(seleccionado.getName());
@@ -538,11 +512,10 @@ public class ArtworkFormDialog extends Stage {
 
         tareaCopia.setOnSucceeded(evento -> {
             establecerCopiaEnCurso(false);
-            String rutaCopiada = tareaCopia.getValue();
             persistirObra(
                     tipo,
                     titulo,
-                    rutaCopiada,
+                    tareaCopia.getValue(),
                     categorias,
                     franquicias,
                     duracion,
@@ -601,8 +574,8 @@ public class ArtworkFormDialog extends Stage {
             case BOOK -> new Book(id, titulo, rutaImagen, categorias, franquicias, paginas, capitulos, formatos);
         };
 
-        obraGuardada = artworkService.save(obra);
-        close();
+        Artwork guardada = artworkService.save(obra);
+        alGuardar.accept(guardada);
     }
 
     private Optional<Integer> leerEnteroPositivo(TextField campo, String mensajeError) {
@@ -653,18 +626,16 @@ public class ArtworkFormDialog extends Stage {
         copiaEnCurso = enCurso;
         botonGuardar.setDisable(enCurso);
         botonCancelar.setDisable(enCurso);
+        botonVolver.setDisable(enCurso);
         botonElegirImagen.setDisable(enCurso);
     }
 
-    private void mostrarError(String mensaje, javafx.scene.Node enfocar) {
+    private void mostrarError(String mensaje, Node enfocar) {
         etiquetaError.setText(mensaje);
         etiquetaError.setVisible(true);
         etiquetaError.setManaged(true);
         if (enfocar != null) {
             enfocar.requestFocus();
-        }
-        if (isShowing()) {
-            sizeToScene();
         }
     }
 
@@ -672,5 +643,9 @@ public class ArtworkFormDialog extends Stage {
         etiquetaError.setText("");
         etiquetaError.setVisible(false);
         etiquetaError.setManaged(false);
+    }
+
+    private Window obtenerVentana() {
+        return getScene() != null ? getScene().getWindow() : null;
     }
 }

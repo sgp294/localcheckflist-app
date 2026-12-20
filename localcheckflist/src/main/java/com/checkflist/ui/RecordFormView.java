@@ -4,9 +4,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
-import com.checkflist.model.ArtworkType;
 import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.RepeatAction;
@@ -15,38 +15,39 @@ import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
+import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
 import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 /**
- * Formulario modal para crear o editar un registro de consumo. Cuando se abre
- * desde el catálogo principal permite elegir una obra existente o dar de alta
- * una nueva obra sin salir del flujo.
+ * Vista integrada en la ventana principal para crear o editar un registro de
+ * consumo. Cuando se abre desde el catálogo permite elegir una obra existente o
+ * abrir la vista integrada de nueva obra sin perder lo escrito.
  */
-public class RecordFormDialog extends Stage {
+public class RecordFormView extends BorderPane {
+
+    private static final double ANCHO_MAXIMO_CONTENIDO = 720;
 
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
-    private final ArtworkType defaultArtworkType;
     private final ReviewState defaultState;
     private final boolean modoCatalogo;
     private final ReviewRecord registroExistente;
+    private final Runnable alSolicitarNuevaObra;
+    private final Consumer<ReviewRecord> alGuardar;
+    private final Runnable alVolver;
 
     private Artwork obraSeleccionada;
     private ComboBox<Artwork> desplegableObra;
@@ -58,132 +59,109 @@ public class RecordFormDialog extends Stage {
     private final Label etiquetaError = new Label();
     private final Button botonGuardar = new Button("Guardar registro");
 
-    private ReviewRecord registroGuardado;
     private boolean actualizandoObras;
 
-    private RecordFormDialog(
-            Window owner,
+    private RecordFormView(
             ArtworkService artworkService,
             ReviewService reviewService,
             Artwork artwork,
-            ArtworkType defaultArtworkType,
             ReviewState defaultState,
             boolean modoCatalogo,
-            ReviewRecord registroExistente) {
+            ReviewRecord registroExistente,
+            Runnable alSolicitarNuevaObra,
+            Consumer<ReviewRecord> alGuardar,
+            Runnable alVolver) {
         this.artworkService = artworkService;
         this.reviewService = Objects.requireNonNull(reviewService, "El servicio de registros es obligatorio");
         this.obraSeleccionada = artwork;
-        this.defaultArtworkType = defaultArtworkType;
         this.defaultState = defaultState == null ? ReviewState.DONE : defaultState;
         this.modoCatalogo = modoCatalogo;
         this.registroExistente = registroExistente;
+        this.alSolicitarNuevaObra = alSolicitarNuevaObra;
+        this.alGuardar = Objects.requireNonNull(alGuardar, "El callback de guardado es obligatorio");
+        this.alVolver = Objects.requireNonNull(alVolver, "El callback de volver es obligatorio");
 
-        initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            initOwner(owner);
-        }
-        setResizable(false);
-
-        String tituloModal = construirTituloModal();
-        setTitle(tituloModal);
-
-        VBox raiz = construirContenido(tituloModal);
-        Scene scene = new Scene(raiz);
-        ThemeManager.apply(scene, this);
-        setScene(scene);
-
-        setMinWidth(540);
-        raiz.setPrefWidth(600);
-
-        scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
-            if (evento.getCode() == KeyCode.ESCAPE) {
-                evento.consume();
-                close();
-            }
-        });
+        construirEstructura();
     }
 
-    /**
-     * Abre el formulario desde el catálogo principal permitiendo elegir una
-     * obra existente o crear una nueva en el mismo flujo.
-     */
-    public static RecordFormDialog forCreateFromCatalog(
-            Window owner,
+    /** Abre la vista desde el catálogo permitiendo elegir obra o crear una nueva. */
+    public static RecordFormView forCreateFromCatalog(
             ArtworkService artworkService,
             ReviewService reviewService,
-            ArtworkType defaultArtworkType,
-            ReviewState defaultState) {
+            ReviewState defaultState,
+            Runnable alSolicitarNuevaObra,
+            Consumer<ReviewRecord> alGuardar,
+            Runnable alVolver) {
         Objects.requireNonNull(artworkService, "El servicio de obras es obligatorio");
-        return new RecordFormDialog(
-                owner,
+        return new RecordFormView(
                 artworkService,
                 reviewService,
                 null,
-                defaultArtworkType,
                 defaultState,
                 true,
-                null);
-    }
-
-    /**
-     * Crea el formulario para añadir un registro nuevo a una obra concreta.
-     */
-    public static RecordFormDialog forCreate(
-            Window owner,
-            ReviewService reviewService,
-            Artwork artwork) {
-        Objects.requireNonNull(artwork, "La obra es obligatoria");
-        return new RecordFormDialog(
-                owner,
                 null,
-                reviewService,
-                artwork,
-                artwork.getType(),
-                ReviewState.DONE,
-                false,
-                null);
+                alSolicitarNuevaObra,
+                alGuardar,
+                alVolver);
     }
 
-    /**
-     * Crea el formulario para editar un registro existente.
-     */
-    public static RecordFormDialog forEdit(
-            Window owner,
+    /** Crea la vista para añadir un registro nuevo a una obra concreta. */
+    public static RecordFormView forCreate(
             ReviewService reviewService,
             Artwork artwork,
-            ReviewRecord existing) {
+            Consumer<ReviewRecord> alGuardar,
+            Runnable alVolver) {
         Objects.requireNonNull(artwork, "La obra es obligatoria");
-        Objects.requireNonNull(existing, "El registro a editar es obligatorio");
-        return new RecordFormDialog(
-                owner,
+        return new RecordFormView(
                 null,
                 reviewService,
                 artwork,
-                artwork.getType(),
+                ReviewState.DONE,
+                false,
+                null,
+                null,
+                alGuardar,
+                alVolver);
+    }
+
+    /** Crea la vista para editar un registro existente. */
+    public static RecordFormView forEdit(
+            ReviewService reviewService,
+            Artwork artwork,
+            ReviewRecord existing,
+            Consumer<ReviewRecord> alGuardar,
+            Runnable alVolver) {
+        Objects.requireNonNull(artwork, "La obra es obligatoria");
+        Objects.requireNonNull(existing, "El registro a editar es obligatorio");
+        return new RecordFormView(
+                null,
+                reviewService,
+                artwork,
                 existing.state(),
                 false,
-                existing);
+                existing,
+                null,
+                alGuardar,
+                alVolver);
     }
 
-    /**
-     * Muestra el diálogo de forma modal y devuelve el registro guardado si el
-     * usuario confirmó el formulario.
-     */
-    public Optional<ReviewRecord> showAndReturn() {
-        showAndWait();
-        return Optional.ofNullable(registroGuardado);
-    }
-
-    private String construirTituloModal() {
-        if (modoCatalogo) {
-            return "Nuevo registro";
+    /** Recarga el desplegable de obras y selecciona la obra recién creada. */
+    public void seleccionarObraCreada(Artwork obra) {
+        if (!modoCatalogo || obra == null || desplegableObra == null) {
+            return;
         }
-        boolean editando = registroExistente != null;
-        return (editando ? "Editar registro · " : "Nuevo registro · ") + obraSeleccionada.getTitle();
+        cargarObrasEnDesplegable(obra.getArtworkId());
     }
 
-    private VBox construirContenido(String tituloModal) {
-        Label encabezado = new Label(tituloModal);
+    private void construirEstructura() {
+        Button botonVolver = new Button("← Volver");
+        botonVolver.setAccessibleText("Volver a la vista anterior");
+        botonVolver.setOnAction(evento -> alVolver.run());
+
+        HBox barraNavegacion = new HBox(botonVolver);
+        barraNavegacion.setAlignment(Pos.CENTER_LEFT);
+
+        Label encabezado = new Label(construirTitulo());
         encabezado.getStyleClass().add("titulo-modal");
         encabezado.setWrapText(true);
 
@@ -213,11 +191,8 @@ public class RecordFormDialog extends Stage {
         col2.setPercentWidth(50);
         col2.setHgrow(Priority.ALWAYS);
         rejillaFechas.getColumnConstraints().addAll(col1, col2);
-
-        VBox grupoInicio = crearGrupoCampo("Fecha de inicio", campoInicio, campoInicio.getFocusControl());
-        VBox grupoFin = crearGrupoCampo("Fecha de fin", campoFin, campoFin.getFocusControl());
-        rejillaFechas.add(grupoInicio, 0, 0);
-        rejillaFechas.add(grupoFin, 1, 0);
+        rejillaFechas.add(crearGrupoCampo("Fecha de inicio", campoInicio, campoInicio.getFocusControl()), 0, 0);
+        rejillaFechas.add(crearGrupoCampo("Fecha de fin", campoFin, campoFin.getFocusControl()), 1, 0);
 
         areaResena.setPrefRowCount(4);
         areaResena.setWrapText(true);
@@ -246,23 +221,51 @@ public class RecordFormDialog extends Stage {
         etiquetaError.setWrapText(true);
         ocultarError();
 
+        VBox cuerpo = new VBox(16, barraNavegacion, encabezado, panelFormulario, etiquetaError);
+        cuerpo.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
+        cuerpo.getStyleClass().add("ficha-cuerpo");
+        HBox.setHgrow(cuerpo, Priority.ALWAYS);
+
+        HBox envoltura = new HBox(cuerpo);
+        envoltura.setAlignment(Pos.TOP_CENTER);
+        envoltura.getStyleClass().add("ficha-envoltura");
+
+        ScrollPane scroll = new ScrollPane(envoltura);
+        scroll.setFitToWidth(true);
+        scroll.setFocusTraversable(false);
+        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scroll.getStyleClass().add("zona-desplazamiento");
+
+        setCenter(scroll);
+        setBottom(construirPie());
+        validarBloqueoPendiente();
+    }
+
+    private HBox construirPie() {
         Button botonCancelar = new Button("Cancelar");
-        botonCancelar.setCancelButton(true);
-        botonCancelar.setOnAction(evento -> close());
+        botonCancelar.setOnAction(evento -> alVolver.run());
 
         botonGuardar.getStyleClass().add("boton-principal");
-        botonGuardar.setDefaultButton(true);
         botonGuardar.setOnAction(evento -> guardar());
 
-        HBox filaAcciones = new HBox(10, botonCancelar, botonGuardar);
-        filaAcciones.setAlignment(Pos.CENTER_RIGHT);
-        filaAcciones.getStyleClass().add("modal-acciones");
+        HBox contenidoPie = new HBox(10, botonCancelar, botonGuardar);
+        contenidoPie.setAlignment(Pos.CENTER_RIGHT);
+        contenidoPie.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
+        HBox.setHgrow(contenidoPie, Priority.ALWAYS);
 
-        VBox raiz = new VBox(14, encabezado, panelFormulario, etiquetaError, filaAcciones);
-        raiz.getStyleClass().add("modal-contenedor");
+        HBox pie = new HBox(contenidoPie);
+        pie.setAlignment(Pos.CENTER);
+        pie.getStyleClass().add("ficha-pie");
+        return pie;
+    }
 
-        validarBloqueoPendiente();
-        return raiz;
+    private String construirTitulo() {
+        if (modoCatalogo) {
+            return "Nuevo registro";
+        }
+        boolean editando = registroExistente != null;
+        return (editando ? "Editar registro · " : "Nuevo registro · ") + obraSeleccionada.getTitle();
     }
 
     private VBox construirSelectorObra() {
@@ -293,7 +296,11 @@ public class RecordFormDialog extends Stage {
         Button botonNuevaObra = new Button("Nueva obra…");
         botonNuevaObra.setMinWidth(Region.USE_PREF_SIZE);
         botonNuevaObra.setAccessibleText("Crear una nueva obra");
-        botonNuevaObra.setOnAction(evento -> crearNuevaObraDesdeRegistro());
+        botonNuevaObra.setOnAction(evento -> {
+            if (alSolicitarNuevaObra != null) {
+                alSolicitarNuevaObra.run();
+            }
+        });
 
         desplegableObra.valueProperty().addListener((obs, anterior, nueva) -> {
             if (!actualizandoObras) {
@@ -341,15 +348,6 @@ public class RecordFormDialog extends Stage {
             actualizandoObras = false;
         }
         validarBloqueoPendiente();
-    }
-
-    private void crearNuevaObraDesdeRegistro() {
-        Optional<Artwork> creada = ArtworkFormDialog
-                .forCreate(this, artworkService, defaultArtworkType)
-                .showAndReturn();
-        if (creada.isPresent()) {
-            cargarObrasEnDesplegable(creada.get().getArtworkId());
-        }
     }
 
     private String formatearObra(Artwork artwork) {
@@ -466,8 +464,9 @@ public class RecordFormDialog extends Stage {
         Integer valoracion = selectorValoracion.getRating();
         String resena = areaResena.getText() == null ? "" : areaResena.getText().trim();
 
+        ReviewRecord guardado;
         if (registroExistente != null) {
-            registroGuardado = reviewService.update(
+            guardado = reviewService.update(
                     registroExistente.id(),
                     estado,
                     inicio,
@@ -477,13 +476,13 @@ public class RecordFormDialog extends Stage {
         } else {
             RepeatAction accion = RepeatAction.ADD;
             if (reviewService.hasRatingOrReview(obraSeleccionada.getArtworkId())) {
-                Optional<RepeatAction> eleccion = RepeatDialog.show(this);
+                Optional<RepeatAction> eleccion = RepeatDialog.show(obtenerVentana());
                 if (eleccion.isEmpty()) {
                     return;
                 }
                 accion = eleccion.get();
             }
-            registroGuardado = reviewService.create(
+            guardado = reviewService.create(
                     obraSeleccionada.getArtworkId(),
                     estado,
                     inicio,
@@ -493,7 +492,7 @@ public class RecordFormDialog extends Stage {
                     accion);
         }
 
-        close();
+        alGuardar.accept(guardado);
     }
 
     private void mostrarError(String mensaje, Node enfocar) {
@@ -503,14 +502,15 @@ public class RecordFormDialog extends Stage {
         if (enfocar != null) {
             enfocar.requestFocus();
         }
-        if (isShowing()) {
-            sizeToScene();
-        }
     }
 
     private void ocultarError() {
         etiquetaError.setText("");
         etiquetaError.setVisible(false);
         etiquetaError.setManaged(false);
+    }
+
+    private Window obtenerVentana() {
+        return getScene() != null ? getScene().getWindow() : null;
     }
 }

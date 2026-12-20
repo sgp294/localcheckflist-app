@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.Category;
@@ -44,6 +46,9 @@ public class DetailView extends BorderPane {
     private final ReviewService reviewService;
     private final int artworkId;
     private final Runnable alVolver;
+    private final Consumer<Artwork> alEditarObraCallback;
+    private final Consumer<Artwork> alAnadirRegistroCallback;
+    private final BiConsumer<Artwork, ReviewRecord> alEditarRegistroCallback;
 
     private final VBox contenedorCabecera = new VBox();
     private final VBox contenedorRegistroActivo = new VBox();
@@ -66,11 +71,17 @@ public class DetailView extends BorderPane {
             ArtworkService artworkService,
             ReviewService reviewService,
             int artworkId,
-            Runnable alVolver) {
+            Runnable alVolver,
+            Consumer<Artwork> alEditarObra,
+            Consumer<Artwork> alAnadirRegistro,
+            BiConsumer<Artwork, ReviewRecord> alEditarRegistro) {
         this.artworkService = Objects.requireNonNull(artworkService, "El servicio de obras es obligatorio");
         this.reviewService = Objects.requireNonNull(reviewService, "El servicio de registros es obligatorio");
         this.artworkId = artworkId;
         this.alVolver = Objects.requireNonNull(alVolver, "La acción de volver es obligatoria");
+        this.alEditarObraCallback = Objects.requireNonNull(alEditarObra, "La acción de editar obra es obligatoria");
+        this.alAnadirRegistroCallback = Objects.requireNonNull(alAnadirRegistro, "La acción de añadir registro es obligatoria");
+        this.alEditarRegistroCallback = Objects.requireNonNull(alEditarRegistro, "La acción de editar registro es obligatoria");
 
         construirEstructura();
         refrescar();
@@ -448,12 +459,7 @@ public class DetailView extends BorderPane {
     }
 
     private void alEditarObra() {
-        Optional<Artwork> editada = ArtworkFormDialog
-                .forEdit(obtenerVentana(), artworkService, obraActual)
-                .showAndReturn();
-        if (editada.isPresent()) {
-            refrescar();
-        }
+        alEditarObraCallback.accept(obraActual);
     }
 
     private void alBorrarObra() {
@@ -474,21 +480,11 @@ public class DetailView extends BorderPane {
         if (reviewService.isCurrentlyPending(artworkId)) {
             return;
         }
-        Optional<ReviewRecord> creado = RecordFormDialog
-                .forCreate(obtenerVentana(), reviewService, obraActual)
-                .showAndReturn();
-        if (creado.isPresent()) {
-            refrescar();
-        }
+        alAnadirRegistroCallback.accept(obraActual);
     }
 
     private void alEditarRegistro(ReviewRecord registro) {
-        Optional<ReviewRecord> editado = RecordFormDialog
-                .forEdit(obtenerVentana(), reviewService, obraActual, registro)
-                .showAndReturn();
-        if (editado.isPresent()) {
-            refrescar();
-        }
+        alEditarRegistroCallback.accept(obraActual, registro);
     }
 
     private Window obtenerVentana() {
