@@ -1,6 +1,5 @@
 package com.checkflist.ui;
 
-import java.net.URL;
 import java.util.Optional;
 
 import com.checkflist.service.RepeatAction;
@@ -25,8 +24,6 @@ import javafx.stage.Window;
  * tiene valoraciones o reseñas previas.
  */
 public final class RepeatDialog extends Stage {
-
-    private static final String RUTA_ESTILOS = "/ui/estilos.css";
 
     private RepeatAction accionElegida;
 
@@ -104,15 +101,7 @@ public final class RepeatDialog extends Stage {
         raiz.setMinWidth(460);
 
         Scene scene = new Scene(raiz);
-        URL urlEstilos = RepeatDialog.class.getResource(RUTA_ESTILOS);
-        if (urlEstilos != null) {
-            scene.getStylesheets().add(urlEstilos.toExternalForm());
-        }
-        if (owner != null
-                && owner.getScene() != null
-                && owner.getScene().getRoot().getStyleClass().contains("tema-oscuro")) {
-            raiz.getStyleClass().add("tema-oscuro");
-        }
+        ThemeManager.apply(scene, this);
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
             if (evento.getCode() == KeyCode.ESCAPE) {

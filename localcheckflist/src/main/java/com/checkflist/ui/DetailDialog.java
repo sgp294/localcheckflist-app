@@ -1,6 +1,5 @@
 package com.checkflist.ui;
 
-import java.net.URL;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -36,7 +35,6 @@ import javafx.stage.Window;
  */
 public class DetailDialog extends Stage {
 
-    private static final String RUTA_ESTILOS = "/ui/estilos.css";
     private static final double ANCHO_PREFERIDO = 640;
     private static final double ALTO_PREFERIDO = 620;
 
@@ -74,7 +72,7 @@ public class DetailDialog extends Stage {
 
         BorderPane raiz = construirEstructura();
         Scene scene = new Scene(raiz, ANCHO_PREFERIDO, ALTO_PREFERIDO);
-        cargarEstilos(scene, owner, raiz);
+        ThemeManager.apply(scene, this);
         setScene(scene);
 
         setMinWidth(540);
@@ -102,6 +100,7 @@ public class DetailDialog extends Stage {
 
         ScrollPane scroll = new ScrollPane(cuerpo);
         scroll.setFitToWidth(true);
+        scroll.setFocusTraversable(false);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scroll.getStyleClass().add("zona-desplazamiento");
@@ -115,16 +114,20 @@ public class DetailDialog extends Stage {
     private HBox construirPie() {
         Button botonBorrarObra = new Button("Borrar obra");
         botonBorrarObra.getStyleClass().add("boton-peligro");
+        botonBorrarObra.setAccessibleText("Borrar esta obra y todos sus registros");
         botonBorrarObra.setOnAction(evento -> alBorrarObra());
 
         Region espaciador = new Region();
         HBox.setHgrow(espaciador, Priority.ALWAYS);
 
         Button botonEditarObra = new Button("Editar obra");
+        botonEditarObra.setAccessibleText("Editar datos de la obra");
         botonEditarObra.setOnAction(evento -> alEditarObra());
 
         Button botonAnadirRegistro = new Button("Añadir registro");
         botonAnadirRegistro.getStyleClass().add("boton-principal");
+        botonAnadirRegistro.setDefaultButton(true);
+        botonAnadirRegistro.setAccessibleText("Añadir un nuevo registro a esta obra");
         botonAnadirRegistro.setOnAction(evento -> alAnadirRegistro());
 
         Button botonCerrar = new Button("Cerrar");
@@ -285,11 +288,16 @@ public class DetailDialog extends Stage {
             caja.getChildren().add(resena);
         }
 
+        String contextoRegistro = Formats.formatReviewState(registro.state())
+                + ", " + Formats.formatRecordDateRange(registro);
+
         Button botonEditar = new Button("Editar");
+        botonEditar.setAccessibleText("Editar registro: " + contextoRegistro);
         botonEditar.setOnAction(evento -> alEditarRegistro(registro));
 
         Button botonBorrar = new Button("Borrar");
         botonBorrar.getStyleClass().add("boton-peligro");
+        botonBorrar.setAccessibleText("Borrar registro: " + contextoRegistro);
         botonBorrar.setOnAction(evento -> {
             reviewService.delete(registro.id());
             refrescar();
@@ -336,18 +344,6 @@ public class DetailDialog extends Stage {
                 .showAndReturn();
         if (editado.isPresent()) {
             refrescar();
-        }
-    }
-
-    private void cargarEstilos(Scene scene, Window owner, BorderPane raiz) {
-        URL urlEstilos = DetailDialog.class.getResource(RUTA_ESTILOS);
-        if (urlEstilos != null) {
-            scene.getStylesheets().add(urlEstilos.toExternalForm());
-        }
-        if (owner != null
-                && owner.getScene() != null
-                && owner.getScene().getRoot().getStyleClass().contains("tema-oscuro")) {
-            raiz.getStyleClass().add("tema-oscuro");
         }
     }
 }
