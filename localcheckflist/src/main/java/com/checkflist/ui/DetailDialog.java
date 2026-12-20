@@ -324,11 +324,19 @@ public class DetailDialog extends Stage {
     }
 
     private void alAnadirRegistro() {
-        // Se conectará con RecordFormDialog en la fase 5.
+        Optional<ReviewRecord> creado = RecordFormDialog.forCreate(this, reviewService, obraActual).showAndReturn();
+        if (creado.isPresent()) {
+            refrescar();
+        }
     }
 
     private void alEditarRegistro(ReviewRecord registro) {
-        // Se conectará con RecordFormDialog en la fase 5.
+        Optional<ReviewRecord> editado = RecordFormDialog
+                .forEdit(this, reviewService, obraActual, registro)
+                .showAndReturn();
+        if (editado.isPresent()) {
+            refrescar();
+        }
     }
 
     private void cargarEstilos(Scene scene, Window owner, BorderPane raiz) {

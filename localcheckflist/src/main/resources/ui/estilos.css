@@ -725,6 +725,119 @@
     -fx-text-fill: -fx-texto-color;
 }
 
+/* ==========================================================================
+   Fechas parciales y selector de calendario (DatePicker)
+   ========================================================================== */
+
+.campo-fecha-parcial {
+    -fx-background-color: transparent;
+}
+
+.date-picker {
+    -fx-background-color: -fx-superficie-color;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-border-insets: 0;
+    -fx-padding: 0;
+    -fx-effect: none;
+}
+
+.date-picker:focused,
+.date-picker:showing {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.date-picker > .arrow-button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent transparent -fx-borde-color;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 0 10 0 10;
+    -fx-cursor: hand;
+}
+
+.date-picker > .arrow-button:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-background-radius: 0 5 5 0;
+}
+
+.date-picker > .arrow-button > .arrow {
+    -fx-background-color: -fx-texto-atenuado-color;
+}
+
+.date-picker-popup {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-effect: none;
+}
+
+.date-picker-popup > .month-year-pane {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: transparent transparent -fx-borde-color transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 6 8 6 8;
+}
+
+.date-picker-popup > * > .spinner .label {
+    -fx-text-fill: -fx-texto-color;
+    -fx-font-weight: bold;
+}
+
+.date-picker-popup > * > .spinner > .button {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-padding: 2 6 2 6;
+}
+
+.date-picker-popup > * > .spinner > .button:hover {
+    -fx-background-color: -fx-borde-color;
+}
+
+.date-picker-popup > * > .day-name-cell {
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.date-picker-popup > * > .day-cell {
+    -fx-background-color: -fx-superficie-color;
+    -fx-text-fill: -fx-texto-color;
+    -fx-border-color: transparent;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-cursor: hand;
+}
+
+.date-picker-popup > * > .day-cell:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-color;
+}
+
+.date-picker-popup > * > .previous-month,
+.date-picker-popup > * > .next-month {
+    -fx-text-fill: -fx-texto-atenuado-color;
+}
+
+.date-picker-popup > * > .today {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 1;
+}
+
+.date-picker-popup > * > .day-cell.selected,
+.date-picker-popup > * > .day-cell.selected:hover {
+    -fx-background-color: -fx-acento-color;
+    -fx-text-fill: -fx-acento-texto-color;
+    -fx-font-weight: bold;
+}
+
+
 
 
 
