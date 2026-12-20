@@ -79,6 +79,7 @@ public class PartialDateField extends VBox {
     private void configurarComboPrecision() {
         comboPrecision.getItems().setAll(Precision.values());
         comboPrecision.setMaxWidth(Double.MAX_VALUE);
+        comboPrecision.setAccessibleText("Precisión de la fecha");
         comboPrecision.setConverter(new StringConverter<>() {
             @Override
             public String toString(Precision precision) {
@@ -108,6 +109,7 @@ public class PartialDateField extends VBox {
     private void configurarControles() {
         selectorDia.setMaxWidth(Double.MAX_VALUE);
         selectorDia.setPromptText("Elige un día");
+        selectorDia.setAccessibleText("Día");
         selectorDia.valueProperty().addListener((obs, anterior, nuevo) -> notificarCambio());
         HBox.setHgrow(selectorDia, Priority.ALWAYS);
 
@@ -116,6 +118,7 @@ public class PartialDateField extends VBox {
         }
         comboMes.setPrefWidth(140);
         comboMes.setMaxWidth(Double.MAX_VALUE);
+        comboMes.setAccessibleText("Mes");
         comboMes.setConverter(new StringConverter<>() {
             @Override
             public String toString(Integer mes) {
@@ -138,6 +141,7 @@ public class PartialDateField extends VBox {
         HBox.setHgrow(comboMes, Priority.ALWAYS);
 
         campoAnio.setPromptText("Año");
+        campoAnio.setAccessibleText("Año");
         campoAnio.textProperty().addListener((obs, anterior, nuevo) -> notificarCambio());
 
         etiquetaSinFecha.getStyleClass().add("texto-atenuado");
@@ -169,6 +173,7 @@ public class PartialDateField extends VBox {
                 campoAnio.setMaxWidth(96);
                 HBox.setHgrow(campoAnio, Priority.NEVER);
                 campoAnio.setPromptText("Año");
+        campoAnio.setAccessibleText("Año");
                 contenedorValor.getChildren().addAll(comboMes, campoAnio);
             }
             case YEAR_ONLY -> {

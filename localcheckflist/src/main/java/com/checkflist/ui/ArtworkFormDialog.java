@@ -2,7 +2,6 @@ package com.checkflist.ui;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -54,7 +53,6 @@ import javafx.util.StringConverter;
  */
 public class ArtworkFormDialog extends Stage {
 
-    private static final String RUTA_ESTILOS = "/ui/estilos.css";
     private static final Path CARPETA_PORTADAS = Path.of("covers");
 
     private final ArtworkService artworkService;
@@ -123,7 +121,7 @@ public class ArtworkFormDialog extends Stage {
 
         VBox raiz = construirContenido(tituloModal, defaultType, editando);
         Scene scene = new Scene(raiz);
-        cargarEstilos(scene, owner, raiz);
+        ThemeManager.apply(scene, this);
         setScene(scene);
 
         setMinWidth(480);
@@ -201,6 +199,7 @@ public class ArtworkFormDialog extends Stage {
         etiquetaArchivo.getStyleClass().add("etiqueta-archivo");
         etiquetaArchivo.setTextOverrun(OverrunStyle.ELLIPSIS);
         HBox.setHgrow(etiquetaArchivo, Priority.ALWAYS);
+        botonElegirImagen.setAccessibleText("Elegir archivo de imagen de portada");
         botonElegirImagen.setOnAction(evento -> elegirImagen());
         HBox filaImagen = new HBox(10, botonElegirImagen, etiquetaArchivo);
         filaImagen.setAlignment(Pos.CENTER_LEFT);
@@ -673,17 +672,5 @@ public class ArtworkFormDialog extends Stage {
         etiquetaError.setText("");
         etiquetaError.setVisible(false);
         etiquetaError.setManaged(false);
-    }
-
-    private void cargarEstilos(Scene scene, Window owner, VBox raiz) {
-        URL urlEstilos = ArtworkFormDialog.class.getResource(RUTA_ESTILOS);
-        if (urlEstilos != null) {
-            scene.getStylesheets().add(urlEstilos.toExternalForm());
-        }
-        if (owner != null
-                && owner.getScene() != null
-                && owner.getScene().getRoot().getStyleClass().contains("tema-oscuro")) {
-            raiz.getStyleClass().add("tema-oscuro");
-        }
     }
 }

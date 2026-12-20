@@ -9,8 +9,11 @@ import com.checkflist.model.ArtworkType;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.ReviewService;
 
+import javafx.scene.Scene;
 import javafx.scene.control.Tab;
 import javafx.scene.control.Toggle;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.stage.Window;
 
 /**
@@ -46,6 +49,29 @@ public class MainController {
         recargarOpcionesFiltros();
         enlazarEventos();
         recargar();
+    }
+
+    /**
+     * Registra los atajos de teclado globales de la ventana principal:
+     * {@code Ctrl+N} (nueva obra) y {@code Ctrl+F} (enfocar búsqueda).
+     */
+    public void instalarAtajos(Scene scene) {
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
+            boolean modificador = (evento.isControlDown() || evento.isShortcutDown())
+                    && !evento.isAltDown()
+                    && !evento.isShiftDown();
+            if (!modificador) {
+                return;
+            }
+            if (evento.getCode() == KeyCode.N) {
+                evento.consume();
+                alPulsarNuevaObra();
+            } else if (evento.getCode() == KeyCode.F) {
+                evento.consume();
+                vista.getCampoBusqueda().requestFocus();
+                vista.getCampoBusqueda().selectAll();
+            }
+        });
     }
 
     private void enlazarEventos() {

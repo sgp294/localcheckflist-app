@@ -1,6 +1,5 @@
 package com.checkflist.ui;
 
-import java.net.URL;
 import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Optional;
@@ -37,8 +36,6 @@ import javafx.util.StringConverter;
  */
 public class RecordFormDialog extends Stage {
 
-    private static final String RUTA_ESTILOS = "/ui/estilos.css";
-
     private final ReviewService reviewService;
     private final Artwork artwork;
     private final ReviewRecord registroExistente;
@@ -73,7 +70,7 @@ public class RecordFormDialog extends Stage {
 
         VBox raiz = construirContenido(tituloModal, editando);
         Scene scene = new Scene(raiz);
-        cargarEstilos(scene, owner, raiz);
+        ThemeManager.apply(scene, this);
         setScene(scene);
 
         setMinWidth(540);
@@ -299,17 +296,5 @@ public class RecordFormDialog extends Stage {
         etiquetaError.setText("");
         etiquetaError.setVisible(false);
         etiquetaError.setManaged(false);
-    }
-
-    private void cargarEstilos(Scene scene, Window owner, VBox raiz) {
-        URL urlEstilos = RecordFormDialog.class.getResource(RUTA_ESTILOS);
-        if (urlEstilos != null) {
-            scene.getStylesheets().add(urlEstilos.toExternalForm());
-        }
-        if (owner != null
-                && owner.getScene() != null
-                && owner.getScene().getRoot().getStyleClass().contains("tema-oscuro")) {
-            raiz.getStyleClass().add("tema-oscuro");
-        }
     }
 }

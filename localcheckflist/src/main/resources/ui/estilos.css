@@ -962,6 +962,55 @@
     -fx-border-insets: -1;
 }
 
+/* ==========================================================================
+   Pulido final: etiquetas de filtro, estados deshabilitados y barras de scroll
+   ========================================================================== */
+
+.etiqueta-filtro {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-texto-atenuado-color;
+}
+
+.combo-box-base:disabled {
+    -fx-opacity: 0.72;
+}
+
+.scroll-bar:vertical,
+.scroll-bar:horizontal {
+    -fx-background-color: transparent;
+    -fx-padding: 2;
+}
+
+.scroll-bar > .track {
+    -fx-background-color: -fx-fondo-color;
+    -fx-border-color: transparent;
+    -fx-background-radius: 6;
+}
+
+.scroll-bar > .thumb {
+    -fx-background-color: -fx-borde-color;
+    -fx-background-radius: 6;
+    -fx-background-insets: 1;
+}
+
+.scroll-bar > .thumb:hover,
+.scroll-bar > .thumb:pressed {
+    -fx-background-color: -fx-texto-atenuado-color;
+}
+
+.scroll-bar > .increment-button,
+.scroll-bar > .decrement-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0;
+}
+
+.scroll-bar > .increment-button > .increment-arrow,
+.scroll-bar > .decrement-button > .decrement-arrow {
+    -fx-shape: " ";
+    -fx-padding: 0;
+}
+
+
 
 
 

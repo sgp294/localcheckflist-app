@@ -56,6 +56,7 @@ public class MainView extends BorderPane {
     private void configurarPestanas() {
         pestanas.getStyleClass().add("pestanas-principales");
         pestanas.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        pestanas.setAccessibleText("Tipos de obra");
 
         pestanas.getTabs().addAll(
             crearPestana("Películas", ArtworkType.FILM),
@@ -77,9 +78,11 @@ public class MainView extends BorderPane {
         botonHistorial.setToggleGroup(grupoModo);
         botonHistorial.getStyleClass().addAll("boton-segmento", "segmento-izquierdo");
         botonHistorial.setSelected(true);
+        botonHistorial.setAccessibleText("Mostrar historial de obras");
 
         botonPendientes.setToggleGroup(grupoModo);
         botonPendientes.getStyleClass().addAll("boton-segmento", "segmento-derecho");
+        botonPendientes.setAccessibleText("Mostrar obras pendientes");
 
         HBox selectorSegmentado = new HBox(botonHistorial, botonPendientes);
         selectorSegmentado.getStyleClass().add("selector-segmentado");
@@ -99,23 +102,31 @@ public class MainView extends BorderPane {
         filtroFranquicia.getStyleClass().add("desplegable-filtro");
 
         FlowPane barraFiltros = new FlowPane(8, 8,
-            selectorSegmentado,
-            campoBusqueda,
-            filtroCategoria,
-            filtroFranquicia
+            crearFiltroConEtiqueta("Vista", selectorSegmentado, botonHistorial),
+            crearFiltroConEtiqueta("Buscar", campoBusqueda, campoBusqueda),
+            crearFiltroConEtiqueta("Categoría", filtroCategoria, filtroCategoria),
+            crearFiltroConEtiqueta("Franquicia", filtroFranquicia, filtroFranquicia)
         );
-        barraFiltros.setAlignment(Pos.CENTER_LEFT);
+        barraFiltros.setAlignment(Pos.BOTTOM_LEFT);
         barraFiltros.setMinWidth(0);
         barraFiltros.getStyleClass().add("barra-filtros");
         HBox.setHgrow(barraFiltros, Priority.ALWAYS);
 
         botonNuevaObra.getStyleClass().add("boton-principal");
         botonNuevaObra.setMinWidth(Region.USE_PREF_SIZE);
+        botonNuevaObra.setAccessibleText("Añadir nueva obra (Ctrl+N)");
 
         HBox barraHerramientas = new HBox(12, barraFiltros, botonNuevaObra);
-        barraHerramientas.setAlignment(Pos.TOP_LEFT);
+        barraHerramientas.setAlignment(Pos.BOTTOM_LEFT);
         barraHerramientas.getStyleClass().add("barra-herramientas");
         return barraHerramientas;
+    }
+
+    private VBox crearFiltroConEtiqueta(String texto, javafx.scene.Node control, javafx.scene.Node destinoFoco) {
+        Label etiqueta = new Label(texto);
+        etiqueta.getStyleClass().add("etiqueta-filtro");
+        etiqueta.setLabelFor(destinoFoco);
+        return new VBox(3, etiqueta, control);
     }
 
     private StackPane construirCentro() {
@@ -124,6 +135,7 @@ public class MainView extends BorderPane {
 
         zonaDesplazamiento.setContent(cuadriculaObras);
         zonaDesplazamiento.setFitToWidth(true);
+        zonaDesplazamiento.setFocusTraversable(false);
         zonaDesplazamiento.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         zonaDesplazamiento.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         zonaDesplazamiento.getStyleClass().add("zona-desplazamiento");

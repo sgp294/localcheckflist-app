@@ -1,7 +1,5 @@
 package com.checkflist.ui;
 
-import java.net.URL;
-
 import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
@@ -19,8 +17,6 @@ import javafx.stage.Window;
  * estilos de LocalCheckflist.
  */
 public final class ConfirmDialog extends Stage {
-
-    private static final String RUTA_ESTILOS = "/ui/estilos.css";
 
     private boolean confirmado;
 
@@ -71,15 +67,7 @@ public final class ConfirmDialog extends Stage {
         raiz.setMinWidth(380);
 
         Scene scene = new Scene(raiz);
-        URL urlEstilos = ConfirmDialog.class.getResource(RUTA_ESTILOS);
-        if (urlEstilos != null) {
-            scene.getStylesheets().add(urlEstilos.toExternalForm());
-        }
-        if (owner != null
-                && owner.getScene() != null
-                && owner.getScene().getRoot().getStyleClass().contains("tema-oscuro")) {
-            raiz.getStyleClass().add("tema-oscuro");
-        }
+        ThemeManager.apply(scene, this);
 
         scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
             if (evento.getCode() == KeyCode.ESCAPE) {
