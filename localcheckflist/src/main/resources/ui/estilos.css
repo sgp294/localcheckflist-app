@@ -1066,6 +1066,22 @@
     -fx-font-weight: bold;
 }
 
+.icono-filtro {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-texto-color;
+    -fx-stroke-width: 1.5;
+    -fx-stroke-line-join: round;
+    -fx-stroke-line-cap: round;
+}
+
+.button.boton-filtros-activo .icono-filtro {
+    -fx-stroke: -fx-acento-color;
+}
+
+.ficha-envoltura {
+    -fx-background-color: -fx-fondo-color;
+}
+
 .fondo-panel-filtros {
     -fx-background-color: rgba(19, 25, 28, 0.35);
 }

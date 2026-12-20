@@ -100,7 +100,7 @@ public class SettingsView extends ScrollPane {
         VBox lista = new VBox(8,
                 crearFilaAtajo("Ctrl+N", "Crear una nueva obra"),
                 crearFilaAtajo("Ctrl+F", "Enfocar el campo de búsqueda"),
-                crearFilaAtajo("Esc", "Cerrar el panel de filtros, ajustes o diálogo activo"),
+                crearFilaAtajo("Esc", "Cerrar el panel de filtros, ficha, ajustes o diálogo activo"),
                 crearFilaAtajo("Intro", "Confirmar la acción principal del diálogo"));
 
         VBox tarjeta = new VBox(12, tituloSeccion, lista);

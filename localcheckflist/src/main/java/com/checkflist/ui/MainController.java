@@ -68,6 +68,9 @@ public class MainController {
                 if (vista.estaPanelFiltrosAbierto()) {
                     evento.consume();
                     vista.cerrarPanelFiltros();
+                } else if (vista.estaDetalleAbierto()) {
+                    evento.consume();
+                    volverDesdeDetalle();
                 } else if (vista.getBotonAjustes().isSelected()) {
                     evento.consume();
                     vista.getBotonAjustes().setSelected(false);
@@ -86,7 +89,9 @@ public class MainController {
                 alPulsarNuevaObra();
             } else if (evento.getCode() == KeyCode.F) {
                 evento.consume();
-                if (vista.getBotonAjustes().isSelected()) {
+                if (vista.estaDetalleAbierto()) {
+                    volverDesdeDetalle();
+                } else if (vista.getBotonAjustes().isSelected()) {
                     vista.getBotonAjustes().setSelected(false);
                 }
                 vista.getCampoBusqueda().requestFocus();
@@ -101,8 +106,12 @@ public class MainController {
 
         // Volver a la lista si el usuario pulsa cualquier pestaña (incluida la ya seleccionada).
         vista.getPestanas().addEventFilter(MouseEvent.MOUSE_PRESSED, evento -> {
-            if (vista.getBotonAjustes().isSelected() && clicDentroDePestana(evento.getTarget())) {
-                vista.getBotonAjustes().setSelected(false);
+            if (clicDentroDePestana(evento.getTarget())) {
+                if (vista.estaDetalleAbierto()) {
+                    volverDesdeDetalle();
+                } else if (vista.getBotonAjustes().isSelected()) {
+                    vista.getBotonAjustes().setSelected(false);
+                }
             }
         });
 
@@ -118,6 +127,9 @@ public class MainController {
 
         vista.getPestanas().getSelectionModel().selectedItemProperty()
             .addListener((obs, anterior, nueva) -> {
+                if (vista.estaDetalleAbierto()) {
+                    vista.cerrarDetalle();
+                }
                 if (vista.getBotonAjustes().isSelected()) {
                     vista.getBotonAjustes().setSelected(false);
                 }
@@ -354,8 +366,16 @@ public class MainController {
     }
 
     private void alAbrirObra(Artwork obra) {
-        Window owner = vista.getScene() != null ? vista.getScene().getWindow() : null;
-        new DetailDialog(owner, artworkService, reviewService, obra.getArtworkId()).showAndWait();
+        DetailView detalle = new DetailView(
+                artworkService,
+                reviewService,
+                obra.getArtworkId(),
+                this::volverDesdeDetalle);
+        vista.mostrarDetalle(detalle);
+    }
+
+    private void volverDesdeDetalle() {
+        vista.cerrarDetalle();
         recargarOpcionesFiltros();
         recargar();
     }
@@ -368,9 +388,7 @@ public class MainController {
         if (creada.isPresent()) {
             recargarOpcionesFiltros();
             recargar();
-            new DetailDialog(owner, artworkService, reviewService, creada.get().getArtworkId()).showAndWait();
-            recargarOpcionesFiltros();
-            recargar();
+            alAbrirObra(creada.get());
         }
     }
 }
