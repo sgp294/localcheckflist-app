@@ -185,7 +185,19 @@ public class ArtworkService {
         if (csv == null || csv.isBlank()) {
             return new ArrayList<>();
         }
-        List<Category> raw = Arrays.stream(csv.split(","))
+        return resolveCategories(Arrays.asList(csv.split(",")));
+    }
+
+    /**
+     * Convierte una lista de nombres en categorías normalizadas y sin
+     * duplicados, reutilizando las ya existentes sin distinguir mayúsculas.
+     */
+    public List<Category> resolveCategories(List<String> names) {
+        if (names == null || names.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Category> raw = names.stream()
+                .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .map(store::getOrCreateCategory)
@@ -201,7 +213,19 @@ public class ArtworkService {
         if (csv == null || csv.isBlank()) {
             return new ArrayList<>();
         }
-        List<Franchise> raw = Arrays.stream(csv.split(","))
+        return resolveFranchises(Arrays.asList(csv.split(",")));
+    }
+
+    /**
+     * Convierte una lista de nombres en franquicias normalizadas y sin
+     * duplicados, reutilizando las ya existentes sin distinguir mayúsculas.
+     */
+    public List<Franchise> resolveFranchises(List<String> names) {
+        if (names == null || names.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Franchise> raw = names.stream()
+                .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .map(store::getOrCreateFranchise)
