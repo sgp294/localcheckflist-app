@@ -892,6 +892,77 @@
     -fx-border-insets: -1;
 }
 
+/* ==========================================================================
+   Diálogo de repetición y botones de opción (RadioButton)
+   ========================================================================== */
+
+.opcion-repeticion {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 12;
+    -fx-cursor: hand;
+}
+
+.opcion-repeticion:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-color;
+}
+
+.opcion-repeticion-seleccionada {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-color;
+}
+
+.opcion-repeticion-titulo {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.opcion-repeticion-descripcion {
+    -fx-font-size: 13px;
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-padding: 0 0 0 26;
+}
+
+.radio-button {
+    -fx-text-fill: -fx-texto-color;
+    -fx-cursor: hand;
+}
+
+.radio-button > .radio {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 100;
+    -fx-background-radius: 100;
+    -fx-effect: none;
+}
+
+.radio-button:hover > .radio {
+    -fx-border-color: -fx-acento-color;
+}
+
+.radio-button:selected > .radio {
+    -fx-border-color: -fx-acento-color;
+    -fx-background-color: -fx-superficie-color;
+}
+
+.radio-button:selected > .radio > .dot {
+    -fx-background-color: -fx-acento-color;
+    -fx-background-insets: 0;
+}
+
+.radio-button:focused > .radio {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+
 
 
 
