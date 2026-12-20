@@ -9,6 +9,7 @@ import com.checkflist.model.ArtworkType;
 import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.CatalogEntry;
+import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
 import javafx.scene.Node;
@@ -18,14 +19,13 @@ import javafx.scene.control.Toggle;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
-import javafx.stage.Window;
 
 /**
  * Controlador de {@link MainView}.
  *
- * <p>Gestiona pestañas, menú de ajustes, selector segmentado, búsqueda en
- * tiempo real, panel lateral de filtros (categoría, franquicia y tiempo) y
- * renderizado de tarjetas a partir de los servicios.</p>
+ * <p>Gestiona pestañas, menú de ajustes, búsqueda en tiempo real, panel lateral
+ * de filtros y la pila de vistas integradas (ficha de obra, registro y
+ * formulario de obra).</p>
  */
 public class MainController {
 
@@ -45,10 +45,6 @@ public class MainController {
 
     /**
      * Crea el controlador y enlaza los eventos de la vista principal.
-     *
-     * @param vista vista principal que se va a controlar
-     * @param artworkService servicio de obras
-     * @param reviewService servicio de registros
      */
     public MainController(MainView vista, ArtworkService artworkService, ReviewService reviewService) {
         this.vista = vista;
@@ -61,8 +57,8 @@ public class MainController {
 
     /**
      * Registra los atajos de teclado globales de la ventana principal:
-     * {@code Ctrl+N} (nueva obra), {@code Ctrl+F} (enfocar búsqueda) y
-     * {@code Esc} (cerrar panel de filtros o vista de ajustes).
+     * {@code Ctrl+N} (nuevo registro), {@code Ctrl+F} (enfocar búsqueda) y
+     * {@code Esc} (cerrar panel de filtros, subvista integrada o ajustes).
      */
     public void instalarAtajos(Scene scene) {
         scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
@@ -70,9 +66,9 @@ public class MainController {
                 if (vista.estaPanelFiltrosAbierto()) {
                     evento.consume();
                     vista.cerrarPanelFiltros();
-                } else if (vista.estaDetalleAbierto()) {
+                } else if (vista.tieneSubVistasAbiertas()) {
                     evento.consume();
-                    volverDesdeDetalle();
+                    vista.popSubView();
                 } else if (vista.getBotonAjustes().isSelected()) {
                     evento.consume();
                     vista.getBotonAjustes().setSelected(false);
@@ -91,11 +87,14 @@ public class MainController {
                 alPulsarNuevoRegistro();
             } else if (evento.getCode() == KeyCode.F) {
                 evento.consume();
-                if (vista.estaDetalleAbierto()) {
-                    volverDesdeDetalle();
-                } else if (vista.getBotonAjustes().isSelected()) {
+                if (!vista.clearSubViews() && vista.tieneSubVistasAbiertas()) {
+                    return;
+                }
+                if (vista.getBotonAjustes().isSelected()) {
                     vista.getBotonAjustes().setSelected(false);
                 }
+                recargarOpcionesFiltros();
+                recargar();
                 vista.getCampoBusqueda().requestFocus();
                 vista.getCampoBusqueda().selectAll();
             }
@@ -103,21 +102,33 @@ public class MainController {
     }
 
     private void enlazarEventos() {
-        vista.getBotonAjustes().selectedProperty().addListener((obs, anterior, activo) ->
-                vista.mostrarAjustes(activo));
+        vista.getBotonAjustes().selectedProperty().addListener((obs, anterior, activo) -> {
+            if (activo && !vista.puedeCerrarSubVistas()) {
+                vista.getBotonAjustes().setSelected(false);
+                return;
+            }
+            vista.mostrarAjustes(activo);
+            if (!activo) {
+                recargarOpcionesFiltros();
+                recargar();
+            }
+        });
 
         // Volver a la lista si el usuario pulsa cualquier pestaña (incluida la ya seleccionada).
         vista.getPestanas().addEventFilter(MouseEvent.MOUSE_PRESSED, evento -> {
             if (clicDentroDePestana(evento.getTarget())) {
-                if (vista.estaDetalleAbierto()) {
-                    volverDesdeDetalle();
+                if (vista.tieneSubVistasAbiertas()) {
+                    if (vista.clearSubViews()) {
+                        recargarOpcionesFiltros();
+                        recargar();
+                    }
                 } else if (vista.getBotonAjustes().isSelected()) {
                     vista.getBotonAjustes().setSelected(false);
                 }
             }
         });
 
-        // Garantizar que siempre haya un botón activo entre Historial y Pendientes.
+        // Garantizar que siempre haya un botón activo entre Pendientes e Historial.
         vista.getGrupoModo().selectedToggleProperty().addListener((obs, anterior, nuevo) -> {
             if (nuevo == null) {
                 Toggle restaurar = anterior != null ? anterior : vista.getBotonPendientes();
@@ -129,8 +140,8 @@ public class MainController {
 
         vista.getPestanas().getSelectionModel().selectedItemProperty()
             .addListener((obs, anterior, nueva) -> {
-                if (vista.estaDetalleAbierto()) {
-                    vista.cerrarDetalle();
+                if (vista.tieneSubVistasAbiertas()) {
+                    vista.clearSubViews();
                 }
                 if (vista.getBotonAjustes().isSelected()) {
                     vista.getBotonAjustes().setSelected(false);
@@ -370,29 +381,90 @@ public class MainController {
     }
 
     private void alAbrirObra(Artwork obra) {
+        DetailView[] ref = new DetailView[1];
         DetailView detalle = new DetailView(
                 artworkService,
                 reviewService,
                 obra.getArtworkId(),
-                this::volverDesdeDetalle);
-        vista.mostrarDetalle(detalle);
+                vista::popSubView,
+                obraAEditar -> abrirEditorObra(obraAEditar, ref[0]),
+                obraParaRegistro -> abrirNuevoRegistroDeObra(obraParaRegistro, ref[0]),
+                (obraDelRegistro, registro) -> abrirEditorRegistro(obraDelRegistro, registro, ref[0]));
+        ref[0] = detalle;
+
+        vista.pushSubView(detalle, () -> {
+            recargarOpcionesFiltros();
+            recargar();
+        }, () -> true);
     }
 
-    private void volverDesdeDetalle() {
-        vista.cerrarDetalle();
-        recargarOpcionesFiltros();
-        recargar();
+    private void abrirEditorObra(Artwork obra, DetailView detalle) {
+        ArtworkFormView[] ref = new ArtworkFormView[1];
+        ArtworkFormView formulario = ArtworkFormView.forEdit(
+                artworkService,
+                obra,
+                guardada -> vista.popSubView(),
+                vista::popSubView);
+        ref[0] = formulario;
+
+        vista.pushSubView(formulario, detalle::refrescar, () -> !ref[0].estaCopiando());
+    }
+
+    private void abrirNuevoRegistroDeObra(Artwork obra, DetailView detalle) {
+        RecordFormView formulario = RecordFormView.forCreate(
+                reviewService,
+                obra,
+                guardado -> vista.popSubView(),
+                vista::popSubView);
+        vista.pushSubView(formulario, detalle::refrescar, () -> true);
+    }
+
+    private void abrirEditorRegistro(Artwork obra, ReviewRecord registro, DetailView detalle) {
+        RecordFormView formulario = RecordFormView.forEdit(
+                reviewService,
+                obra,
+                registro,
+                guardado -> vista.popSubView(),
+                vista::popSubView);
+        vista.pushSubView(formulario, detalle::refrescar, () -> true);
     }
 
     private void alPulsarNuevoRegistro() {
-        Window owner = vista.getScene() != null ? vista.getScene().getWindow() : null;
+        if (!vista.puedeCerrarSubVistas()) {
+            return;
+        }
         ReviewState estadoInicial = vista.getBotonPendientes().isSelected()
                 ? ReviewState.PENDING
                 : ReviewState.DONE;
-        RecordFormDialog
-                .forCreateFromCatalog(owner, artworkService, reviewService, obtenerTipoActivo(), estadoInicial)
-                .showAndReturn();
-        recargarOpcionesFiltros();
-        recargar();
+
+        RecordFormView[] refRegistro = new RecordFormView[1];
+        RecordFormView formularioRegistro = RecordFormView.forCreateFromCatalog(
+                artworkService,
+                reviewService,
+                estadoInicial,
+                () -> abrirNuevaObraDesdeRegistro(refRegistro[0]),
+                guardado -> vista.popSubView(),
+                vista::popSubView);
+        refRegistro[0] = formularioRegistro;
+
+        vista.pushSubView(formularioRegistro, () -> {
+            recargarOpcionesFiltros();
+            recargar();
+        }, () -> true);
+    }
+
+    private void abrirNuevaObraDesdeRegistro(RecordFormView formularioRegistro) {
+        ArtworkFormView[] refObra = new ArtworkFormView[1];
+        ArtworkFormView formularioObra = ArtworkFormView.forCreate(
+                artworkService,
+                obtenerTipoActivo(),
+                creada -> {
+                    formularioRegistro.seleccionarObraCreada(creada);
+                    vista.popSubView();
+                },
+                vista::popSubView);
+        refObra[0] = formularioObra;
+
+        vista.pushSubView(formularioObra, null, () -> !refObra[0].estaCopiando());
     }
 }
