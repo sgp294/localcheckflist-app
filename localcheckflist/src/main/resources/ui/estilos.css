@@ -549,3 +549,114 @@
     -fx-background-color: -fx-tipo-libro-color;
 }
 
+/* ==========================================================================
+   Modales, formularios y casillas
+   ========================================================================== */
+
+.modal-contenedor {
+    -fx-background-color: -fx-fondo-color;
+    -fx-padding: 20;
+}
+
+.formulario-panel {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 16;
+}
+
+.etiqueta-campo {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.etiqueta-archivo {
+    -fx-font-size: 13px;
+    -fx-text-fill: -fx-texto-atenuado-color;
+}
+
+.mensaje-error {
+    -fx-font-size: 13px;
+    -fx-text-fill: -fx-peligro-color;
+}
+
+.modal-acciones {
+    -fx-padding: 4 0 0 0;
+}
+
+.check-box {
+    -fx-text-fill: -fx-texto-color;
+    -fx-cursor: hand;
+}
+
+.check-box > .box {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-effect: none;
+}
+
+.check-box:hover > .box {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-color;
+}
+
+.check-box:selected > .box {
+    -fx-background-color: -fx-acento-color;
+    -fx-border-color: -fx-acento-color;
+}
+
+.check-box:selected > .box > .mark {
+    -fx-background-color: -fx-acento-texto-color;
+}
+
+.check-box:focused > .box {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.button.chip-seleccionado {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 3 8 3 10;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.button.chip-seleccionado:hover {
+    -fx-border-color: -fx-peligro-color;
+    -fx-text-fill: -fx-peligro-color;
+    -fx-background-color: -fx-superficie-suave-color;
+}
+
+.button.chip-seleccionado:focused {
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.combo-box-base > .text-field {
+    -fx-background-color: transparent;
+    -fx-border-width: 0;
+    -fx-border-insets: 0;
+    -fx-padding: 5 8 5 8;
+    -fx-text-fill: -fx-texto-color;
+    -fx-prompt-text-fill: -fx-texto-atenuado-color;
+}
+
+.combo-box-base > .text-field:focused {
+    -fx-border-width: 0;
+    -fx-border-insets: 0;
+}
+
+
+

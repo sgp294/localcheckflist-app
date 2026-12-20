@@ -42,3 +42,4 @@ hs_err_pid*
 *.db-shm
 *.sqlite
 *.sqlite3
+covers/

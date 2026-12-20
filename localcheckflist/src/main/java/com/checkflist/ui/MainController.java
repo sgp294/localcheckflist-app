@@ -2,6 +2,7 @@ package com.checkflist.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
@@ -10,6 +11,7 @@ import com.checkflist.service.ReviewService;
 
 import javafx.scene.control.Tab;
 import javafx.scene.control.Toggle;
+import javafx.stage.Window;
 
 /**
  * Controlador de {@link MainView}.
@@ -196,6 +198,13 @@ public class MainController {
     }
 
     private void alPulsarNuevaObra() {
-        // Se conectará con el formulario modal de obra en la fase 3.
+        Window owner = vista.getScene() != null ? vista.getScene().getWindow() : null;
+        Optional<Artwork> creada = ArtworkFormDialog
+                .forCreate(owner, artworkService, obtenerTipoActivo())
+                .showAndReturn();
+        if (creada.isPresent()) {
+            recargarOpcionesFiltros();
+            recargar();
+        }
     }
 }
