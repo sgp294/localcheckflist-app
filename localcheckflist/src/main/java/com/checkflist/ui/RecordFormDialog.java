@@ -262,7 +262,14 @@ public class RecordFormDialog extends Stage {
                     valoracion,
                     resena);
         } else {
-            // En la fase 6 se intercalará RepeatDialog antes de crear cuando haya valoraciones o reseñas previas.
+            RepeatAction accion = RepeatAction.ADD;
+            if (reviewService.hasRatingOrReview(artwork.getArtworkId())) {
+                Optional<RepeatAction> eleccion = RepeatDialog.show(this);
+                if (eleccion.isEmpty()) {
+                    return;
+                }
+                accion = eleccion.get();
+            }
             registroGuardado = reviewService.create(
                     artwork.getArtworkId(),
                     estado,
@@ -270,7 +277,7 @@ public class RecordFormDialog extends Stage {
                     fin,
                     valoracion,
                     resena,
-                    RepeatAction.ADD);
+                    accion);
         }
 
         close();
