@@ -658,5 +658,73 @@
     -fx-border-insets: 0;
 }
 
+/* ==========================================================================
+   Ficha de obra, registros y confirmación
+   ========================================================================== */
+
+.chip-franquicia {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-acento-color;
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 2 7 2 7;
+}
+
+.ficha-cuerpo {
+    -fx-padding: 20;
+    -fx-background-color: -fx-fondo-color;
+}
+
+.ficha-cabecera {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 16;
+}
+
+.subtitulo-seccion {
+    -fx-font-size: 15px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.caja-registro {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 12;
+}
+
+.registro-estado {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.registro-resena {
+    -fx-font-size: 14px;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.ficha-pie {
+    -fx-padding: 12 20 16 20;
+    -fx-background-color: -fx-fondo-color;
+    -fx-border-color: -fx-borde-color transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+}
+
+.texto-confirmacion {
+    -fx-font-size: 14px;
+    -fx-text-fill: -fx-texto-color;
+}
+
+
 
 
