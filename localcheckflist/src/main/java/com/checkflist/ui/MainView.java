@@ -24,6 +24,7 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.SVGPath;
 import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
@@ -38,6 +39,8 @@ public class MainView extends BorderPane {
 
     private static final double ANCHO_PANEL_FILTROS = 310;
     private static final Duration DURACION_PANEL = Duration.millis(180);
+    private static final String ICONO_FILTRO_SVG =
+            "M 1.5 2.5 L 14.5 2.5 L 9.5 8.2 L 9.5 13.5 L 6.5 12 L 6.5 8.2 Z";
     private static final String[] NOMBRES_MESES = {
         "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
         "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
@@ -71,6 +74,7 @@ public class MainView extends BorderPane {
 
     private final BorderPane vistaObras = new BorderPane();
     private final SettingsView vistaAjustes = new SettingsView();
+    private DetailView vistaDetalleActual;
 
     private TranslateTransition animacionPanel;
     private boolean panelFiltrosAbierto;
@@ -133,6 +137,11 @@ public class MainView extends BorderPane {
         campoBusqueda.setPrefWidth(260);
         campoBusqueda.getStyleClass().add("campo-busqueda");
 
+        SVGPath iconoFiltro = new SVGPath();
+        iconoFiltro.setContent(ICONO_FILTRO_SVG);
+        iconoFiltro.getStyleClass().add("icono-filtro");
+        botonFiltros.setGraphic(iconoFiltro);
+        botonFiltros.setGraphicTextGap(7);
         botonFiltros.setAccessibleText("Abrir panel de filtros");
         botonFiltros.setMinWidth(Region.USE_PREF_SIZE);
 
@@ -379,15 +388,42 @@ public class MainView extends BorderPane {
     public void mostrarAjustes(boolean mostrar) {
         if (mostrar) {
             cerrarPanelFiltros();
+            vistaDetalleActual = null;
             vistaAjustes.sincronizarConTemaActual();
             setCenter(vistaAjustes);
             if (!pestanas.getStyleClass().contains("pestanas-inactivas")) {
                 pestanas.getStyleClass().add("pestanas-inactivas");
             }
         } else {
+            vistaDetalleActual = null;
             setCenter(vistaObras);
             pestanas.getStyleClass().remove("pestanas-inactivas");
         }
+    }
+
+    /** Muestra la ficha integrada de una obra en el lugar de las listas. */
+    public void mostrarDetalle(DetailView detalle) {
+        cerrarPanelFiltros();
+        vistaDetalleActual = detalle;
+        if (botonAjustes.isSelected()) {
+            botonAjustes.setSelected(false);
+        }
+        setCenter(detalle);
+        pestanas.getStyleClass().remove("pestanas-inactivas");
+    }
+
+    /** Cierra la ficha integrada y regresa a la vista de listas de obras. */
+    public void cerrarDetalle() {
+        vistaDetalleActual = null;
+        if (!botonAjustes.isSelected()) {
+            setCenter(vistaObras);
+            pestanas.getStyleClass().remove("pestanas-inactivas");
+        }
+    }
+
+    /** Indica si actualmente se está mostrando la ficha integrada de una obra. */
+    public boolean estaDetalleAbierto() {
+        return vistaDetalleActual != null;
     }
 
     private void detenerAnimacionPanel() {

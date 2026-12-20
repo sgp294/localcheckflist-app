@@ -13,34 +13,30 @@ import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
 import javafx.stage.Window;
 
 /**
- * Ficha modal de una obra con cabecera detallada, acciones rápidas de estado,
- * listado de registros, edición y borrado de obra.
+ * Vista integrada de detalle de una obra que se muestra en el área principal
+ * inferior (donde aparecen las listas), con botón para volver a la vista
+ * anterior, acciones rápidas de estado, registros, edición y borrado.
  */
-public class DetailDialog extends Stage {
+public class DetailView extends BorderPane {
 
-    private static final double ANCHO_PREFERIDO = 640;
-    private static final double ALTO_PREFERIDO = 620;
+    private static final double ANCHO_MAXIMO_CONTENIDO = 820;
 
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
     private final int artworkId;
+    private final Runnable alVolver;
 
     private final VBox contenedorCabecera = new VBox();
     private final FlowPane filaEstado = new FlowPane(8, 8);
@@ -49,66 +45,60 @@ public class DetailDialog extends Stage {
     private Artwork obraActual;
 
     /**
-     * Crea la ficha modal para la obra indicada.
+     * Crea la vista integrada de ficha para la obra indicada.
      *
-     * @param owner ventana propietaria
      * @param artworkService servicio de obras
      * @param reviewService servicio de registros
      * @param artworkId identificador de la obra
+     * @param alVolver acción para regresar a la lista anterior
      */
-    public DetailDialog(
-            Window owner,
+    public DetailView(
             ArtworkService artworkService,
             ReviewService reviewService,
-            int artworkId) {
+            int artworkId,
+            Runnable alVolver) {
         this.artworkService = Objects.requireNonNull(artworkService, "El servicio de obras es obligatorio");
         this.reviewService = Objects.requireNonNull(reviewService, "El servicio de registros es obligatorio");
         this.artworkId = artworkId;
+        this.alVolver = Objects.requireNonNull(alVolver, "La acción de volver es obligatoria");
 
-        initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            initOwner(owner);
-        }
-
-        BorderPane raiz = construirEstructura();
-        Scene scene = new Scene(raiz, ANCHO_PREFERIDO, ALTO_PREFERIDO);
-        ThemeManager.apply(scene, this);
-        setScene(scene);
-
-        setMinWidth(540);
-        setMinHeight(460);
-
-        scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
-            if (evento.getCode() == KeyCode.ESCAPE) {
-                evento.consume();
-                close();
-            }
-        });
-
+        construirEstructura();
         refrescar();
     }
 
-    private BorderPane construirEstructura() {
+    private void construirEstructura() {
+        Button botonVolver = new Button("← Volver");
+        botonVolver.setAccessibleText("Volver a la lista de obras");
+        botonVolver.setOnAction(evento -> alVolver.run());
+
+        HBox barraNavegacion = new HBox(botonVolver);
+        barraNavegacion.setAlignment(Pos.CENTER_LEFT);
+
         Label tituloRegistros = new Label("Registros");
         tituloRegistros.getStyleClass().add("subtitulo-seccion");
 
         VBox cuerpo = new VBox(16,
+                barraNavegacion,
                 contenedorCabecera,
                 filaEstado,
                 new VBox(10, tituloRegistros, listaRegistros));
+        cuerpo.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
         cuerpo.getStyleClass().add("ficha-cuerpo");
+        HBox.setHgrow(cuerpo, Priority.ALWAYS);
 
-        ScrollPane scroll = new ScrollPane(cuerpo);
+        HBox envoltura = new HBox(cuerpo);
+        envoltura.setAlignment(Pos.TOP_CENTER);
+        envoltura.getStyleClass().add("ficha-envoltura");
+
+        ScrollPane scroll = new ScrollPane(envoltura);
         scroll.setFitToWidth(true);
         scroll.setFocusTraversable(false);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scroll.getStyleClass().add("zona-desplazamiento");
 
-        BorderPane raiz = new BorderPane();
-        raiz.setCenter(scroll);
-        raiz.setBottom(construirPie());
-        return raiz;
+        setCenter(scroll);
+        setBottom(construirPie());
     }
 
     private HBox construirPie() {
@@ -126,16 +116,16 @@ public class DetailDialog extends Stage {
 
         Button botonAnadirRegistro = new Button("Añadir registro");
         botonAnadirRegistro.getStyleClass().add("boton-principal");
-        botonAnadirRegistro.setDefaultButton(true);
         botonAnadirRegistro.setAccessibleText("Añadir un nuevo registro a esta obra");
         botonAnadirRegistro.setOnAction(evento -> alAnadirRegistro());
 
-        Button botonCerrar = new Button("Cerrar");
-        botonCerrar.setCancelButton(true);
-        botonCerrar.setOnAction(evento -> close());
+        HBox contenidoPie = new HBox(8, botonBorrarObra, espaciador, botonEditarObra, botonAnadirRegistro);
+        contenidoPie.setAlignment(Pos.CENTER_LEFT);
+        contenidoPie.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
+        HBox.setHgrow(contenidoPie, Priority.ALWAYS);
 
-        HBox pie = new HBox(8, botonBorrarObra, espaciador, botonEditarObra, botonAnadirRegistro, botonCerrar);
-        pie.setAlignment(Pos.CENTER_LEFT);
+        HBox pie = new HBox(contenidoPie);
+        pie.setAlignment(Pos.CENTER);
         pie.getStyleClass().add("ficha-pie");
         return pie;
     }
@@ -144,11 +134,10 @@ public class DetailDialog extends Stage {
     public void refrescar() {
         Optional<Artwork> optObra = artworkService.findById(artworkId);
         if (optObra.isEmpty()) {
-            close();
+            alVolver.run();
             return;
         }
         obraActual = optObra.get();
-        setTitle(obraActual.getTitle());
 
         actualizarCabecera();
         actualizarBotonesEstado();
@@ -311,7 +300,9 @@ public class DetailDialog extends Stage {
     }
 
     private void alEditarObra() {
-        Optional<Artwork> editada = ArtworkFormDialog.forEdit(this, artworkService, obraActual).showAndReturn();
+        Optional<Artwork> editada = ArtworkFormDialog
+                .forEdit(obtenerVentana(), artworkService, obraActual)
+                .showAndReturn();
         if (editada.isPresent()) {
             refrescar();
         }
@@ -319,7 +310,7 @@ public class DetailDialog extends Stage {
 
     private void alBorrarObra() {
         boolean confirmar = ConfirmDialog.show(
-                this,
+                obtenerVentana(),
                 "¿Borrar la obra?",
                 "Se borrarán también todos sus registros y sus relaciones con categorías, franquicias y formatos.",
                 "Cancelar",
@@ -327,12 +318,14 @@ public class DetailDialog extends Stage {
                 true);
         if (confirmar) {
             artworkService.delete(artworkId);
-            close();
+            alVolver.run();
         }
     }
 
     private void alAnadirRegistro() {
-        Optional<ReviewRecord> creado = RecordFormDialog.forCreate(this, reviewService, obraActual).showAndReturn();
+        Optional<ReviewRecord> creado = RecordFormDialog
+                .forCreate(obtenerVentana(), reviewService, obraActual)
+                .showAndReturn();
         if (creado.isPresent()) {
             refrescar();
         }
@@ -340,10 +333,14 @@ public class DetailDialog extends Stage {
 
     private void alEditarRegistro(ReviewRecord registro) {
         Optional<ReviewRecord> editado = RecordFormDialog
-                .forEdit(this, reviewService, obraActual, registro)
+                .forEdit(obtenerVentana(), reviewService, obraActual, registro)
                 .showAndReturn();
         if (editado.isPresent()) {
             refrescar();
         }
+    }
+
+    private Window obtenerVentana() {
+        return getScene() != null ? getScene().getWindow() : null;
     }
 }
