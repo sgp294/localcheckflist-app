@@ -296,7 +296,7 @@ public class ArtworkService {
                 continue;
             }
             hasAny = true;
-            if (record.state() == ReviewState.PENDING) {
+            if (record.state() == ReviewState.PENDING || record.state() == ReviewState.WATCHING) {
                 hasPending = true;
             } else {
                 hasHistory = true;
@@ -306,7 +306,7 @@ public class ArtworkService {
         if (pendingOnly) {
             return hasPending;
         }
-        // Historial incluye obras terminadas, en curso o recién creadas sin registros.
+        // Historial incluye obras terminadas o recién creadas sin registros.
         return hasHistory || !hasAny;
     }
 
@@ -319,8 +319,8 @@ public class ArtworkService {
                 continue;
             }
             boolean relevant = pendingOnly
-                    ? record.state() == ReviewState.PENDING
-                    : record.state() != ReviewState.PENDING;
+                    ? (record.state() == ReviewState.PENDING || record.state() == ReviewState.WATCHING)
+                    : record.state() == ReviewState.DONE;
             if (!relevant) {
                 continue;
             }

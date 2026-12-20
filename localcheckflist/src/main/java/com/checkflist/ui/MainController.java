@@ -118,7 +118,7 @@ public class MainController {
         // Garantizar que siempre haya un botón activo entre Historial y Pendientes.
         vista.getGrupoModo().selectedToggleProperty().addListener((obs, anterior, nuevo) -> {
             if (nuevo == null) {
-                Toggle restaurar = anterior != null ? anterior : vista.getBotonHistorial();
+                Toggle restaurar = anterior != null ? anterior : vista.getBotonPendientes();
                 vista.getGrupoModo().selectToggle(restaurar);
                 return;
             }
@@ -351,7 +351,7 @@ public class MainController {
             : "Todavía no hay " + seccion + " " + modo;
 
         String subtitulo = enPendientes
-            ? "Las obras que marques como pendientes aparecerán aquí."
+            ? "Las obras que marques como pendientes o en curso aparecerán aquí."
             : "Usa el botón «Nueva obra» para añadir tu primer título.";
 
         vista.mostrarEstadoVacio(titulo, subtitulo);
