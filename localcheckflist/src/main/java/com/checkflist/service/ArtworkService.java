@@ -16,9 +16,13 @@ import java.util.regex.Pattern;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
+import com.checkflist.model.AudioVisual;
 import com.checkflist.model.Category;
 import com.checkflist.model.Franchise;
+import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewState;
+import com.checkflist.model.Videogame;
+import com.checkflist.model.WhereToSee;
 
 /**
  * Servicio provisional en memoria para consultar, filtrar, guardar y borrar
@@ -253,6 +257,11 @@ public class ArtworkService {
         artwork.setTitle(artwork.getTitle().trim());
         artwork.setCategories(store.normalizeCategories(artwork.getCategories()));
         artwork.setFranchises(store.normalizeFranchises(artwork.getFranchises()));
+        if (artwork instanceof AudioVisual audioVisual) {
+            audioVisual.setWhereToSee(store.normalizeWhereToSee(audioVisual.getWhereToSee()));
+        } else if (artwork instanceof Videogame videogame) {
+            videogame.setPlatform(store.normalizeGamePlatforms(videogame.getPlatform()));
+        }
 
         if (artwork.getArtworkId() == null) {
             artwork.setArtworkId(store.nextArtworkId());
@@ -377,6 +386,90 @@ public class ArtworkService {
                 .map(store::getOrCreateFranchise)
                 .toList();
         return store.normalizeFranchises(raw);
+    }
+
+    /**
+     * Lista todas las plataformas de streaming/visualización registradas,
+     * ordenadas alfabéticamente en español.
+     */
+    public List<WhereToSee> listWhereToSee() {
+        List<WhereToSee> list = new ArrayList<>(store.whereToSeeMap().values());
+        list.sort((a, b) -> SPANISH_COLLATOR.compare(
+                a.getWhereToSee() == null ? "" : a.getWhereToSee(),
+                b.getWhereToSee() == null ? "" : b.getWhereToSee()));
+        return list;
+    }
+
+    /**
+     * Lista todas las plataformas de videojuegos registradas, ordenadas
+     * alfabéticamente en español.
+     */
+    public List<GamePlatform> listGamePlatforms() {
+        List<GamePlatform> list = new ArrayList<>(store.gamePlatformsMap().values());
+        list.sort((a, b) -> SPANISH_COLLATOR.compare(
+                a.getGameplatform() == null ? "" : a.getGameplatform(),
+                b.getGameplatform() == null ? "" : b.getGameplatform()));
+        return list;
+    }
+
+    /** Convierte una cadena separada por comas en servicios «Dónde ver» normalizados. */
+    public List<WhereToSee> resolveWhereToSee(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return new ArrayList<>();
+        }
+        return resolveWhereToSee(Arrays.asList(csv.split(",")));
+    }
+
+    /** Convierte una lista de nombres en servicios «Dónde ver» normalizados. */
+    public List<WhereToSee> resolveWhereToSee(List<String> names) {
+        if (names == null || names.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<WhereToSee> raw = names.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(store::getOrCreateWhereToSee)
+                .toList();
+        return store.normalizeWhereToSee(raw);
+    }
+
+    /** Convierte una cadena separada por comas en plataformas de juego normalizadas. */
+    public List<GamePlatform> resolveGamePlatforms(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return new ArrayList<>();
+        }
+        return resolveGamePlatforms(Arrays.asList(csv.split(",")));
+    }
+
+    /** Convierte una lista de nombres en plataformas de juego normalizadas. */
+    public List<GamePlatform> resolveGamePlatforms(List<String> names) {
+        if (names == null || names.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<GamePlatform> raw = names.stream()
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(store::getOrCreateGamePlatform)
+                .toList();
+        return store.normalizeGamePlatforms(raw);
+    }
+
+    /** Crea o actualiza la imagen asociada a un servicio de streaming. */
+    public WhereToSee saveWhereToSee(String name, String imagePath) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la plataforma es obligatorio.");
+        }
+        return store.saveWhereToSee(name, imagePath);
+    }
+
+    /** Crea o actualiza la imagen asociada a una plataforma de videojuegos. */
+    public GamePlatform saveGamePlatform(String name, String imagePath) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la plataforma es obligatorio.");
+        }
+        return store.saveGamePlatform(name, imagePath);
     }
 
     private boolean matchesMode(int artworkId, boolean pendingOnly) {

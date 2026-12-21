@@ -1326,6 +1326,149 @@
     -fx-padding: 6;
 }
 
+/* ==========================================================================
+   Plataformas de streaming (WhereToSee) y videojuegos (GamePlatform)
+   ========================================================================== */
+
+.plataforma-icono {
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+    -fx-background-color: -fx-superficie-suave-color;
+}
+
+.plataforma-icono-imagen {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+}
+
+.plataforma-icono-texto {
+    -fx-font-weight: bold;
+    -fx-text-fill: #ffffff;
+}
+
+.plataforma-icono-pequeno {
+    -fx-font-size: 9px;
+}
+
+.plataforma-icono-medio {
+    -fx-font-size: 11px;
+}
+
+.plataforma-netflix {
+    -fx-background-color: #c11119;
+}
+
+.plataforma-prime {
+    -fx-background-color: #0077b6;
+}
+
+.plataforma-disney {
+    -fx-background-color: #113ccf;
+}
+
+.plataforma-max {
+    -fx-background-color: #312e81;
+}
+
+.plataforma-appletv {
+    -fx-background-color: #27272a;
+}
+
+.plataforma-filmin {
+    -fx-background-color: #0d9488;
+}
+
+.plataforma-crunchyroll {
+    -fx-background-color: #ea580c;
+}
+
+.plataforma-movistar {
+    -fx-background-color: #0284c7;
+}
+
+.plataforma-steam {
+    -fx-background-color: #1b2838;
+}
+
+.plataforma-playstation {
+    -fx-background-color: #00439c;
+}
+
+.plataforma-switch {
+    -fx-background-color: #d62828;
+}
+
+.plataforma-xbox {
+    -fx-background-color: #107c10;
+}
+
+.plataforma-epic {
+    -fx-background-color: #313131;
+}
+
+.plataforma-gog {
+    -fx-background-color: #6d28d9;
+}
+
+.plataforma-pc {
+    -fx-background-color: #475569;
+}
+
+.plataforma-generica-0 {
+    -fx-background-color: #4b5563;
+}
+
+.plataforma-generica-1 {
+    -fx-background-color: #3f6212;
+}
+
+.plataforma-generica-2 {
+    -fx-background-color: #7c2d12;
+}
+
+.plataforma-generica-3 {
+    -fx-background-color: #5b21b6;
+}
+
+.chip-plataforma {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 3 8 3 4;
+}
+
+.chip-plataforma-texto {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-texto-color;
+}
+
+.button.chip-plataforma-seleccionado {
+    -fx-padding: 3 8 3 4;
+}
+
+.fila-plataformas-tarjeta {
+    -fx-padding: 2 0 0 0;
+}
+
+.contador-plataformas-extra {
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-padding: 0 2 0 2;
+}
+
+.fila-gestor-plataforma {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 10 12 10 12;
+}
+
 
 
 

@@ -8,9 +8,13 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
+import com.checkflist.model.AudioVisual;
 import com.checkflist.model.Category;
 import com.checkflist.model.Franchise;
+import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewState;
+import com.checkflist.model.Videogame;
+import com.checkflist.model.WhereToSee;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
@@ -271,6 +275,32 @@ public class DetailView extends StackPane {
         }
         if (!etiquetas.getChildren().isEmpty()) {
             columnaDatos.getChildren().add(etiquetas);
+        }
+
+        if (obraActual instanceof AudioVisual audioVisual
+                && audioVisual.getWhereToSee() != null
+                && !audioVisual.getWhereToSee().isEmpty()) {
+            Label etiquetaDonde = new Label("Dónde ver");
+            etiquetaDonde.getStyleClass().add("etiqueta-filtro");
+            FlowPane filaPlataformas = new FlowPane(6, 6);
+            filaPlataformas.setAlignment(Pos.CENTER_LEFT);
+            for (WhereToSee servicio : audioVisual.getWhereToSee()) {
+                filaPlataformas.getChildren().add(
+                        PlatformBadge.createPill(servicio.getWhereToSee(), servicio.getImage()));
+            }
+            columnaDatos.getChildren().add(new VBox(4, etiquetaDonde, filaPlataformas));
+        } else if (obraActual instanceof Videogame videogame
+                && videogame.getPlatform() != null
+                && !videogame.getPlatform().isEmpty()) {
+            Label etiquetaPlataformas = new Label("Jugado en");
+            etiquetaPlataformas.getStyleClass().add("etiqueta-filtro");
+            FlowPane filaPlataformas = new FlowPane(6, 6);
+            filaPlataformas.setAlignment(Pos.CENTER_LEFT);
+            for (GamePlatform plataforma : videogame.getPlatform()) {
+                filaPlataformas.getChildren().add(
+                        PlatformBadge.createPill(plataforma.getGameplatform(), plataforma.getImage()));
+            }
+            columnaDatos.getChildren().add(new VBox(4, etiquetaPlataformas, filaPlataformas));
         }
 
         Node nodoPortada = portada;

@@ -67,6 +67,8 @@ public class ArtworkFormView extends BorderPane {
     private final Label etiquetaArchivo = new Label("Sin imagen");
     private final TagSelector selectorCategorias;
     private final TagSelector selectorFranquicias;
+    private final PlatformSelector selectorDondeVer;
+    private final PlatformSelector selectorPlataformasJuego;
     private final VBox bloqueEspecifico = new VBox(12);
 
     private final TextField campoDuracion = new TextField();
@@ -109,6 +111,24 @@ public class ArtworkFormView extends BorderPane {
                 "Elige una franquicia o escribe una nueva",
                 "Franquicias",
                 null);
+        this.selectorDondeVer = new PlatformSelector(
+                () -> artworkService.listWhereToSee().stream()
+                        .map(w -> new PlatformIconDialog.Entry(w.getWhereToSee(), w.getImage()))
+                        .toList(),
+                artworkService::saveWhereToSee,
+                coverSearchService,
+                "Iconos de dónde ver",
+                "Elige una plataforma o escribe una nueva",
+                "Dónde ver");
+        this.selectorPlataformasJuego = new PlatformSelector(
+                () -> artworkService.listGamePlatforms().stream()
+                        .map(p -> new PlatformIconDialog.Entry(p.getGameplatform(), p.getImage()))
+                        .toList(),
+                artworkService::saveGamePlatform,
+                coverSearchService,
+                "Iconos de plataformas de juego",
+                "Elige una consola o escribe una nueva",
+                "Jugado en");
 
         construirEstructura(defaultType, obraExistente != null);
     }
@@ -261,6 +281,11 @@ public class ArtworkFormView extends BorderPane {
                 if (film.getDuration() != null && film.getDuration() > 0) {
                     campoDuracion.setText(String.valueOf(Math.round(film.getDuration())));
                 }
+                if (film.getWhereToSee() != null && !film.getWhereToSee().isEmpty()) {
+                    selectorDondeVer.setSelectedNames(film.getWhereToSee().stream()
+                            .map(WhereToSee::getWhereToSee)
+                            .toList());
+                }
             }
             case Serie serie -> {
                 if (serie.getDuration() != null && serie.getDuration() > 0) {
@@ -272,10 +297,20 @@ public class ArtworkFormView extends BorderPane {
                 if (serie.getNumEpisodes() != null) {
                     campoEpisodios.setText(String.valueOf(serie.getNumEpisodes()));
                 }
+                if (serie.getWhereToSee() != null && !serie.getWhereToSee().isEmpty()) {
+                    selectorDondeVer.setSelectedNames(serie.getWhereToSee().stream()
+                            .map(WhereToSee::getWhereToSee)
+                            .toList());
+                }
             }
             case Videogame game -> {
                 if (game.getDuration() != null && game.getDuration() > 0) {
                     campoDuracion.setText(String.valueOf(Math.round(game.getDuration())));
+                }
+                if (game.getPlatform() != null && !game.getPlatform().isEmpty()) {
+                    selectorPlataformasJuego.setSelectedNames(game.getPlatform().stream()
+                            .map(GamePlatform::getGameplatform)
+                            .toList());
                 }
             }
             case Book book -> {
@@ -303,8 +338,13 @@ public class ArtworkFormView extends BorderPane {
             return;
         }
         switch (tipo) {
-            case FILM, VIDEOGAME -> bloqueEspecifico.getChildren().add(
-                    crearGrupoCampo("Duración (minutos)", campoDuracion, campoDuracion));
+            case FILM -> bloqueEspecifico.getChildren().addAll(
+                    crearGrupoCampo("Duración (minutos)", campoDuracion, campoDuracion),
+                    crearGrupoCampo("Dónde ver (opcional)", selectorDondeVer, selectorDondeVer.getFocusControl()));
+            case VIDEOGAME -> bloqueEspecifico.getChildren().addAll(
+                    crearGrupoCampo("Duración (minutos)", campoDuracion, campoDuracion),
+                    crearGrupoCampo("Jugado en (opcional)", selectorPlataformasJuego,
+                            selectorPlataformasJuego.getFocusControl()));
             case SERIE -> {
                 VBox grupoTemporadas = crearGrupoCampo("Temporadas", campoTemporadas, campoTemporadas);
                 VBox grupoEpisodios = crearGrupoCampo("Episodios", campoEpisodios, campoEpisodios);
@@ -314,7 +354,8 @@ public class ArtworkFormView extends BorderPane {
 
                 bloqueEspecifico.getChildren().addAll(
                         crearGrupoCampo("Duración (minutos)", campoDuracion, campoDuracion),
-                        filaSerie);
+                        filaSerie,
+                        crearGrupoCampo("Dónde ver (opcional)", selectorDondeVer, selectorDondeVer.getFocusControl()));
             }
             case BOOK -> {
                 VBox grupoPaginas = crearGrupoCampo("Páginas", campoPaginas, campoPaginas);
@@ -438,6 +479,15 @@ public class ArtworkFormView extends BorderPane {
 
         selectorCategorias.commitPendingInput();
         selectorFranquicias.commitPendingInput();
+        List<WhereToSee> dondeVer = List.of();
+        List<GamePlatform> plataformasJuego = List.of();
+        if (tipo == ArtworkType.FILM || tipo == ArtworkType.SERIE) {
+            selectorDondeVer.commitPendingInput();
+            dondeVer = artworkService.resolveWhereToSee(selectorDondeVer.getSelectedNames());
+        } else if (tipo == ArtworkType.VIDEOGAME) {
+            selectorPlataformasJuego.commitPendingInput();
+            plataformasJuego = artworkService.resolveGamePlatforms(selectorPlataformasJuego.getSelectedNames());
+        }
         List<Category> categorias = artworkService.resolveCategories(selectorCategorias.getSelectedValues());
         List<Franchise> franquicias = artworkService.resolveFranchises(selectorFranquicias.getSelectedValues());
         String tituloLimpio = titulo.trim();
@@ -448,6 +498,8 @@ public class ArtworkFormView extends BorderPane {
         Integer paginasFinal = paginas;
         Integer capitulosFinal = capitulos;
         List<BookFormat> formatosFinal = formatos;
+        List<WhereToSee> dondeVerFinal = dondeVer;
+        List<GamePlatform> plataformasJuegoFinal = plataformasJuego;
 
         if (archivoImagenSeleccionado != null) {
             copiarImagenYGuardar(
@@ -461,7 +513,9 @@ public class ArtworkFormView extends BorderPane {
                     episodiosFinal,
                     paginasFinal,
                     capitulosFinal,
-                    formatosFinal);
+                    formatosFinal,
+                    dondeVerFinal,
+                    plataformasJuegoFinal);
         } else if (portadaWebSeleccionada != null) {
             descargarImagenYGuardar(
                     portadaWebSeleccionada,
@@ -474,7 +528,9 @@ public class ArtworkFormView extends BorderPane {
                     episodiosFinal,
                     paginasFinal,
                     capitulosFinal,
-                    formatosFinal);
+                    formatosFinal,
+                    dondeVerFinal,
+                    plataformasJuegoFinal);
         } else {
             persistirObra(
                     tipo,
@@ -487,7 +543,9 @@ public class ArtworkFormView extends BorderPane {
                     episodiosFinal,
                     paginasFinal,
                     capitulosFinal,
-                    formatosFinal);
+                    formatosFinal,
+                    dondeVerFinal,
+                    plataformasJuegoFinal);
         }
     }
 
@@ -502,7 +560,9 @@ public class ArtworkFormView extends BorderPane {
             Integer episodios,
             Integer paginas,
             Integer capitulos,
-            List<BookFormat> formatos) {
+            List<BookFormat> formatos,
+            List<WhereToSee> dondeVer,
+            List<GamePlatform> plataformasJuego) {
         establecerCopiaEnCurso(true);
 
         Task<String> tareaCopia = new Task<>() {
@@ -529,7 +589,9 @@ public class ArtworkFormView extends BorderPane {
                     episodios,
                     paginas,
                     capitulos,
-                    formatos);
+                    formatos,
+                    dondeVer,
+                    plataformasJuego);
         });
 
         tareaCopia.setOnFailed(evento -> {
@@ -553,7 +615,9 @@ public class ArtworkFormView extends BorderPane {
             Integer episodios,
             Integer paginas,
             Integer capitulos,
-            List<BookFormat> formatos) {
+            List<BookFormat> formatos,
+            List<WhereToSee> dondeVer,
+            List<GamePlatform> plataformasJuego) {
         establecerCopiaEnCurso(true);
 
         Task<String> tareaDescarga = new Task<>() {
@@ -579,7 +643,9 @@ public class ArtworkFormView extends BorderPane {
                     episodios,
                     paginas,
                     capitulos,
-                    formatos);
+                    formatos,
+                    dondeVer,
+                    plataformasJuego);
         });
 
         tareaDescarga.setOnFailed(evento -> {
@@ -604,30 +670,18 @@ public class ArtworkFormView extends BorderPane {
             Integer episodios,
             Integer paginas,
             Integer capitulos,
-            List<BookFormat> formatos) {
+            List<BookFormat> formatos,
+            List<WhereToSee> dondeVer,
+            List<GamePlatform> plataformasJuego) {
         Integer id = obraExistente != null ? obraExistente.getArtworkId() : null;
         Float duracionFloat = duracion != null ? duracion.floatValue() : null;
 
         Artwork obra = switch (tipo) {
-            case FILM -> {
-                List<WhereToSee> dondeVer = (obraExistente instanceof Film f && f.getWhereToSee() != null)
-                        ? f.getWhereToSee()
-                        : List.of();
-                yield new Film(id, titulo, rutaImagen, categorias, franquicias, duracionFloat, dondeVer);
-            }
-            case SERIE -> {
-                List<WhereToSee> dondeVer = (obraExistente instanceof Serie s && s.getWhereToSee() != null)
-                        ? s.getWhereToSee()
-                        : List.of();
-                yield new Serie(id, titulo, rutaImagen, categorias, franquicias,
-                        duracionFloat, dondeVer, temporadas, episodios);
-            }
-            case VIDEOGAME -> {
-                List<GamePlatform> plataformas = (obraExistente instanceof Videogame v && v.getPlatform() != null)
-                        ? v.getPlatform()
-                        : List.of();
-                yield new Videogame(id, titulo, rutaImagen, categorias, franquicias, duracionFloat, plataformas);
-            }
+            case FILM -> new Film(id, titulo, rutaImagen, categorias, franquicias, duracionFloat, dondeVer);
+            case SERIE -> new Serie(id, titulo, rutaImagen, categorias, franquicias,
+                    duracionFloat, dondeVer, temporadas, episodios);
+            case VIDEOGAME -> new Videogame(id, titulo, rutaImagen, categorias, franquicias,
+                    duracionFloat, plataformasJuego);
             case BOOK -> new Book(id, titulo, rutaImagen, categorias, franquicias, paginas, capitulos, formatos);
         };
 

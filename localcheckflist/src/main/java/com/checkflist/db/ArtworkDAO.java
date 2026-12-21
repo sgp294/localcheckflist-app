@@ -292,7 +292,7 @@ public class ArtworkDAO {
 
     /** Loads the game platforms associated with an artwork. */
     private List<GamePlatform> findGamePlatforms(Connection conn, int artworkId) throws SQLException {
-        String sql = "SELECT p.gamePlatform_id, p.name FROM gamePlatform p "
+        String sql = "SELECT p.gamePlatform_id, p.name, p.image FROM gamePlatform p "
                 + "JOIN artwork_gamePlatform ap ON ap.gamePlatform_id = p.gamePlatform_id "
                 + "WHERE ap.artwork_id = ? ORDER BY p.name";
         List<GamePlatform> platforms = new ArrayList<>();
@@ -300,7 +300,10 @@ public class ArtworkDAO {
             ps.setInt(1, artworkId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    platforms.add(new GamePlatform(rs.getInt("gamePlatform_id"), rs.getString("name")));
+                    platforms.add(new GamePlatform(
+                            rs.getInt("gamePlatform_id"),
+                            rs.getString("name"),
+                            rs.getString("image")));
                 }
             }
         }
@@ -309,7 +312,7 @@ public class ArtworkDAO {
 
     /** Loads the viewing services associated with an artwork. */
     private List<WhereToSee> findWhereToSee(Connection conn, int artworkId) throws SQLException {
-        String sql = "SELECT w.whereToSee_id, w.name FROM whereToSee w "
+        String sql = "SELECT w.whereToSee_id, w.name, w.image FROM whereToSee w "
                 + "JOIN artwork_whereToSee aw ON aw.whereToSee_id = w.whereToSee_id "
                 + "WHERE aw.artwork_id = ? ORDER BY w.name";
         List<WhereToSee> locations = new ArrayList<>();
@@ -317,7 +320,10 @@ public class ArtworkDAO {
             ps.setInt(1, artworkId);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    locations.add(new WhereToSee(rs.getInt("whereToSee_id"), rs.getString("name")));
+                    locations.add(new WhereToSee(
+                            rs.getInt("whereToSee_id"),
+                            rs.getString("name"),
+                            rs.getString("image")));
                 }
             }
         }
@@ -356,14 +362,14 @@ public class ArtworkDAO {
         if (artwork instanceof Videogame videogame) {
             replaceEntityLinks(conn, "artwork_gamePlatform", "gamePlatform_id", artworkId,
                     videogame.getPlatform(), platform -> gamePlatformDAO
-                            .findOrCreate(conn, platform.getGameplatform()).getGamePlatformId());
+                            .findOrCreate(conn, platform.getGameplatform(), platform.getImage()).getGamePlatformId());
         } else {
             deleteArtworkLinks(conn, "artwork_gamePlatform", artworkId);
         }
         if (artwork instanceof AudioVisual audioVisual) {
             replaceEntityLinks(conn, "artwork_whereToSee", "whereToSee_id", artworkId,
                     audioVisual.getWhereToSee(), location -> whereToSeeDAO
-                            .findOrCreate(conn, location.getWhereToSee()).getWhereToSeeId());
+                            .findOrCreate(conn, location.getWhereToSee(), location.getImage()).getWhereToSeeId());
         } else {
             deleteArtworkLinks(conn, "artwork_whereToSee", artworkId);
         }

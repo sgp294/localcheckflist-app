@@ -19,7 +19,7 @@ import com.checkflist.model.WhereToSee;
  */
 public class WhereToSeeDAO {
 
-    private static final String COLUMNS = "whereToSee_id, name";
+    private static final String COLUMNS = "whereToSee_id, name, image";
 
     /**
      * Retrieves all viewing services ordered by name.
@@ -115,8 +115,21 @@ public class WhereToSeeDAO {
      * @throws IllegalArgumentException if the name is null or blank
      */
     public WhereToSee insert(String name) throws SQLException {
+        return insert(name, null);
+    }
+
+    /**
+     * Inserts a viewing service with an optional image path and returns it with its generated ID.
+     *
+     * @param name the viewing service name
+     * @param image the optional image path or URL
+     * @return the inserted viewing service
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
+    public WhereToSee insert(String name, String image) throws SQLException {
         try (Connection conn = Database.getConnection()) {
-            return insert(conn, name);
+            return insert(conn, name, image);
         }
     }
 
@@ -131,20 +144,37 @@ public class WhereToSeeDAO {
      * @throws IllegalArgumentException if the name is null or blank
      */
     public WhereToSee insert(Connection conn, String name) throws SQLException {
+        return insert(conn, name, null);
+    }
+
+    /**
+     * Inserts a viewing service with an optional image path using the provided
+     * connection and returns it with its generated ID.
+     *
+     * @param conn the connection to use
+     * @param name the viewing service name
+     * @param image the optional image path or URL
+     * @return the inserted viewing service
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
+    public WhereToSee insert(Connection conn, String name, String image) throws SQLException {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("The viewing service name cannot be null or blank");
         }
 
         String cleanName = name.trim();
-        String sql = "INSERT INTO whereToSee (name) VALUES (?)";
+        String cleanImage = normalizeImage(image);
+        String sql = "INSERT INTO whereToSee (name, image) VALUES (?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, cleanName);
+            ps.setString(2, cleanImage);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (!keys.next()) {
                     throw new SQLException("Could not retrieve the generated viewing service ID");
                 }
-                return new WhereToSee(keys.getInt(1), cleanName);
+                return new WhereToSee(keys.getInt(1), cleanName, cleanImage);
             }
         }
     }
@@ -158,8 +188,21 @@ public class WhereToSeeDAO {
      * @throws IllegalArgumentException if the name is null or blank
      */
     public WhereToSee findOrCreate(String name) throws SQLException {
+        return findOrCreate(name, null);
+    }
+
+    /**
+     * Finds a viewing service by name and creates it with an optional image if it does not exist.
+     *
+     * @param name the viewing service name
+     * @param image the optional image path or URL
+     * @return the existing or newly created viewing service
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
+    public WhereToSee findOrCreate(String name, String image) throws SQLException {
         try (Connection conn = Database.getConnection()) {
-            return findOrCreate(conn, name);
+            return findOrCreate(conn, name, image);
         }
     }
 
@@ -174,18 +217,46 @@ public class WhereToSeeDAO {
      * @throws IllegalArgumentException if the name is null or blank
      */
     public WhereToSee findOrCreate(Connection conn, String name) throws SQLException {
+        return findOrCreate(conn, name, null);
+    }
+
+    /**
+     * Finds a viewing service by name using the provided connection, creating
+     * it if it does not exist or filling its image if it was missing.
+     *
+     * @param conn the connection to use
+     * @param name the viewing service name
+     * @param image the optional image path or URL
+     * @return the existing or newly created viewing service
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
+    public WhereToSee findOrCreate(Connection conn, String name, String image) throws SQLException {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("The viewing service name cannot be null or blank");
         }
         String cleanName = name.trim();
+        String cleanImage = normalizeImage(image);
         WhereToSee existing = findByName(conn, cleanName);
-        return existing != null ? existing : insert(conn, cleanName);
+        if (existing != null) {
+            if ((existing.getImage() == null || existing.getImage().isBlank()) && cleanImage != null) {
+                existing.setImage(cleanImage);
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE whereToSee SET image = ? WHERE whereToSee_id = ?")) {
+                    ps.setString(1, cleanImage);
+                    ps.setInt(2, existing.getWhereToSeeId());
+                    ps.executeUpdate();
+                }
+            }
+            return existing;
+        }
+        return insert(conn, cleanName, cleanImage);
     }
 
     /**
-     * Updates a viewing service's name.
+     * Updates a viewing service's name and image.
      *
-     * @param location the viewing service with the updated name
+     * @param location the viewing service with the updated name and image
      * @return {@code true} if a viewing service with that ID was updated
      * @throws SQLException if a database error occurs
      * @throws IllegalArgumentException if the service or its name is null or blank
@@ -198,11 +269,12 @@ public class WhereToSeeDAO {
             throw new IllegalArgumentException("The viewing service name cannot be null or blank");
         }
 
-        String sql = "UPDATE whereToSee SET name = ? WHERE whereToSee_id = ?";
+        String sql = "UPDATE whereToSee SET name = ?, image = ? WHERE whereToSee_id = ?";
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, location.getWhereToSee().trim());
-            ps.setInt(2, location.getWhereToSeeId());
+            ps.setString(2, normalizeImage(location.getImage()));
+            ps.setInt(3, location.getWhereToSeeId());
             return ps.executeUpdate() > 0;
         }
     }
@@ -226,6 +298,16 @@ public class WhereToSeeDAO {
 
     /** Maps the current result-set row to a viewing service. */
     private WhereToSee mapRow(ResultSet rs) throws SQLException {
-        return new WhereToSee(rs.getInt("whereToSee_id"), rs.getString("name"));
+        return new WhereToSee(
+                rs.getInt("whereToSee_id"),
+                rs.getString("name"),
+                rs.getString("image"));
+    }
+
+    private String normalizeImage(String image) {
+        if (image == null || image.isBlank()) {
+            return null;
+        }
+        return image.trim();
     }
 }
