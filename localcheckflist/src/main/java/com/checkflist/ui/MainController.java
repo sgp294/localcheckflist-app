@@ -295,19 +295,37 @@ public class MainController {
         }
 
         boolean mostrarTipo = tipo == null;
-        List<ArtworkCard> tarjetas = new ArrayList<>(entradas.size());
-        for (CatalogEntry entrada : entradas) {
-            tarjetas.add(new ArtworkCard(
-                    entrada.artwork(),
-                    Optional.ofNullable(entrada.record().rating()),
-                    Optional.of(entrada.record()),
-                    enPendientes,
-                    mostrarTipo,
-                    this::alAbrirObra));
+        if (enPendientes) {
+            List<ArtworkCard> enCurso = new ArrayList<>();
+            List<ArtworkCard> pendientes = new ArrayList<>();
+            for (CatalogEntry entrada : entradas) {
+                ArtworkCard tarjeta = new ArtworkCard(
+                        entrada.artwork(),
+                        Optional.ofNullable(entrada.record().rating()),
+                        Optional.of(entrada.record()),
+                        true,
+                        mostrarTipo,
+                        this::alAbrirObra);
+                if (entrada.record().state() == ReviewState.WATCHING) {
+                    enCurso.add(tarjeta);
+                } else {
+                    pendientes.add(tarjeta);
+                }
+            }
+            vista.mostrarSeccionesPendientes(enCurso, pendientes);
+        } else {
+            List<ArtworkCard> tarjetas = new ArrayList<>(entradas.size());
+            for (CatalogEntry entrada : entradas) {
+                tarjetas.add(new ArtworkCard(
+                        entrada.artwork(),
+                        Optional.ofNullable(entrada.record().rating()),
+                        Optional.of(entrada.record()),
+                        false,
+                        mostrarTipo,
+                        this::alAbrirObra));
+            }
+            vista.mostrarTarjetas(tarjetas);
         }
-
-        vista.getCuadriculaObras().getChildren().setAll(tarjetas);
-        vista.mostrarCuadricula();
     }
 
     private Integer parsearAnioSeleccionado() {

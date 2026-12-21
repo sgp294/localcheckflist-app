@@ -2,6 +2,7 @@ package com.checkflist.ui;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import com.checkflist.model.ArtworkType;
@@ -72,6 +73,7 @@ public class MainView extends BorderPane {
     private final Region capaFondoFiltros = new Region();
     private final VBox panelFiltros = new VBox(16);
 
+    private final VBox contenedorLista = new VBox(20);
     private final FlowPane cuadriculaObras = new FlowPane(12, 12);
     private final ScrollPane zonaDesplazamiento = new ScrollPane();
     private final VBox estadoVacio = new VBox(6);
@@ -177,10 +179,12 @@ public class MainView extends BorderPane {
     }
 
     private StackPane construirCentroConPanel() {
-        cuadriculaObras.getStyleClass().add("cuadricula-obras");
         cuadriculaObras.setAlignment(Pos.TOP_LEFT);
 
-        zonaDesplazamiento.setContent(cuadriculaObras);
+        contenedorLista.getStyleClass().add("cuadricula-obras");
+        contenedorLista.getChildren().setAll(cuadriculaObras);
+
+        zonaDesplazamiento.setContent(contenedorLista);
         zonaDesplazamiento.setFitToWidth(true);
         zonaDesplazamiento.setFocusTraversable(false);
         zonaDesplazamiento.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
@@ -479,6 +483,36 @@ public class MainView extends BorderPane {
         estadoVacio.setManaged(true);
         zonaDesplazamiento.setVisible(false);
         zonaDesplazamiento.setManaged(false);
+    }
+
+    /** Muestra la cuadrícula simple de tarjetas (vista Historial). */
+    public void mostrarTarjetas(List<ArtworkCard> tarjetas) {
+        cuadriculaObras.getChildren().setAll(tarjetas);
+        contenedorLista.getChildren().setAll(cuadriculaObras);
+        mostrarCuadricula();
+    }
+
+    /** Muestra las obras en curso primero y las pendientes debajo en bloques separados. */
+    public void mostrarSeccionesPendientes(List<ArtworkCard> enCurso, List<ArtworkCard> pendientes) {
+        contenedorLista.getChildren().clear();
+        if (!enCurso.isEmpty()) {
+            contenedorLista.getChildren().add(crearSeccionTarjetas("En curso", enCurso));
+        }
+        if (!pendientes.isEmpty()) {
+            contenedorLista.getChildren().add(crearSeccionTarjetas("Pendientes", pendientes));
+        }
+        mostrarCuadricula();
+    }
+
+    private VBox crearSeccionTarjetas(String titulo, List<ArtworkCard> tarjetas) {
+        Label encabezado = new Label(titulo);
+        encabezado.getStyleClass().add("subtitulo-seccion");
+
+        FlowPane rejilla = new FlowPane(12, 12);
+        rejilla.setAlignment(Pos.TOP_LEFT);
+        rejilla.getChildren().setAll(tarjetas);
+
+        return new VBox(10, encabezado, rejilla);
     }
 
     /** Muestra la cuadrícula de obras y oculta el mensaje de estado vacío. */
