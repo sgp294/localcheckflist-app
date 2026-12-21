@@ -15,13 +15,20 @@ import com.checkflist.service.ArtworkService;
 import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
+import javafx.animation.FadeTransition;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.Tooltip;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
@@ -29,8 +36,10 @@ import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 /**
  * Vista integrada de detalle de una obra que se muestra en el área principal
@@ -38,9 +47,10 @@ import javafx.stage.Window;
  * integrado y editable directamente en la ficha, e impide añadir otro hasta
  * completarlo o borrarlo.
  */
-public class DetailView extends BorderPane {
+public class DetailView extends StackPane {
 
     private static final double ANCHO_MAXIMO_CONTENIDO = 820;
+    private static final Duration DURACION_VISOR = Duration.millis(140);
 
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
@@ -50,12 +60,20 @@ public class DetailView extends BorderPane {
     private final Consumer<Artwork> alAnadirRegistroCallback;
     private final BiConsumer<Artwork, ReviewRecord> alEditarRegistroCallback;
 
+    private final BorderPane contenidoPrincipal = new BorderPane();
     private final VBox contenedorCabecera = new VBox();
     private final VBox contenedorRegistroActivo = new VBox();
     private final Label tituloListaRegistros = new Label("Registros");
     private final VBox listaRegistros = new VBox(10);
     private final Button botonAnadirRegistro = new Button("Añadir registro");
     private final Label avisoPendiente = new Label();
+
+    private final StackPane capaVisorPortada = new StackPane();
+    private final Label tituloVisor = new Label();
+    private final Button botonCerrarVisor = new Button("Cerrar");
+    private final ImageView imagenAmpliada = new ImageView();
+    private FadeTransition animacionVisor;
+    private Node origenFocoVisor;
 
     private Artwork obraActual;
 
@@ -120,8 +138,46 @@ public class DetailView extends BorderPane {
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scroll.getStyleClass().add("zona-desplazamiento");
 
-        setCenter(scroll);
-        setBottom(construirPie());
+        contenidoPrincipal.setCenter(scroll);
+        contenidoPrincipal.setBottom(construirPie());
+
+        construirVisorPortada();
+        getChildren().setAll(contenidoPrincipal, capaVisorPortada);
+    }
+
+    private void construirVisorPortada() {
+        tituloVisor.getStyleClass().add("subtitulo-seccion");
+        tituloVisor.setTextOverrun(OverrunStyle.ELLIPSIS);
+        tituloVisor.setMinWidth(0);
+
+        Region espaciador = new Region();
+        HBox.setHgrow(espaciador, Priority.ALWAYS);
+
+        botonCerrarVisor.setAccessibleText("Cerrar vista ampliada de la portada");
+        botonCerrarVisor.setMinWidth(Region.USE_PREF_SIZE);
+        botonCerrarVisor.setOnAction(evento -> cerrarVisorPortada());
+
+        HBox cabeceraVisor = new HBox(12, tituloVisor, espaciador, botonCerrarVisor);
+        cabeceraVisor.setAlignment(Pos.CENTER_LEFT);
+
+        imagenAmpliada.setPreserveRatio(true);
+        imagenAmpliada.setSmooth(true);
+
+        StackPane marcoImagen = new StackPane(imagenAmpliada);
+        marcoImagen.getStyleClass().add("visor-portada-marco");
+        marcoImagen.setAlignment(Pos.CENTER);
+
+        VBox tarjetaVisor = new VBox(12, cabeceraVisor, marcoImagen);
+        tarjetaVisor.getStyleClass().add("visor-portada-tarjeta");
+        tarjetaVisor.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        tarjetaVisor.addEventHandler(MouseEvent.MOUSE_CLICKED, MouseEvent::consume);
+
+        capaVisorPortada.getStyleClass().add("visor-portada-fondo");
+        capaVisorPortada.setAlignment(Pos.CENTER);
+        capaVisorPortada.setVisible(false);
+        capaVisorPortada.setManaged(false);
+        capaVisorPortada.getChildren().setAll(tarjetaVisor);
+        capaVisorPortada.setOnMouseClicked(evento -> cerrarVisorPortada());
     }
 
     private HBox construirPie() {
@@ -154,6 +210,7 @@ public class DetailView extends BorderPane {
 
     /** Vuelve a consultar los servicios y actualiza toda la ficha. */
     public void refrescar() {
+        cerrarVisorPortada();
         Optional<Artwork> optObra = artworkService.findById(artworkId);
         if (optObra.isEmpty()) {
             alVolver.run();
@@ -216,11 +273,82 @@ public class DetailView extends BorderPane {
             columnaDatos.getChildren().add(etiquetas);
         }
 
-        HBox cabecera = new HBox(16, portada, columnaDatos);
+        Node nodoPortada = portada;
+        if (portada.hasImage()) {
+            Button botonPortada = new Button();
+            botonPortada.setGraphic(portada);
+            botonPortada.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            botonPortada.getStyleClass().add("boton-portada-ampliable");
+            botonPortada.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+            botonPortada.setTooltip(new Tooltip("Ver portada ampliada"));
+            botonPortada.setAccessibleText("Ver portada ampliada de " + obraActual.getTitle());
+            botonPortada.setOnAction(evento ->
+                    abrirVisorPortada(portada.getLoadedImage(), obraActual.getTitle(), botonPortada));
+            nodoPortada = botonPortada;
+        }
+
+        HBox cabecera = new HBox(16, nodoPortada, columnaDatos);
         cabecera.setAlignment(Pos.TOP_LEFT);
         cabecera.getStyleClass().add("ficha-cabecera");
 
         contenedorCabecera.getChildren().setAll(cabecera);
+    }
+
+    /** Indica si el visor ampliado de la portada está abierto. */
+    public boolean estaVisorPortadaAbierto() {
+        return capaVisorPortada.isVisible();
+    }
+
+    /** Cierra el visor ampliado de la portada y restaura el foco. */
+    public void cerrarVisorPortada() {
+        if (animacionVisor != null) {
+            animacionVisor.stop();
+            animacionVisor = null;
+        }
+        imagenAmpliada.fitWidthProperty().unbind();
+        imagenAmpliada.fitHeightProperty().unbind();
+        imagenAmpliada.setImage(null);
+        boolean estabaVisible = capaVisorPortada.isVisible();
+        capaVisorPortada.setVisible(false);
+        capaVisorPortada.setManaged(false);
+        if (estabaVisible && origenFocoVisor != null && origenFocoVisor.getScene() != null) {
+            origenFocoVisor.requestFocus();
+        }
+        origenFocoVisor = null;
+    }
+
+    private void abrirVisorPortada(Image imagen, String titulo, Node origenFoco) {
+        if (imagen == null) {
+            return;
+        }
+        if (animacionVisor != null) {
+            animacionVisor.stop();
+            animacionVisor = null;
+        }
+        origenFocoVisor = origenFoco;
+        tituloVisor.setText(titulo == null ? "" : titulo);
+        imagenAmpliada.setImage(imagen);
+
+        imagenAmpliada.fitWidthProperty().unbind();
+        imagenAmpliada.fitHeightProperty().unbind();
+        imagenAmpliada.fitWidthProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.min(Math.max(240, getWidth() - 120), imagen.getWidth() * 2.0),
+                widthProperty()));
+        imagenAmpliada.fitHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.min(Math.max(220, getHeight() - 160), imagen.getHeight() * 2.0),
+                heightProperty()));
+
+        capaVisorPortada.setOpacity(0);
+        capaVisorPortada.setVisible(true);
+        capaVisorPortada.setManaged(true);
+
+        animacionVisor = new FadeTransition(DURACION_VISOR, capaVisorPortada);
+        animacionVisor.setFromValue(0);
+        animacionVisor.setToValue(1);
+        animacionVisor.setOnFinished(evento -> animacionVisor = null);
+        animacionVisor.play();
+
+        botonCerrarVisor.requestFocus();
     }
 
     private void actualizarRegistroActivo(Optional<ReviewRecord> registroActivoOpt) {

@@ -66,6 +66,10 @@ public class MainController {
                 if (vista.estaPanelFiltrosAbierto()) {
                     evento.consume();
                     vista.cerrarPanelFiltros();
+                } else if (vista.getSubVistaActual() instanceof DetailView detalle
+                        && detalle.estaVisorPortadaAbierto()) {
+                    evento.consume();
+                    detalle.cerrarVisorPortada();
                 } else if (vista.tieneSubVistasAbiertas()) {
                     evento.consume();
                     vista.popSubView();
