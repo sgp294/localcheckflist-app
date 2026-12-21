@@ -12,9 +12,11 @@ import com.checkflist.model.BookFormat;
 import com.checkflist.model.Category;
 import com.checkflist.model.Film;
 import com.checkflist.model.Franchise;
+import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewState;
 import com.checkflist.model.Serie;
 import com.checkflist.model.Videogame;
+import com.checkflist.model.WhereToSee;
 
 /**
  * Almacén provisional en memoria compartido entre {@link ArtworkService} y
@@ -27,11 +29,15 @@ public final class InMemoryStore {
     private final Map<Integer, ReviewRecord> records = new LinkedHashMap<>();
     private final Map<String, Category> categoriesByKey = new LinkedHashMap<>();
     private final Map<String, Franchise> franchisesByKey = new LinkedHashMap<>();
+    private final Map<String, WhereToSee> whereToSeeByKey = new LinkedHashMap<>();
+    private final Map<String, GamePlatform> gamePlatformsByKey = new LinkedHashMap<>();
 
     private int nextArtworkId = 1;
     private int nextRecordId = 1;
     private int nextCategoryId = 1;
     private int nextFranchiseId = 1;
+    private int nextWhereToSeeId = 1;
+    private int nextGamePlatformId = 1;
     private long nextCreationOrder = 1;
 
     /** Crea un almacén vacío. */
@@ -44,6 +50,18 @@ public final class InMemoryStore {
         ArtworkService artworks = new ArtworkService(store);
         ReviewService reviews = new ReviewService(store);
 
+        // Catálogo base de plataformas de streaming y videojuegos
+        for (String streaming : List.of(
+                "Netflix", "Prime Video", "Disney+", "Max",
+                "Apple TV+", "Movistar+", "Filmin", "Crunchyroll")) {
+            store.getOrCreateWhereToSee(streaming);
+        }
+        for (String platform : List.of(
+                "PC", "Steam", "PlayStation 5", "PlayStation 4",
+                "Nintendo Switch", "Xbox Series X|S", "Steam Deck")) {
+            store.getOrCreateGamePlatform(platform);
+        }
+
         // Películas
         Artwork chihiro = artworks.save(new Film(
                 null,
@@ -52,7 +70,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Animación, Fantasía"),
                 artworks.resolveFranchises("Studio Ghibli"),
                 125f,
-                List.of()));
+                artworks.resolveWhereToSee("Netflix")));
         reviews.create(chihiro.getArtworkId(), ReviewState.DONE, "", "2019", 9, "", RepeatAction.ADD);
         reviews.create(chihiro.getArtworkId(), ReviewState.DONE, "", "2024-03-18", 10,
                 "Cada visionado descubre un detalle nuevo en los baños termales y en la música.",
@@ -65,7 +83,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Ciencia ficción, Aventura"),
                 artworks.resolveFranchises("Dune"),
                 166f,
-                List.of()));
+                artworks.resolveWhereToSee("Max, Movistar+")));
         reviews.create(duneFilm.getArtworkId(), ReviewState.DONE, "", "2024-03", 9, "", RepeatAction.ADD);
 
         Artwork bladeRunner = artworks.save(new Film(
@@ -85,7 +103,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Drama, Suspense"),
                 List.of(),
                 151f,
-                List.of()));
+                artworks.resolveWhereToSee("Filmin")));
         reviews.create(anatomia.getArtworkId(), ReviewState.PENDING, "", "", null, "", RepeatAction.ADD);
 
         // Series
@@ -96,7 +114,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Ciencia ficción, Suspense"),
                 artworks.resolveFranchises("Star Wars"),
                 48f,
-                List.of(),
+                artworks.resolveWhereToSee("Disney+"),
                 2,
                 24));
         reviews.create(andor.getArtworkId(), ReviewState.WATCHING, "2026-11-10", "", null, "", RepeatAction.ADD);
@@ -108,7 +126,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Ciencia ficción, Drama"),
                 List.of(),
                 50f,
-                List.of(),
+                artworks.resolveWhereToSee("Apple TV+"),
                 2,
                 19));
         reviews.create(severance.getArtworkId(), ReviewState.DONE, "", "2025-02-22", 10,
@@ -122,7 +140,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Drama, Historia"),
                 List.of(),
                 60f,
-                List.of(),
+                artworks.resolveWhereToSee("Max"),
                 1,
                 5));
         reviews.create(chernobyl.getArtworkId(), ReviewState.PENDING, "", "", null, "", RepeatAction.ADD);
@@ -135,7 +153,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Metroidvania, Acción"),
                 artworks.resolveFranchises("Hollow Knight"),
                 2400f,
-                List.of()));
+                artworks.resolveGamePlatforms("Nintendo Switch, PC")));
         reviews.create(hollowKnight.getArtworkId(), ReviewState.DONE, "", "2021-05-14", 9, "", RepeatAction.ADD);
         reviews.create(hollowKnight.getArtworkId(), ReviewState.DONE, "", "2023-08", 10,
                 "Exploración y ambientación difíciles de superar.",
@@ -148,7 +166,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Aventura, Mundo abierto, Fantasía"),
                 artworks.resolveFranchises("The Legend of Zelda"),
                 3600f,
-                List.of()));
+                artworks.resolveGamePlatforms("Nintendo Switch")));
         reviews.create(zelda.getArtworkId(), ReviewState.WATCHING, "2026-10", "", 9, "", RepeatAction.ADD);
 
         Artwork discoElysium = artworks.save(new Videogame(
@@ -158,7 +176,7 @@ public final class InMemoryStore {
                 artworks.resolveCategories("Rol, Narrativo"),
                 List.of(),
                 1800f,
-                List.of()));
+                artworks.resolveGamePlatforms("Steam, Steam Deck")));
         reviews.create(discoElysium.getArtworkId(), ReviewState.PENDING, "", "", null, "", RepeatAction.ADD);
 
         // Libros
@@ -266,6 +284,102 @@ public final class InMemoryStore {
             }
             String key = normalizeKey(trimmed);
             unique.computeIfAbsent(key, k -> getOrCreateFranchise(trimmed));
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    Map<String, WhereToSee> whereToSeeMap() {
+        return whereToSeeByKey;
+    }
+
+    Map<String, GamePlatform> gamePlatformsMap() {
+        return gamePlatformsByKey;
+    }
+
+    WhereToSee getOrCreateWhereToSee(String rawName) {
+        String trimmed = rawName.trim();
+        String key = normalizeKey(trimmed);
+        return whereToSeeByKey.computeIfAbsent(key, k -> new WhereToSee(nextWhereToSeeId++, trimmed));
+    }
+
+    GamePlatform getOrCreateGamePlatform(String rawName) {
+        String trimmed = rawName.trim();
+        String key = normalizeKey(trimmed);
+        return gamePlatformsByKey.computeIfAbsent(key, k -> new GamePlatform(nextGamePlatformId++, trimmed));
+    }
+
+    WhereToSee saveWhereToSee(String name, String image) {
+        String trimmed = name.trim();
+        String cleanImage = (image == null || image.isBlank()) ? null : image.trim();
+        String key = normalizeKey(trimmed);
+        WhereToSee existing = whereToSeeByKey.get(key);
+        if (existing != null) {
+            existing.setImage(cleanImage);
+            return existing;
+        }
+        WhereToSee created = new WhereToSee(nextWhereToSeeId++, trimmed, cleanImage);
+        whereToSeeByKey.put(key, created);
+        return created;
+    }
+
+    GamePlatform saveGamePlatform(String name, String image) {
+        String trimmed = name.trim();
+        String cleanImage = (image == null || image.isBlank()) ? null : image.trim();
+        String key = normalizeKey(trimmed);
+        GamePlatform existing = gamePlatformsByKey.get(key);
+        if (existing != null) {
+            existing.setImage(cleanImage);
+            return existing;
+        }
+        GamePlatform created = new GamePlatform(nextGamePlatformId++, trimmed, cleanImage);
+        gamePlatformsByKey.put(key, created);
+        return created;
+    }
+
+    List<WhereToSee> normalizeWhereToSee(List<WhereToSee> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<String, WhereToSee> unique = new LinkedHashMap<>();
+        for (WhereToSee item : raw) {
+            if (item == null || item.getWhereToSee() == null) {
+                continue;
+            }
+            String trimmed = item.getWhereToSee().trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            String key = normalizeKey(trimmed);
+            WhereToSee canonical = getOrCreateWhereToSee(trimmed);
+            if ((canonical.getImage() == null || canonical.getImage().isBlank())
+                    && item.getImage() != null && !item.getImage().isBlank()) {
+                canonical.setImage(item.getImage().trim());
+            }
+            unique.putIfAbsent(key, canonical);
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    List<GamePlatform> normalizeGamePlatforms(List<GamePlatform> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return new ArrayList<>();
+        }
+        Map<String, GamePlatform> unique = new LinkedHashMap<>();
+        for (GamePlatform item : raw) {
+            if (item == null || item.getGameplatform() == null) {
+                continue;
+            }
+            String trimmed = item.getGameplatform().trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            String key = normalizeKey(trimmed);
+            GamePlatform canonical = getOrCreateGamePlatform(trimmed);
+            if ((canonical.getImage() == null || canonical.getImage().isBlank())
+                    && item.getImage() != null && !item.getImage().isBlank()) {
+                canonical.setImage(item.getImage().trim());
+            }
+            unique.putIfAbsent(key, canonical);
         }
         return new ArrayList<>(unique.values());
     }

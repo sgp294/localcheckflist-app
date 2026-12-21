@@ -147,13 +147,27 @@ public class CoverSearchService {
      */
     public String downloadToCovers(String imageUrl, String fallbackUrl, String suggestedTitle)
             throws IOException, InterruptedException {
+        return downloadToFolder(imageUrl, fallbackUrl, suggestedTitle, CARPETA_PORTADAS);
+    }
+
+    /**
+     * Descarga la imagen desde {@code imageUrl} (o {@code fallbackUrl} si la
+     * primera falla) y la guarda con nombre único dentro de {@code targetFolder}.
+     *
+     * @return la ruta local del archivo guardado
+     */
+    public String downloadToFolder(
+            String imageUrl,
+            String fallbackUrl,
+            String suggestedTitle,
+            Path targetFolder) throws IOException, InterruptedException {
         FetchedImage image = fetchImageWithFallback(imageUrl, fallbackUrl);
         String extension = detectExtension(image.contentType(), image.usedUrl());
         String slug = buildSlug(suggestedTitle);
         String fileName = UUID.randomUUID().toString().substring(0, 8) + "-" + slug + extension;
 
-        Files.createDirectories(CARPETA_PORTADAS);
-        Path destination = CARPETA_PORTADAS.resolve(fileName);
+        Files.createDirectories(targetFolder);
+        Path destination = targetFolder.resolve(fileName);
         Files.write(destination, image.bytes());
         return destination.toString();
     }

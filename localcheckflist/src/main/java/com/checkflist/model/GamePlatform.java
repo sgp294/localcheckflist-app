@@ -6,6 +6,7 @@ import java.util.List;
 public class GamePlatform {
     private int gamePlatformId;
     private String gameplatform;
+    private String image;
 
     private List<Videogame> associatedVideoGames;
 
@@ -16,7 +17,18 @@ public class GamePlatform {
      * @param gameplatform the platform name
      */
     public GamePlatform(int gamePlatformId, String gameplatform) {
-        this(gamePlatformId, gameplatform, null);
+        this(gamePlatformId, gameplatform, null, null);
+    }
+
+    /**
+     * Creates a platform with an optional image path without loading its associated video games.
+     *
+     * @param gamePlatformId the platform ID
+     * @param gameplatform the platform name
+     * @param image the optional image path or URL
+     */
+    public GamePlatform(int gamePlatformId, String gameplatform, String image) {
+        this(gamePlatformId, gameplatform, image, null);
     }
 
     /**
@@ -27,8 +39,21 @@ public class GamePlatform {
      * @param associatedVideoGames the associated video games, or {@code null} if they have not been loaded
      */
     public GamePlatform(int gamePlatformId, String gameplatform, List<Videogame> associatedVideoGames) {
+        this(gamePlatformId, gameplatform, null, associatedVideoGames);
+    }
+
+    /**
+     * Creates a platform with an optional image path and its associated video games.
+     *
+     * @param gamePlatformId the platform ID
+     * @param gameplatform the platform name
+     * @param image the optional image path or URL
+     * @param associatedVideoGames the associated video games, or {@code null} if they have not been loaded
+     */
+    public GamePlatform(int gamePlatformId, String gameplatform, String image, List<Videogame> associatedVideoGames) {
         this.gamePlatformId = gamePlatformId;
         this.gameplatform = gameplatform;
+        this.image = image;
         this.associatedVideoGames = associatedVideoGames;
     }
 
@@ -45,6 +70,16 @@ public class GamePlatform {
     /** @param gameplatform the new platform name */
     public void setGameplatform(String gameplatform) {
         this.gameplatform = gameplatform;
+    }
+
+    /** @return the optional image path or URL */
+    public String getImage() {
+        return image;
+    }
+
+    /** @param image the new image path or URL */
+    public void setImage(String image) {
+        this.image = image;
     }
 
     /** @return the associated video games, or {@code null} if they have not been loaded */

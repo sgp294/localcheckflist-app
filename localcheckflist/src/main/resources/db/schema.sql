@@ -28,12 +28,14 @@ CREATE TABLE IF NOT EXISTS franchise (
 
 CREATE TABLE IF NOT EXISTS gamePlatform (
   gamePlatform_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL UNIQUE
+  name TEXT NOT NULL UNIQUE,
+  image TEXT
 );
 
 CREATE TABLE IF NOT EXISTS whereToSee (
   whereToSee_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL UNIQUE
+  name TEXT NOT NULL UNIQUE,
+  image TEXT
 );
 
 ---------------------------------------------------------------------

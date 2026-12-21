@@ -1,10 +1,16 @@
 package com.checkflist.ui;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
+import com.checkflist.model.AudioVisual;
+import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewState;
+import com.checkflist.model.Videogame;
+import com.checkflist.model.WhereToSee;
 import com.checkflist.service.ReviewRecord;
 
 import javafx.geometry.Pos;
@@ -27,6 +33,7 @@ public class ArtworkCard extends Button {
     private static final double MIN_CARD_WIDTH = 250;
     private static final double PREF_CARD_WIDTH = 332;
     private static final int MAX_VISIBLE_CATEGORIES = 2;
+    private static final int MAX_VISIBLE_PLATFORMS = 5;
 
     /**
      * Crea una tarjeta visual para una obra.
@@ -122,22 +129,59 @@ public class ArtworkCard extends Button {
             details.getChildren().add(chips);
         }
 
+        List<PlatformIconDialog.Entry> plataformas = extractPlatforms(artwork);
+        if (!plataformas.isEmpty()) {
+            HBox filaPlataformas = new HBox(4);
+            filaPlataformas.setAlignment(Pos.CENTER_LEFT);
+            filaPlataformas.getStyleClass().add("fila-plataformas-tarjeta");
+            int visibles = Math.min(plataformas.size(), MAX_VISIBLE_PLATFORMS);
+            for (int i = 0; i < visibles; i++) {
+                PlatformIconDialog.Entry entry = plataformas.get(i);
+                filaPlataformas.getChildren().add(PlatformBadge.createIcon(entry.name(), entry.image(), 20));
+            }
+            if (plataformas.size() > MAX_VISIBLE_PLATFORMS) {
+                Label extra = new Label("+" + (plataformas.size() - MAX_VISIBLE_PLATFORMS));
+                extra.getStyleClass().add("contador-plataformas-extra");
+                filaPlataformas.getChildren().add(extra);
+            }
+            details.getChildren().add(filaPlataformas);
+        }
+
         HBox content = new HBox(12, cover, details);
         content.setAlignment(Pos.TOP_LEFT);
         content.setMaxWidth(Double.MAX_VALUE);
         setGraphic(content);
 
-        setAccessibleText(buildAccessibleText(artwork, displayedRating, pendingOnly, dateText));
+        setAccessibleText(buildAccessibleText(artwork, displayedRating, pendingOnly, dateText, plataformas));
         if (onOpen != null) {
             setOnAction(event -> onOpen.accept(artwork));
         }
+    }
+
+    private List<PlatformIconDialog.Entry> extractPlatforms(Artwork artwork) {
+        List<PlatformIconDialog.Entry> list = new ArrayList<>();
+        if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
+            for (WhereToSee service : audioVisual.getWhereToSee()) {
+                if (service != null && service.getWhereToSee() != null && !service.getWhereToSee().isBlank()) {
+                    list.add(new PlatformIconDialog.Entry(service.getWhereToSee(), service.getImage()));
+                }
+            }
+        } else if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
+            for (GamePlatform platform : videogame.getPlatform()) {
+                if (platform != null && platform.getGameplatform() != null && !platform.getGameplatform().isBlank()) {
+                    list.add(new PlatformIconDialog.Entry(platform.getGameplatform(), platform.getImage()));
+                }
+            }
+        }
+        return list;
     }
 
     private String buildAccessibleText(
             Artwork artwork,
             Optional<Integer> displayedRating,
             boolean pendingOnly,
-            String dateText) {
+            String dateText,
+            List<PlatformIconDialog.Entry> plataformas) {
         StringBuilder sb = new StringBuilder();
         sb.append(artwork.getTitle())
                 .append(", ")
@@ -151,6 +195,16 @@ public class ArtworkCard extends Button {
             }
         }
         sb.append(", ").append(dateText);
+        if (!plataformas.isEmpty()) {
+            String etiqueta = artwork instanceof Videogame ? "jugado en " : "disponible en ";
+            sb.append(", ").append(etiqueta);
+            for (int i = 0; i < plataformas.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append(plataformas.get(i).name());
+            }
+        }
         return sb.toString();
     }
 }

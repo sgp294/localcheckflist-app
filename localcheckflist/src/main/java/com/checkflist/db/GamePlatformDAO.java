@@ -19,7 +19,7 @@ import com.checkflist.model.GamePlatform;
  */
 public class GamePlatformDAO {
 
-    private static final String COLUMNS = "gamePlatform_id, name";
+    private static final String COLUMNS = "gamePlatform_id, name, image";
 
     /**
      * Retrieves all game platforms ordered by name.
@@ -115,8 +115,21 @@ public class GamePlatformDAO {
      * @throws IllegalArgumentException if the name is null or blank
      */
     public GamePlatform insert(String name) throws SQLException {
+        return insert(name, null);
+    }
+
+    /**
+     * Inserts a game platform with an optional image path and returns it with its generated ID.
+     *
+     * @param name the platform name
+     * @param image the optional image path or URL
+     * @return the inserted platform
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
+    public GamePlatform insert(String name, String image) throws SQLException {
         try (Connection conn = Database.getConnection()) {
-            return insert(conn, name);
+            return insert(conn, name, image);
         }
     }
 
@@ -131,20 +144,37 @@ public class GamePlatformDAO {
      * @throws IllegalArgumentException if the name is null or blank
      */
     public GamePlatform insert(Connection conn, String name) throws SQLException {
+        return insert(conn, name, null);
+    }
+
+    /**
+     * Inserts a game platform with an optional image path using the provided
+     * connection and returns it with its generated ID.
+     *
+     * @param conn the connection to use
+     * @param name the platform name
+     * @param image the optional image path or URL
+     * @return the inserted platform
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
+    public GamePlatform insert(Connection conn, String name, String image) throws SQLException {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("The platform name cannot be null or blank");
         }
 
         String cleanName = name.trim();
-        String sql = "INSERT INTO gamePlatform (name) VALUES (?)";
+        String cleanImage = normalizeImage(image);
+        String sql = "INSERT INTO gamePlatform (name, image) VALUES (?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, cleanName);
+            ps.setString(2, cleanImage);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (!keys.next()) {
                     throw new SQLException("Could not retrieve the generated game platform ID");
                 }
-                return new GamePlatform(keys.getInt(1), cleanName);
+                return new GamePlatform(keys.getInt(1), cleanName, cleanImage);
             }
         }
     }
@@ -158,8 +188,21 @@ public class GamePlatformDAO {
      * @throws IllegalArgumentException if the name is null or blank
      */
     public GamePlatform findOrCreate(String name) throws SQLException {
+        return findOrCreate(name, null);
+    }
+
+    /**
+     * Finds a game platform by name and creates it with an optional image if it does not exist.
+     *
+     * @param name the platform name
+     * @param image the optional image path or URL
+     * @return the existing or newly created platform
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
+    public GamePlatform findOrCreate(String name, String image) throws SQLException {
         try (Connection conn = Database.getConnection()) {
-            return findOrCreate(conn, name);
+            return findOrCreate(conn, name, image);
         }
     }
 
@@ -174,18 +217,46 @@ public class GamePlatformDAO {
      * @throws IllegalArgumentException if the name is null or blank
      */
     public GamePlatform findOrCreate(Connection conn, String name) throws SQLException {
+        return findOrCreate(conn, name, null);
+    }
+
+    /**
+     * Finds a game platform by name using the provided connection, creating it
+     * if it does not exist or filling its image if it was missing.
+     *
+     * @param conn the connection to use
+     * @param name the platform name
+     * @param image the optional image path or URL
+     * @return the existing or newly created platform
+     * @throws SQLException if a database error occurs
+     * @throws IllegalArgumentException if the name is null or blank
+     */
+    public GamePlatform findOrCreate(Connection conn, String name, String image) throws SQLException {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("The platform name cannot be null or blank");
         }
         String cleanName = name.trim();
+        String cleanImage = normalizeImage(image);
         GamePlatform existing = findByName(conn, cleanName);
-        return existing != null ? existing : insert(conn, cleanName);
+        if (existing != null) {
+            if ((existing.getImage() == null || existing.getImage().isBlank()) && cleanImage != null) {
+                existing.setImage(cleanImage);
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE gamePlatform SET image = ? WHERE gamePlatform_id = ?")) {
+                    ps.setString(1, cleanImage);
+                    ps.setInt(2, existing.getGamePlatformId());
+                    ps.executeUpdate();
+                }
+            }
+            return existing;
+        }
+        return insert(conn, cleanName, cleanImage);
     }
 
     /**
-     * Updates a game platform's name.
+     * Updates a game platform's name and image.
      *
-     * @param platform the platform with the updated name
+     * @param platform the platform with the updated name and image
      * @return {@code true} if a platform with that ID was updated
      * @throws SQLException if a database error occurs
      * @throws IllegalArgumentException if the platform or its name is null or blank
@@ -198,11 +269,12 @@ public class GamePlatformDAO {
             throw new IllegalArgumentException("The platform name cannot be null or blank");
         }
 
-        String sql = "UPDATE gamePlatform SET name = ? WHERE gamePlatform_id = ?";
+        String sql = "UPDATE gamePlatform SET name = ?, image = ? WHERE gamePlatform_id = ?";
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, platform.getGameplatform().trim());
-            ps.setInt(2, platform.getGamePlatformId());
+            ps.setString(2, normalizeImage(platform.getImage()));
+            ps.setInt(3, platform.getGamePlatformId());
             return ps.executeUpdate() > 0;
         }
     }
@@ -226,6 +298,16 @@ public class GamePlatformDAO {
 
     /** Maps the current result-set row to a game platform. */
     private GamePlatform mapRow(ResultSet rs) throws SQLException {
-        return new GamePlatform(rs.getInt("gamePlatform_id"), rs.getString("name"));
+        return new GamePlatform(
+                rs.getInt("gamePlatform_id"),
+                rs.getString("name"),
+                rs.getString("image"));
+    }
+
+    private String normalizeImage(String image) {
+        if (image == null || image.isBlank()) {
+            return null;
+        }
+        return image.trim();
     }
 }

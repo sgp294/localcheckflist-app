@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 
@@ -64,6 +65,7 @@ public final class Database {
                 for (String sentencia : sentencias) {
                     st.execute(sentencia);
                 }
+                migrarEsquema(conn);
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();
@@ -75,6 +77,27 @@ public final class Database {
     }
 
     /** Reads {@code schema.sql}, removes comments, and splits it into individual statements. */
+    /** Añade columnas nuevas de forma idempotente en bases de datos ya existentes. */
+    private static void migrarEsquema(Connection conn) throws SQLException {
+        asegurarColumna(conn, "gamePlatform", "image", "TEXT");
+        asegurarColumna(conn, "whereToSee", "image", "TEXT");
+    }
+
+    private static void asegurarColumna(Connection conn, String tabla, String columna, String tipo)
+            throws SQLException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("PRAGMA table_info(" + tabla + ")")) {
+            while (rs.next()) {
+                if (columna.equalsIgnoreCase(rs.getString("name"))) {
+                    return;
+                }
+            }
+        }
+        try (Statement st = conn.createStatement()) {
+            st.execute("ALTER TABLE " + tabla + " ADD COLUMN " + columna + " " + tipo);
+        }
+    }
+
     /** Loads the schema resource and splits it into executable SQL statements. */
     private static String[] leerEsquema() {
         try (InputStream in = Database.class.getResourceAsStream(RUTA_ESQUEMA)) {
