@@ -1,9 +1,13 @@
 package com.checkflist.ui;
 
 import com.checkflist.model.ArtworkType;
+import com.checkflist.ui.ThemeManager.ColorPreset;
+import com.checkflist.ui.ThemeManager.PaletteColors;
 import com.checkflist.ui.ThemeManager.ThemeMode;
 
 import javafx.geometry.Pos;
+import javafx.scene.control.Button;
+import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -11,10 +15,15 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Toggle;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
+import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.scene.paint.Color;
+import javafx.scene.shape.Circle;
 import javafx.util.StringConverter;
 
 /**
@@ -27,6 +36,18 @@ public class SettingsView extends ScrollPane {
     private final ToggleButton botonSistema = new ToggleButton("Automático");
     private final ToggleButton botonClaro = new ToggleButton("Claro");
     private final ToggleButton botonOscuro = new ToggleButton("Oscuro");
+
+    // Selectores de color para modo claro
+    private final ColorPicker claroAcento = new ColorPicker();
+    private final ColorPicker claroFondo = new ColorPicker();
+    private final ColorPicker claroPanel = new ColorPicker();
+    private final ColorPicker claroEstrellas = new ColorPicker();
+
+    // Selectores de color para modo oscuro
+    private final ColorPicker oscuroAcento = new ColorPicker();
+    private final ColorPicker oscuroFondo = new ColorPicker();
+    private final ColorPicker oscuroPanel = new ColorPicker();
+    private final ColorPicker oscuroEstrellas = new ColorPicker();
 
     private final ComboBox<ArtworkType> comboPestanaInicial = new ComboBox<>();
 
@@ -41,7 +62,7 @@ public class SettingsView extends ScrollPane {
     private Runnable onHistoryOrderChanged;
     private boolean sincronizando;
 
-    /** Construye el panel de ajustes con apariencia, inicio/listas y atajos. */
+    /** Construye el panel de ajustes con apariencia, colores, inicio/listas y atajos. */
     public SettingsView() {
         getStyleClass().add("zona-desplazamiento");
         setFitToWidth(true);
@@ -112,9 +133,118 @@ public class SettingsView extends ScrollPane {
         etiquetaTema.getStyleClass().add("etiqueta-campo");
         etiquetaTema.setLabelFor(botonSistema);
 
-        VBox tarjeta = new VBox(10, tituloSeccion, new VBox(6, etiquetaTema, selectorTema));
+        // Paletas rápidas
+        Label etiquetaPaletas = new Label("Paletas rápidas");
+        etiquetaPaletas.getStyleClass().add("etiqueta-campo");
+        FlowPane filaPaletas = new FlowPane(8, 8);
+        for (ColorPreset preset : ColorPreset.values()) {
+            Button botonPaleta = crearBotonPaleta(preset);
+            filaPaletas.getChildren().add(botonPaleta);
+        }
+
+        // Selectores de color individuales por modo
+        Label tituloClaro = new Label("Modo claro");
+        tituloClaro.getStyleClass().add("titulo-subgrupo");
+
+        Label tituloOscuro = new Label("Modo oscuro");
+        tituloOscuro.getStyleClass().add("titulo-subgrupo");
+
+        VBox colClaro = new VBox(8,
+                tituloClaro,
+                crearFilaColor("Acento", claroAcento, "Color de acento en modo claro", true),
+                crearFilaColor("Fondo", claroFondo, "Color de fondo en modo claro", true),
+                crearFilaColor("Paneles", claroPanel, "Color de paneles y tarjetas en modo claro", true),
+                crearFilaColor("Estrellas", claroEstrellas, "Color de estrellas en modo claro", true));
+
+        VBox colOscuro = new VBox(8,
+                tituloOscuro,
+                crearFilaColor("Acento", oscuroAcento, "Color de acento en modo oscuro", false),
+                crearFilaColor("Fondo", oscuroFondo, "Color de fondo en modo oscuro", false),
+                crearFilaColor("Paneles", oscuroPanel, "Color de paneles y tarjetas en modo oscuro", false),
+                crearFilaColor("Estrellas", oscuroEstrellas, "Color de estrellas en modo oscuro", false));
+
+        GridPane rejillaColores = new GridPane();
+        rejillaColores.setHgap(24);
+        ColumnConstraints c1 = new ColumnConstraints();
+        c1.setPercentWidth(50);
+        c1.setHgrow(Priority.ALWAYS);
+        ColumnConstraints c2 = new ColumnConstraints();
+        c2.setPercentWidth(50);
+        c2.setHgrow(Priority.ALWAYS);
+        rejillaColores.getColumnConstraints().addAll(c1, c2);
+        rejillaColores.add(colClaro, 0, 0);
+        rejillaColores.add(colOscuro, 1, 0);
+
+        Button botonRestablecer = new Button("Restablecer colores");
+        botonRestablecer.setAccessibleText("Restablecer colores por defecto");
+        botonRestablecer.setOnAction(evento -> {
+            ThemeManager.resetColors();
+            sincronizarConPreferencias();
+        });
+        HBox filaRestablecer = new HBox(botonRestablecer);
+        filaRestablecer.setAlignment(Pos.CENTER_RIGHT);
+
+        Label etiquetaPersonalizar = new Label("Colores personalizados");
+        etiquetaPersonalizar.getStyleClass().add("etiqueta-campo");
+
+        VBox tarjeta = new VBox(14,
+                tituloSeccion,
+                new VBox(6, etiquetaTema, selectorTema),
+                new VBox(6, etiquetaPaletas, filaPaletas),
+                new VBox(8, etiquetaPersonalizar, rejillaColores),
+                filaRestablecer);
         tarjeta.getStyleClass().add("formulario-panel");
         return tarjeta;
+    }
+
+    private Button crearBotonPaleta(ColorPreset preset) {
+        Circle muestra = new Circle(6, ThemeManager.parseColor(preset.getDark().accent(), Color.GOLD));
+        muestra.getStyleClass().add("muestra-paleta");
+
+        Button boton = new Button(preset.getLabel(), muestra);
+        boton.setGraphicTextGap(8);
+        boton.setAccessibleText("Aplicar paleta " + preset.getLabel());
+        boton.setOnAction(evento -> {
+            ThemeManager.applyPreset(preset);
+            sincronizarConPreferencias();
+        });
+        return boton;
+    }
+
+    private HBox crearFilaColor(String texto, ColorPicker picker, String textoAccesible, boolean esClaro) {
+        Label etiqueta = new Label(texto);
+        etiqueta.getStyleClass().add("texto-atenuado");
+        etiqueta.setLabelFor(picker);
+        etiqueta.setMinWidth(68);
+
+        picker.setAccessibleText(textoAccesible);
+        picker.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(picker, Priority.ALWAYS);
+        picker.setOnAction(evento -> {
+            if (!sincronizando) {
+                guardarColoresDesdePickers(esClaro);
+            }
+        });
+
+        HBox fila = new HBox(10, etiqueta, picker);
+        fila.setAlignment(Pos.CENTER_LEFT);
+        return fila;
+    }
+
+    private void guardarColoresDesdePickers(boolean esClaro) {
+        if (esClaro) {
+            ThemeManager.setLightColors(new PaletteColors(
+                    ThemeManager.toHex(claroAcento.getValue()),
+                    ThemeManager.toHex(claroFondo.getValue()),
+                    ThemeManager.toHex(claroPanel.getValue()),
+                    ThemeManager.toHex(claroEstrellas.getValue())));
+        } else {
+            ThemeManager.setDarkColors(new PaletteColors(
+                    ThemeManager.toHex(oscuroAcento.getValue()),
+                    ThemeManager.toHex(oscuroFondo.getValue()),
+                    ThemeManager.toHex(oscuroPanel.getValue()),
+                    ThemeManager.toHex(oscuroEstrellas.getValue())));
+        }
     }
 
     private VBox construirSeccionInicioYListas() {
@@ -151,7 +281,6 @@ public class SettingsView extends ScrollPane {
         etiquetaPestana.getStyleClass().add("etiqueta-campo");
         etiquetaPestana.setLabelFor(comboPestanaInicial);
 
-        // Vista inicial
         botonVistaPendientes.setToggleGroup(grupoVistaInicial);
         botonVistaPendientes.getStyleClass().addAll("boton-segmento", "segmento-izquierdo");
         botonVistaHistorial.setToggleGroup(grupoVistaInicial);
@@ -175,7 +304,6 @@ public class SettingsView extends ScrollPane {
         etiquetaVista.getStyleClass().add("etiqueta-campo");
         etiquetaVista.setLabelFor(botonVistaPendientes);
 
-        // Orden del historial
         botonOrdenRecientes.setToggleGroup(grupoOrdenHistorial);
         botonOrdenRecientes.getStyleClass().addAll("boton-segmento", "segmento-izquierdo");
         botonOrdenAntiguos.setToggleGroup(grupoOrdenHistorial);
@@ -277,6 +405,19 @@ public class SettingsView extends ScrollPane {
                 case LIGHT -> grupoTema.selectToggle(botonClaro);
                 case DARK -> grupoTema.selectToggle(botonOscuro);
             }
+
+            PaletteColors claros = ThemeManager.getLightColors();
+            claroAcento.setValue(ThemeManager.parseColor(claros.accent(), Color.web("#f5c518")));
+            claroFondo.setValue(ThemeManager.parseColor(claros.background(), Color.web("#ececef")));
+            claroPanel.setValue(ThemeManager.parseColor(claros.surface(), Color.web("#ffffff")));
+            claroEstrellas.setValue(ThemeManager.parseColor(claros.stars(), Color.web("#c99700")));
+
+            PaletteColors oscuros = ThemeManager.getDarkColors();
+            oscuroAcento.setValue(ThemeManager.parseColor(oscuros.accent(), Color.web("#f5c518")));
+            oscuroFondo.setValue(ThemeManager.parseColor(oscuros.background(), Color.web("#121214")));
+            oscuroPanel.setValue(ThemeManager.parseColor(oscuros.surface(), Color.web("#1a1b1e")));
+            oscuroEstrellas.setValue(ThemeManager.parseColor(oscuros.stars(), Color.web("#f5c518")));
+
             comboPestanaInicial.setValue(AppPreferences.getDefaultTab());
             grupoVistaInicial.selectToggle(
                     AppPreferences.isDefaultPending() ? botonVistaPendientes : botonVistaHistorial);
