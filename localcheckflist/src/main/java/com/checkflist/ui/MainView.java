@@ -73,8 +73,8 @@ public class MainView extends BorderPane {
     private final Region capaFondoFiltros = new Region();
     private final VBox panelFiltros = new VBox(16);
 
-    private final VBox contenedorLista = new VBox(20);
-    private final FlowPane cuadriculaObras = new FlowPane(12, 12);
+    private final VBox contenedorLista = new VBox(22);
+    private final FlowPane cuadriculaObras = new FlowPane(14, 14);
     private final ScrollPane zonaDesplazamiento = new ScrollPane();
     private final VBox estadoVacio = new VBox(6);
     private final Label etiquetaVacioTitulo = new Label();
@@ -508,11 +508,18 @@ public class MainView extends BorderPane {
         Label encabezado = new Label(titulo);
         encabezado.getStyleClass().add("subtitulo-seccion");
 
-        FlowPane rejilla = new FlowPane(12, 12);
+        Label contador = new Label(String.valueOf(tarjetas.size()));
+        contador.getStyleClass().add("contador-seccion");
+
+        HBox filaTitulo = new HBox(8, encabezado, contador);
+        filaTitulo.setAlignment(Pos.CENTER_LEFT);
+        filaTitulo.getStyleClass().add("encabezado-seccion");
+
+        FlowPane rejilla = new FlowPane(14, 14);
         rejilla.setAlignment(Pos.TOP_LEFT);
         rejilla.getChildren().setAll(tarjetas);
 
-        return new VBox(10, encabezado, rejilla);
+        return new VBox(12, filaTitulo, rejilla);
     }
 
     /** Muestra la cuadrícula de obras y oculta el mensaje de estado vacío. */

@@ -4,6 +4,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
+import com.checkflist.model.ReviewState;
 import com.checkflist.service.ReviewRecord;
 
 import javafx.geometry.Pos;
@@ -45,6 +46,9 @@ public class ArtworkCard extends Button {
             boolean showTypeBadge,
             Consumer<Artwork> onOpen) {
         getStyleClass().add("tarjeta-obra");
+        if (pendingOnly && latestRecord.isPresent() && latestRecord.get().state() == ReviewState.WATCHING) {
+            getStyleClass().add("tarjeta-en-curso");
+        }
         setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         setAlignment(Pos.TOP_LEFT);
         setMinWidth(MIN_CARD_WIDTH);

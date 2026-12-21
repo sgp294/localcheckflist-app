@@ -407,16 +407,16 @@ public class SettingsView extends ScrollPane {
             }
 
             PaletteColors claros = ThemeManager.getLightColors();
-            claroAcento.setValue(ThemeManager.parseColor(claros.accent(), Color.web("#f5c518")));
-            claroFondo.setValue(ThemeManager.parseColor(claros.background(), Color.web("#ececef")));
+            claroAcento.setValue(ThemeManager.parseColor(claros.accent(), Color.web("#e5b324")));
+            claroFondo.setValue(ThemeManager.parseColor(claros.background(), Color.web("#f1f1f3")));
             claroPanel.setValue(ThemeManager.parseColor(claros.surface(), Color.web("#ffffff")));
-            claroEstrellas.setValue(ThemeManager.parseColor(claros.stars(), Color.web("#c99700")));
+            claroEstrellas.setValue(ThemeManager.parseColor(claros.stars(), Color.web("#c79200")));
 
             PaletteColors oscuros = ThemeManager.getDarkColors();
-            oscuroAcento.setValue(ThemeManager.parseColor(oscuros.accent(), Color.web("#f5c518")));
-            oscuroFondo.setValue(ThemeManager.parseColor(oscuros.background(), Color.web("#121214")));
-            oscuroPanel.setValue(ThemeManager.parseColor(oscuros.surface(), Color.web("#1a1b1e")));
-            oscuroEstrellas.setValue(ThemeManager.parseColor(oscuros.stars(), Color.web("#f5c518")));
+            oscuroAcento.setValue(ThemeManager.parseColor(oscuros.accent(), Color.web("#e5b324")));
+            oscuroFondo.setValue(ThemeManager.parseColor(oscuros.background(), Color.web("#141619")));
+            oscuroPanel.setValue(ThemeManager.parseColor(oscuros.surface(), Color.web("#1d2025")));
+            oscuroEstrellas.setValue(ThemeManager.parseColor(oscuros.stars(), Color.web("#f0be35")));
 
             comboPestanaInicial.setValue(AppPreferences.getDefaultTab());
             grupoVistaInicial.selectToggle(
