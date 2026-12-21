@@ -38,8 +38,8 @@ public final class ThemeManager {
     public enum ColorPreset {
         YELLOW(
                 "Amarillo",
-                new PaletteColors("#f5c518", "#ececef", "#ffffff", "#c99700"),
-                new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518")),
+                new PaletteColors("#e5b324", "#f1f1f3", "#ffffff", "#c79200"),
+                new PaletteColors("#e5b324", "#141619", "#1d2025", "#f0be35")),
         BLUE(
                 "Azul",
                 new PaletteColors("#245ec7", "#e8eef7", "#ffffff", "#b9791a"),
@@ -94,10 +94,12 @@ public final class ThemeManager {
     private static ThemeMode modoActual = cargarModo();
     private static PaletteColors coloresClaros = cargarPaleta(
             CLAVE_CLARO_ACENTO, CLAVE_CLARO_FONDO, CLAVE_CLARO_PANEL, CLAVE_CLARO_ESTRELLAS,
-            ColorPreset.YELLOW.getLight());
+            ColorPreset.YELLOW.getLight(),
+            new PaletteColors("#f5c518", "#ececef", "#ffffff", "#c99700"));
     private static PaletteColors coloresOscuros = cargarPaleta(
             CLAVE_OSCURO_ACENTO, CLAVE_OSCURO_FONDO, CLAVE_OSCURO_PANEL, CLAVE_OSCURO_ESTRELLAS,
-            ColorPreset.YELLOW.getDark());
+            ColorPreset.YELLOW.getDark(),
+            new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518"));
     private static boolean listenerSistemaRegistrado;
 
     private static final ChangeListener<ColorScheme> LISTENER_SISTEMA = (obs, anterior, nuevo) -> {
@@ -255,28 +257,28 @@ public final class ThemeManager {
     }
 
     private static String construirVariablesCss(PaletteColors paleta, boolean modoOscuro) {
-        Color acento = parseColor(paleta.accent(), Color.web("#f5c518"));
-        Color fondo = parseColor(paleta.background(), Color.web(modoOscuro ? "#121214" : "#ececef"));
-        Color panel = parseColor(paleta.surface(), Color.web(modoOscuro ? "#1a1b1e" : "#ffffff"));
-        Color estrellas = parseColor(paleta.stars(), Color.web("#f5c518"));
+        Color acento = parseColor(paleta.accent(), Color.web("#e5b324"));
+        Color fondo = parseColor(paleta.background(), Color.web(modoOscuro ? "#141619" : "#f1f1f3"));
+        Color panel = parseColor(paleta.surface(), Color.web(modoOscuro ? "#1d2025" : "#ffffff"));
+        Color estrellas = parseColor(paleta.stars(), Color.web(modoOscuro ? "#f0be35" : "#c79200"));
 
         boolean panelOscuro = luminancia(panel) < 0.5;
-        Color texto = panelOscuro ? Color.web("#f2f2f4") : Color.web("#161618");
+        Color texto = panelOscuro ? Color.web("#eef0f3") : Color.web("#1a1c20");
         Color textoAtenuado = panelOscuro
-                ? panel.interpolate(Color.web("#e4e6eb"), 0.58)
-                : panel.interpolate(Color.web("#161618"), 0.62);
+                ? panel.interpolate(Color.web("#e5e8ed"), 0.56)
+                : panel.interpolate(Color.web("#1a1c20"), 0.58);
         Color superficieSuave = panelOscuro
-                ? panel.interpolate(Color.WHITE, 0.06)
-                : panel.interpolate(Color.BLACK, 0.07);
+                ? panel.interpolate(Color.WHITE, 0.045)
+                : panel.interpolate(Color.BLACK, 0.04);
         Color borde = panelOscuro
-                ? panel.interpolate(Color.WHITE, 0.14)
-                : panel.interpolate(Color.BLACK, 0.16);
+                ? panel.interpolate(Color.WHITE, 0.11)
+                : panel.interpolate(Color.BLACK, 0.13);
 
         Color acentoHover = modoOscuro
-                ? acento.interpolate(Color.WHITE, 0.18)
-                : acento.interpolate(Color.BLACK, 0.12);
+                ? acento.interpolate(Color.WHITE, 0.16)
+                : acento.interpolate(Color.BLACK, 0.10);
         Color acentoTexto = luminancia(acento) > 0.42
-                ? Color.web("#121214")
+                ? Color.web("#141619")
                 : Color.web("#ffffff");
 
         // Asegurar legibilidad del acento usado como texto/borde sobre la superficie.
@@ -329,14 +331,24 @@ public final class ThemeManager {
     }
 
     private static PaletteColors cargarPaleta(
-            String kAcento, String kFondo, String kPanel, String kEstrellas, PaletteColors fallback) {
+            String kAcento,
+            String kFondo,
+            String kPanel,
+            String kEstrellas,
+            PaletteColors fallback,
+            PaletteColors paletaAnterior) {
         try {
             Preferences prefs = Preferences.userNodeForPackage(ThemeManager.class);
-            return new PaletteColors(
+            PaletteColors cargada = new PaletteColors(
                     prefs.get(kAcento, fallback.accent()),
                     prefs.get(kFondo, fallback.background()),
                     prefs.get(kPanel, fallback.surface()),
                     prefs.get(kEstrellas, fallback.stars()));
+            if (cargada.equals(paletaAnterior)) {
+                guardarPaleta(kAcento, kFondo, kPanel, kEstrellas, fallback);
+                return fallback;
+            }
+            return cargada;
         } catch (RuntimeException ex) {
             return fallback;
         }

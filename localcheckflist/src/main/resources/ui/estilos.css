@@ -8,25 +8,25 @@
    ========================================================================== */
 
 .root {
-    -fx-fondo-color: #ececef;
+    -fx-fondo-color: #f1f1f3;
     -fx-superficie-color: #ffffff;
-    -fx-superficie-suave-color: #e4e5e8;
-    -fx-texto-color: #161618;
-    -fx-texto-atenuado-color: #5b5e66;
-    -fx-borde-color: #cfd1d6;
-    -fx-acento-color: #f5c518;
-    -fx-acento-hover-color: #e2b40e;
-    -fx-acento-texto-color: #121214;
-    -fx-acento-enlace-color: #8c6800;
-    -fx-estrellas-color: #c99700;
-    -fx-peligro-color: #b8322c;
-    -fx-peligro-hover-color: #992722;
+    -fx-superficie-suave-color: #f6f6f8;
+    -fx-texto-color: #1a1c20;
+    -fx-texto-atenuado-color: #60656f;
+    -fx-borde-color: #dcdde2;
+    -fx-acento-color: #e5b324;
+    -fx-acento-hover-color: #d4a216;
+    -fx-acento-texto-color: #18191c;
+    -fx-acento-enlace-color: #8c6700;
+    -fx-estrellas-color: #c79200;
+    -fx-peligro-color: #b83832;
+    -fx-peligro-hover-color: #992c27;
     -fx-peligro-texto-color: #ffffff;
 
-    -fx-tipo-pelicula-color: #7a4fa3;
-    -fx-tipo-serie-color: #2f6fa8;
-    -fx-tipo-videojuego-color: #b4552b;
-    -fx-tipo-libro-color: #4b7a35;
+    -fx-tipo-pelicula-color: #7b56a6;
+    -fx-tipo-serie-color: #3373ab;
+    -fx-tipo-videojuego-color: #bc5d32;
+    -fx-tipo-libro-color: #4c7f43;
 
     /* Integración con variables base de Modena */
     -fx-base: -fx-superficie-color;
@@ -47,20 +47,20 @@
 }
 
 .root.tema-oscuro {
-    -fx-fondo-color: #121214;
-    -fx-superficie-color: #1a1b1e;
-    -fx-superficie-suave-color: #242529;
-    -fx-texto-color: #f2f2f4;
-    -fx-texto-atenuado-color: #a0a3ab;
-    -fx-borde-color: #32343a;
-    -fx-acento-color: #f5c518;
-    -fx-acento-hover-color: #ffd33d;
-    -fx-acento-texto-color: #121214;
-    -fx-acento-enlace-color: #f5c518;
-    -fx-estrellas-color: #f5c518;
-    -fx-peligro-color: #e56b65;
-    -fx-peligro-hover-color: #ef847f;
-    -fx-peligro-texto-color: #121214;
+    -fx-fondo-color: #141619;
+    -fx-superficie-color: #1d2025;
+    -fx-superficie-suave-color: #252931;
+    -fx-texto-color: #eef0f3;
+    -fx-texto-atenuado-color: #989fa9;
+    -fx-borde-color: #2f343e;
+    -fx-acento-color: #e5b324;
+    -fx-acento-hover-color: #f0c446;
+    -fx-acento-texto-color: #141619;
+    -fx-acento-enlace-color: #e5b324;
+    -fx-estrellas-color: #f0be35;
+    -fx-peligro-color: #e2746e;
+    -fx-peligro-hover-color: #ec8d88;
+    -fx-peligro-texto-color: #141619;
 }
 
 /* ==========================================================================
@@ -124,6 +124,10 @@
     -fx-font-weight: normal;
 }
 
+.pestanas-principales > .tab-header-area > .headers-region > .tab:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+}
+
 .pestanas-principales > .tab-header-area > .headers-region > .tab:hover > .tab-container > .tab-label {
     -fx-text-fill: -fx-texto-color;
 }
@@ -168,7 +172,7 @@
    ========================================================================== */
 
 .barra-herramientas {
-    -fx-padding: 12 16 12 16;
+    -fx-padding: 14 20 14 20;
     -fx-background-color: -fx-fondo-color;
     -fx-border-color: transparent transparent -fx-borde-color transparent;
     -fx-border-width: 0 0 1 0;
@@ -442,8 +446,26 @@
 }
 
 .cuadricula-obras {
-    -fx-padding: 16;
+    -fx-padding: 20;
     -fx-background-color: -fx-fondo-color;
+}
+
+.encabezado-seccion {
+    -fx-border-color: transparent transparent -fx-borde-color transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-padding: 0 0 6 0;
+}
+
+.contador-seccion {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 10;
+    -fx-background-radius: 10;
+    -fx-padding: 1 8 1 8;
 }
 
 .estado-vacio {
@@ -474,10 +496,15 @@
     -fx-border-width: 1;
     -fx-border-radius: 6;
     -fx-border-insets: 0;
-    -fx-padding: 12;
+    -fx-padding: 14;
     -fx-alignment: top-left;
     -fx-cursor: hand;
     -fx-effect: none;
+}
+
+.button.tarjeta-en-curso {
+    -fx-border-color: -fx-borde-color -fx-borde-color -fx-borde-color -fx-acento-color;
+    -fx-border-width: 1 1 1 3;
 }
 
 .button.tarjeta-obra:hover {
@@ -523,21 +550,21 @@
 }
 
 .chip-categoria {
-    -fx-font-size: 12px;
+    -fx-font-size: 11.5px;
     -fx-text-fill: -fx-texto-atenuado-color;
-    -fx-background-color: -fx-superficie-suave-color;
+    -fx-background-color: transparent;
     -fx-border-color: -fx-borde-color;
     -fx-border-width: 1;
-    -fx-border-radius: 6;
-    -fx-background-radius: 6;
-    -fx-padding: 2 7 2 7;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+    -fx-padding: 1 6 1 6;
 }
 
 .chip-tipo {
-    -fx-font-size: 12px;
+    -fx-font-size: 11px;
     -fx-font-weight: bold;
     -fx-text-fill: #ffffff;
-    -fx-background-radius: 6;
+    -fx-background-radius: 4;
     -fx-padding: 2 7 2 7;
 }
 
@@ -1054,6 +1081,7 @@
 }
 
 .toggle-button.boton-ajustes-cabecera:hover {
+    -fx-background-color: -fx-superficie-suave-color;
     -fx-text-fill: -fx-texto-color;
 }
 
