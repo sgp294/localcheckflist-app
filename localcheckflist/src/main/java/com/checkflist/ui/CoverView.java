@@ -39,6 +39,8 @@ public class CoverView extends StackPane {
         "#3b6978", "#6d597a", "#52796f", "#7f5539"
     };
 
+    private final Image loadedImage;
+
     /**
      * Crea una vista de portada del tamaño indicado.
      *
@@ -60,15 +62,25 @@ public class CoverView extends StackPane {
         clip.setArcHeight(12);
         setClip(clip);
 
-        Image image = tryLoadImage(imagePath);
-        if (image != null) {
-            getChildren().add(createCroppedImageView(image, size));
+        this.loadedImage = tryLoadImage(imagePath);
+        if (this.loadedImage != null) {
+            getChildren().add(createCroppedImageView(this.loadedImage, size));
         } else {
             applyFallbackGradient(title, type);
             Label initial = new Label(extractInitial(title));
             initial.getStyleClass().add("portada-inicial");
             getChildren().add(initial);
         }
+    }
+
+    /** Indica si la portada cargó una imagen real (y no el degradado de reserva). */
+    public boolean hasImage() {
+        return loadedImage != null;
+    }
+
+    /** Devuelve la imagen cargada sin recortar, o {@code null} si no hay imagen. */
+    public Image getLoadedImage() {
+        return loadedImage;
     }
 
     private Image tryLoadImage(String imagePath) {

@@ -25,6 +25,8 @@ import com.checkflist.model.Serie;
 import com.checkflist.model.Videogame;
 import com.checkflist.model.WhereToSee;
 import com.checkflist.service.ArtworkService;
+import com.checkflist.service.CoverSearchService;
+import com.checkflist.service.WebCoverResult;
 
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
@@ -53,12 +55,14 @@ public class ArtworkFormView extends BorderPane {
     private static final Path CARPETA_PORTADAS = Path.of("covers");
 
     private final ArtworkService artworkService;
+    private final CoverSearchService coverSearchService = new CoverSearchService();
     private final Artwork obraExistente;
     private final Consumer<Artwork> alGuardar;
     private final Runnable alVolver;
 
     private final TypeSelector selectorTipo = new TypeSelector();
     private final TextField campoTitulo = new TextField();
+    private final Button botonBuscarWeb = new Button("Buscar en internet…");
     private final Button botonElegirImagen = new Button("Elegir archivo…");
     private final Label etiquetaArchivo = new Label("Sin imagen");
     private final TagSelector selectorCategorias;
@@ -80,6 +84,7 @@ public class ArtworkFormView extends BorderPane {
     private final Button botonGuardar = new Button("Guardar obra");
 
     private File archivoImagenSeleccionado;
+    private WebCoverResult portadaWebSeleccionada;
     private String rutaImagenActual;
     private boolean copiaEnCurso;
 
@@ -164,15 +169,18 @@ public class ArtworkFormView extends BorderPane {
         etiquetaArchivo.getStyleClass().add("etiqueta-archivo");
         etiquetaArchivo.setTextOverrun(OverrunStyle.ELLIPSIS);
         HBox.setHgrow(etiquetaArchivo, Priority.ALWAYS);
+        botonBuscarWeb.setAccessibleText("Buscar imagen de portada en internet");
+        botonBuscarWeb.setOnAction(evento -> buscarImagenEnWeb());
         botonElegirImagen.setAccessibleText("Elegir archivo de imagen de portada");
         botonElegirImagen.setOnAction(evento -> elegirImagen());
-        HBox filaImagen = new HBox(10, botonElegirImagen, etiquetaArchivo);
-        filaImagen.setAlignment(Pos.CENTER_LEFT);
+        HBox filaBotonesImagen = new HBox(8, botonBuscarWeb, botonElegirImagen);
+        filaBotonesImagen.setAlignment(Pos.CENTER_LEFT);
+        VBox filaImagen = new VBox(6, filaBotonesImagen, etiquetaArchivo);
 
         VBox panelFormulario = new VBox(12,
                 crearGrupoCampo("Tipo", selectorTipo, selectorTipo.getFocusControl()),
                 crearGrupoCampo("Título", campoTitulo, campoTitulo),
-                crearGrupoCampo("Imagen (opcional)", filaImagen, botonElegirImagen),
+                crearGrupoCampo("Imagen (opcional)", filaImagen, botonBuscarWeb),
                 crearGrupoCampo("Categorías", selectorCategorias, selectorCategorias.getFocusControl()),
                 crearGrupoCampo("Franquicias", selectorFranquicias, selectorFranquicias.getFocusControl()),
                 bloqueEspecifico);
@@ -335,6 +343,21 @@ public class ArtworkFormView extends BorderPane {
         return new VBox(5, etiqueta, contenido);
     }
 
+    private void buscarImagenEnWeb() {
+        CoverSearchDialog dialog = new CoverSearchDialog(
+                obtenerVentana(),
+                coverSearchService,
+                selectorTipo.getType(),
+                campoTitulo.getText());
+        Optional<WebCoverResult> elegida = dialog.showAndReturn();
+        if (elegida.isPresent()) {
+            portadaWebSeleccionada = elegida.get();
+            archivoImagenSeleccionado = null;
+            etiquetaArchivo.setText("Web: " + portadaWebSeleccionada.title());
+            ocultarError();
+        }
+    }
+
     private void elegirImagen() {
         FileChooser selector = new FileChooser();
         selector.setTitle("Elegir imagen de portada");
@@ -345,6 +368,7 @@ public class ArtworkFormView extends BorderPane {
         File seleccionado = selector.showOpenDialog(obtenerVentana());
         if (seleccionado != null) {
             archivoImagenSeleccionado = seleccionado;
+            portadaWebSeleccionada = null;
             etiquetaArchivo.setText(seleccionado.getName());
             ocultarError();
         }
@@ -438,6 +462,19 @@ public class ArtworkFormView extends BorderPane {
                     paginasFinal,
                     capitulosFinal,
                     formatosFinal);
+        } else if (portadaWebSeleccionada != null) {
+            descargarImagenYGuardar(
+                    portadaWebSeleccionada,
+                    tipo,
+                    tituloLimpio,
+                    categorias,
+                    franquicias,
+                    duracionFinal,
+                    temporadasFinal,
+                    episodiosFinal,
+                    paginasFinal,
+                    capitulosFinal,
+                    formatosFinal);
         } else {
             persistirObra(
                     tipo,
@@ -501,6 +538,57 @@ public class ArtworkFormView extends BorderPane {
         });
 
         Thread hilo = new Thread(tareaCopia, "copia-portada");
+        hilo.setDaemon(true);
+        hilo.start();
+    }
+
+    private void descargarImagenYGuardar(
+            WebCoverResult portadaWeb,
+            ArtworkType tipo,
+            String titulo,
+            List<Category> categorias,
+            List<Franchise> franquicias,
+            Integer duracion,
+            Integer temporadas,
+            Integer episodios,
+            Integer paginas,
+            Integer capitulos,
+            List<BookFormat> formatos) {
+        establecerCopiaEnCurso(true);
+
+        Task<String> tareaDescarga = new Task<>() {
+            @Override
+            protected String call() throws Exception {
+                return coverSearchService.downloadToCovers(
+                        portadaWeb.fullUrl(),
+                        portadaWeb.fallbackUrl(),
+                        titulo);
+            }
+        };
+
+        tareaDescarga.setOnSucceeded(evento -> {
+            establecerCopiaEnCurso(false);
+            persistirObra(
+                    tipo,
+                    titulo,
+                    tareaDescarga.getValue(),
+                    categorias,
+                    franquicias,
+                    duracion,
+                    temporadas,
+                    episodios,
+                    paginas,
+                    capitulos,
+                    formatos);
+        });
+
+        tareaDescarga.setOnFailed(evento -> {
+            establecerCopiaEnCurso(false);
+            mostrarError("No se pudo descargar la portada de internet. Intenta con otra o elige un archivo local.",
+                    botonBuscarWeb);
+        });
+
+        Thread hilo = new Thread(tareaDescarga, "descarga-portada");
         hilo.setDaemon(true);
         hilo.start();
     }
@@ -596,6 +684,7 @@ public class ArtworkFormView extends BorderPane {
         botonGuardar.setDisable(enCurso);
         botonCancelar.setDisable(enCurso);
         botonVolver.setDisable(enCurso);
+        botonBuscarWeb.setDisable(enCurso);
         botonElegirImagen.setDisable(enCurso);
     }
 

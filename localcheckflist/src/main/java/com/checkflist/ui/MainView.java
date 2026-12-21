@@ -468,6 +468,11 @@ public class MainView extends BorderPane {
         return !pilaVistas.isEmpty();
     }
 
+    /** Devuelve la subvista integrada que se muestra en la parte superior de la pila, o {@code null}. */
+    public Node getSubVistaActual() {
+        return pilaVistas.isEmpty() ? null : pilaVistas.peek().node();
+    }
+
     private void detenerAnimacionPanel() {
         if (animacionPanel != null) {
             animacionPanel.stop();

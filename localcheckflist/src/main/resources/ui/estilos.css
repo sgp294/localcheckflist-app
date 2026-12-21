@@ -1240,6 +1240,93 @@
     -fx-background-color: -fx-superficie-color;
 }
 
+/* ==========================================================================
+   Buscador de portadas en internet
+   ========================================================================== */
+
+.cuadricula-portadas-web {
+    -fx-padding: 16 20 20 20;
+    -fx-background-color: -fx-fondo-color;
+}
+
+.button.tarjeta-portada-web {
+    -fx-background-color: -fx-superficie-color;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-border-insets: 0;
+    -fx-padding: 8;
+    -fx-alignment: top-left;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.button.tarjeta-portada-web:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-color;
+}
+
+.button.tarjeta-portada-web.tarjeta-portada-web-seleccionada {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
+}
+
+.tarjeta-portada-titulo {
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-texto-color;
+}
+
+/* ==========================================================================
+   Visor ampliado de portada en la ficha de obra
+   ========================================================================== */
+
+.button.boton-portada-ampliable {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: transparent;
+    -fx-border-width: 2;
+    -fx-border-radius: 6;
+    -fx-border-insets: -2;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.button.boton-portada-ampliable:hover,
+.button.boton-portada-ampliable:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: -fx-acento-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -2;
+}
+
+.visor-portada-fondo {
+    -fx-background-color: rgba(10, 12, 16, 0.82);
+    -fx-padding: 24;
+}
+
+.visor-portada-tarjeta {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 14;
+}
+
+.visor-portada-marco {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-background-radius: 6;
+    -fx-padding: 6;
+}
+
+
 
 
 
