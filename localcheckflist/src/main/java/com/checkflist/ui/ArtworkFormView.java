@@ -31,9 +31,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -43,7 +41,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Window;
-import javafx.util.StringConverter;
 
 /**
  * Vista integrada en la ventana principal para dar de alta o editar una obra,
@@ -60,7 +57,7 @@ public class ArtworkFormView extends BorderPane {
     private final Consumer<Artwork> alGuardar;
     private final Runnable alVolver;
 
-    private final ComboBox<ArtworkType> desplegableTipo = new ComboBox<>();
+    private final TypeSelector selectorTipo = new TypeSelector();
     private final TextField campoTitulo = new TextField();
     private final Button botonElegirImagen = new Button("Elegir archivo…");
     private final Label etiquetaArchivo = new Label("Sin imagen");
@@ -150,7 +147,12 @@ public class ArtworkFormView extends BorderPane {
         Label encabezado = new Label(editando ? "Editar obra" : "Nueva obra");
         encabezado.getStyleClass().add("titulo-modal");
 
-        configurarDesplegableTipo(defaultType, editando);
+        selectorTipo.setType(defaultType);
+        selectorTipo.setDisable(editando);
+        selectorTipo.setOnChange(() -> {
+            ocultarError();
+            actualizarBloqueEspecifico(selectorTipo.getType());
+        });
 
         campoTitulo.setPromptText("Título de la obra");
         campoDuracion.setPromptText("Ej.: 125");
@@ -168,7 +170,7 @@ public class ArtworkFormView extends BorderPane {
         filaImagen.setAlignment(Pos.CENTER_LEFT);
 
         VBox panelFormulario = new VBox(12,
-                crearGrupoCampo("Tipo", desplegableTipo, desplegableTipo),
+                crearGrupoCampo("Tipo", selectorTipo, selectorTipo.getFocusControl()),
                 crearGrupoCampo("Título", campoTitulo, campoTitulo),
                 crearGrupoCampo("Imagen (opcional)", filaImagen, botonElegirImagen),
                 crearGrupoCampo("Categorías", selectorCategorias, selectorCategorias.getFocusControl()),
@@ -179,7 +181,7 @@ public class ArtworkFormView extends BorderPane {
         if (editando) {
             cargarDatosExistentes();
         }
-        actualizarBloqueEspecifico(desplegableTipo.getValue());
+        actualizarBloqueEspecifico(selectorTipo.getType());
 
         etiquetaError.getStyleClass().add("mensaje-error");
         etiquetaError.setWrapText(true);
@@ -224,39 +226,6 @@ public class ArtworkFormView extends BorderPane {
         pie.setAlignment(Pos.CENTER);
         pie.getStyleClass().add("ficha-pie");
         return pie;
-    }
-
-    private void configurarDesplegableTipo(ArtworkType defaultType, boolean editando) {
-        desplegableTipo.getItems().setAll(
-                ArtworkType.FILM,
-                ArtworkType.SERIE,
-                ArtworkType.VIDEOGAME,
-                ArtworkType.BOOK);
-        desplegableTipo.setMaxWidth(Double.MAX_VALUE);
-        desplegableTipo.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(ArtworkType type) {
-                return Formats.formatArtworkType(type);
-            }
-
-            @Override
-            public ArtworkType fromString(String string) {
-                return null;
-            }
-        });
-        desplegableTipo.setCellFactory(listView -> new ListCell<>() {
-            @Override
-            protected void updateItem(ArtworkType item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? null : Formats.formatArtworkType(item));
-            }
-        });
-        desplegableTipo.setValue(defaultType);
-        desplegableTipo.setDisable(editando);
-        desplegableTipo.valueProperty().addListener((obs, anterior, nuevo) -> {
-            ocultarError();
-            actualizarBloqueEspecifico(nuevo);
-        });
     }
 
     private void cargarDatosExistentes() {
@@ -389,7 +358,7 @@ public class ArtworkFormView extends BorderPane {
             return;
         }
 
-        ArtworkType tipo = desplegableTipo.getValue();
+        ArtworkType tipo = selectorTipo.getType();
         Integer duracion = null;
         Integer temporadas = null;
         Integer episodios = null;

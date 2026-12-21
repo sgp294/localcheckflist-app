@@ -7,12 +7,17 @@ import java.util.Locale;
 import java.util.Map;
 
 import javafx.application.Platform;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
+import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -21,7 +26,8 @@ import javafx.scene.layout.VBox;
 
 /**
  * Selector reutilizable que permite elegir valores existentes desde un
- * desplegable editable o escribir nuevos valores, mostrándolos como etiquetas
+ * desplegable editable con filtrado en tiempo real (y apertura automática al
+ * pulsar en el campo) o escribir nuevos valores, mostrándolos como etiquetas
  * eliminables.
  */
 public class TagSelector extends VBox {
@@ -30,7 +36,10 @@ public class TagSelector extends VBox {
     private final Map<String, String> canonicasPorClave = new LinkedHashMap<>();
     private final Map<String, String> seleccionadasPorClave = new LinkedHashMap<>();
 
-    private final ComboBox<String> desplegable = new ComboBox<>();
+    private final ObservableList<String> baseDisponibles = FXCollections.observableArrayList();
+    private final FilteredList<String> opcionesFiltradas = new FilteredList<>(baseDisponibles, s -> true);
+
+    private final ComboBox<String> desplegable = new ComboBox<>(opcionesFiltradas);
     private final Button botonAnadir = new Button("Añadir");
     private final FlowPane listaChips = new FlowPane(6, 6);
     private final Runnable alCambiarTamanio;
@@ -93,6 +102,48 @@ public class TagSelector extends VBox {
     }
 
     private void enlazarEventos() {
+        TextField editor = desplegable.getEditor();
+
+        editor.addEventFilter(MouseEvent.MOUSE_PRESSED, evento -> {
+            aplicarFiltro(editor.getText());
+            if (!desplegable.isShowing() && !opcionesFiltradas.isEmpty()) {
+                Platform.runLater(() -> {
+                    if (!desplegable.isShowing() && !opcionesFiltradas.isEmpty()) {
+                        desplegable.show();
+                    }
+                });
+            }
+        });
+
+        editor.textProperty().addListener((obs, anterior, nuevo) -> {
+            if (actualizando) {
+                return;
+            }
+            String texto = nuevo == null ? "" : nuevo;
+            int cursor = editor.getCaretPosition();
+            actualizando = true;
+            try {
+                aplicarFiltro(texto);
+                if (!texto.equals(editor.getText())) {
+                    editor.setText(texto);
+                }
+                int pos = Math.min(cursor, editor.getLength());
+                editor.positionCaret(pos);
+            } finally {
+                actualizando = false;
+            }
+
+            if (editor.isFocused()) {
+                if (!opcionesFiltradas.isEmpty()) {
+                    if (!desplegable.isShowing()) {
+                        desplegable.show();
+                    }
+                } else if (desplegable.isShowing()) {
+                    desplegable.hide();
+                }
+            }
+        });
+
         desplegable.setOnAction(evento -> {
             if (actualizando) {
                 return;
@@ -106,7 +157,6 @@ public class TagSelector extends VBox {
                 return;
             }
             String clave = normalizarClave(texto);
-            // Solo auto-añadir en onAction cuando coincide con una opción existente elegida del menú.
             if (canonicasPorClave.containsKey(clave)) {
                 Platform.runLater(() -> {
                     anadirTexto(texto);
@@ -115,9 +165,9 @@ public class TagSelector extends VBox {
             }
         });
 
-        desplegable.getEditor().addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
+        editor.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
             if (evento.getCode() == KeyCode.ENTER && !desplegable.isShowing()) {
-                String texto = desplegable.getEditor().getText();
+                String texto = editor.getText();
                 if (texto != null && !texto.isBlank()) {
                     evento.consume();
                     anadirTexto(texto);
@@ -127,13 +177,22 @@ public class TagSelector extends VBox {
         });
 
         botonAnadir.setOnAction(evento -> {
-            String texto = desplegable.getEditor().getText();
+            String texto = editor.getText();
             if (texto != null && !texto.isBlank()) {
                 anadirTexto(texto);
                 limpiarEditor();
                 desplegable.requestFocus();
             }
         });
+    }
+
+    private void aplicarFiltro(String texto) {
+        String filtro = normalizarClave(texto);
+        if (filtro.isEmpty()) {
+            opcionesFiltradas.setPredicate(opcion -> true);
+        } else {
+            opcionesFiltradas.setPredicate(opcion -> normalizarClave(opcion).contains(filtro));
+        }
     }
 
     /** Reemplaza los valores seleccionados actualmente. */
@@ -216,6 +275,7 @@ public class TagSelector extends VBox {
             desplegable.getSelectionModel().clearSelection();
             desplegable.setValue(null);
             desplegable.getEditor().clear();
+            opcionesFiltradas.setPredicate(opcion -> true);
         } finally {
             actualizando = false;
         }
@@ -224,15 +284,18 @@ public class TagSelector extends VBox {
     private void refrescarDesplegable() {
         actualizando = true;
         try {
+            String textoActual = desplegable.getEditor().getText();
             List<String> disponibles = new ArrayList<>();
             for (String opcion : opcionesExistentes) {
                 if (!seleccionadasPorClave.containsKey(normalizarClave(opcion))) {
                     disponibles.add(opcion);
                 }
             }
-            String textoActual = desplegable.getEditor().getText();
-            desplegable.getItems().setAll(disponibles);
-            desplegable.getEditor().setText(textoActual);
+            baseDisponibles.setAll(disponibles);
+            aplicarFiltro(textoActual);
+            if (textoActual != null && !textoActual.equals(desplegable.getEditor().getText())) {
+                desplegable.getEditor().setText(textoActual);
+            }
         } finally {
             actualizando = false;
         }

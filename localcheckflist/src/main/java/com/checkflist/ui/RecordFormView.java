@@ -2,6 +2,7 @@ package com.checkflist.ui;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -13,6 +14,10 @@ import com.checkflist.service.RepeatAction;
 import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
+import javafx.application.Platform;
+import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -21,6 +26,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextField;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -28,13 +35,13 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 /**
  * Vista integrada en la ventana principal para crear o editar un registro de
- * consumo. Cuando se abre desde el catálogo permite elegir una obra existente o
- * abrir la vista integrada de nueva obra sin perder lo escrito.
+ * consumo. Cuando se abre desde el catálogo permite buscar y elegir una obra
+ * existente desde un desplegable filtrable o crear una nueva sin perder lo
+ * escrito.
  */
 public class RecordFormView extends BorderPane {
 
@@ -48,6 +55,9 @@ public class RecordFormView extends BorderPane {
     private final Runnable alSolicitarNuevaObra;
     private final Consumer<ReviewRecord> alGuardar;
     private final Runnable alVolver;
+
+    private final ObservableList<Artwork> todasLasObras = FXCollections.observableArrayList();
+    private final FilteredList<Artwork> obrasFiltradas = new FilteredList<>(todasLasObras, o -> true);
 
     private Artwork obraSeleccionada;
     private ComboBox<Artwork> desplegableObra;
@@ -269,9 +279,10 @@ public class RecordFormView extends BorderPane {
     }
 
     private VBox construirSelectorObra() {
-        desplegableObra = new ComboBox<>();
+        desplegableObra = new ComboBox<>(obrasFiltradas);
+        desplegableObra.setEditable(true);
         desplegableObra.setMaxWidth(Double.MAX_VALUE);
-        desplegableObra.setPromptText("Elige una obra existente");
+        desplegableObra.setPromptText("Busca o elige una obra existente");
         desplegableObra.setAccessibleText("Obra");
         desplegableObra.setConverter(new StringConverter<>() {
             @Override
@@ -280,8 +291,8 @@ public class RecordFormView extends BorderPane {
             }
 
             @Override
-            public Artwork fromString(String string) {
-                return null;
+            public Artwork fromString(String text) {
+                return buscarObraPorTextoExacto(text);
             }
         });
         desplegableObra.setCellFactory(listView -> new ListCell<>() {
@@ -293,19 +304,81 @@ public class RecordFormView extends BorderPane {
         });
         HBox.setHgrow(desplegableObra, Priority.ALWAYS);
 
+        TextField editor = desplegableObra.getEditor();
+
+        editor.addEventFilter(MouseEvent.MOUSE_PRESSED, evento -> {
+            String textoActual = editor.getText();
+            boolean coincideSeleccion = obraSeleccionada != null
+                    && normalizarClave(formatearObra(obraSeleccionada)).equals(normalizarClave(textoActual));
+            if (coincideSeleccion) {
+                obrasFiltradas.setPredicate(obra -> true);
+                Platform.runLater(editor::selectAll);
+            } else {
+                aplicarFiltroObras(textoActual);
+            }
+            if (!desplegableObra.isShowing() && !obrasFiltradas.isEmpty()) {
+                Platform.runLater(() -> {
+                    if (!desplegableObra.isShowing() && !obrasFiltradas.isEmpty()) {
+                        desplegableObra.show();
+                    }
+                });
+            }
+        });
+
+        editor.textProperty().addListener((obs, anterior, nuevo) -> {
+            if (actualizandoObras) {
+                return;
+            }
+            String texto = nuevo == null ? "" : nuevo;
+            int cursor = editor.getCaretPosition();
+            actualizandoObras = true;
+            try {
+                aplicarFiltroObras(texto);
+                Artwork exacta = buscarObraPorTextoExacto(texto);
+                obraSeleccionada = exacta;
+                if (!texto.equals(editor.getText())) {
+                    editor.setText(texto);
+                }
+                editor.positionCaret(Math.min(cursor, editor.getLength()));
+            } finally {
+                actualizandoObras = false;
+            }
+            validarBloqueoPendiente();
+
+            if (editor.isFocused()) {
+                if (!obrasFiltradas.isEmpty()) {
+                    if (!desplegableObra.isShowing()) {
+                        desplegableObra.show();
+                    }
+                } else if (desplegableObra.isShowing()) {
+                    desplegableObra.hide();
+                }
+            }
+        });
+
+        desplegableObra.valueProperty().addListener((obs, anterior, nueva) -> {
+            if (actualizandoObras || nueva == null) {
+                return;
+            }
+            actualizandoObras = true;
+            try {
+                obraSeleccionada = nueva;
+                String texto = formatearObra(nueva);
+                editor.setText(texto);
+                editor.positionCaret(texto.length());
+                obrasFiltradas.setPredicate(obra -> true);
+            } finally {
+                actualizandoObras = false;
+            }
+            validarBloqueoPendiente();
+        });
+
         Button botonNuevaObra = new Button("Nueva obra…");
         botonNuevaObra.setMinWidth(Region.USE_PREF_SIZE);
         botonNuevaObra.setAccessibleText("Crear una nueva obra");
         botonNuevaObra.setOnAction(evento -> {
             if (alSolicitarNuevaObra != null) {
                 alSolicitarNuevaObra.run();
-            }
-        });
-
-        desplegableObra.valueProperty().addListener((obs, anterior, nueva) -> {
-            if (!actualizandoObras) {
-                obraSeleccionada = nueva;
-                validarBloqueoPendiente();
             }
         });
 
@@ -316,11 +389,36 @@ public class RecordFormView extends BorderPane {
         return crearGrupoCampo("Obra", filaObra, desplegableObra);
     }
 
+    private void aplicarFiltroObras(String texto) {
+        String filtro = normalizarClave(texto);
+        if (filtro.isEmpty()) {
+            obrasFiltradas.setPredicate(obra -> true);
+        } else {
+            obrasFiltradas.setPredicate(obra ->
+                    normalizarClave(formatearObra(obra)).contains(filtro));
+        }
+    }
+
+    private Artwork buscarObraPorTextoExacto(String text) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String clave = normalizarClave(text);
+        for (Artwork obra : todasLasObras) {
+            if (normalizarClave(formatearObra(obra)).equals(clave)
+                    || normalizarClave(obra.getTitle()).equals(clave)) {
+                return obra;
+            }
+        }
+        return null;
+    }
+
     private void cargarObrasEnDesplegable(Integer idASeleccionar) {
         actualizandoObras = true;
         try {
             List<Artwork> obras = artworkService.listAll();
-            desplegableObra.getItems().setAll(obras);
+            todasLasObras.setAll(obras);
+            obrasFiltradas.setPredicate(obra -> true);
 
             Artwork seleccion = null;
             if (idASeleccionar != null) {
@@ -344,6 +442,7 @@ public class RecordFormView extends BorderPane {
             }
             desplegableObra.setValue(seleccion);
             obraSeleccionada = seleccion;
+            desplegableObra.getEditor().setText(formatearObra(seleccion));
         } finally {
             actualizandoObras = false;
         }
@@ -396,7 +495,7 @@ public class RecordFormView extends BorderPane {
             return;
         }
         if (obraSeleccionada == null) {
-            botonGuardar.setDisable(true);
+            botonGuardar.setDisable(false);
             ocultarError();
             return;
         }
@@ -426,7 +525,7 @@ public class RecordFormView extends BorderPane {
 
     private void guardar() {
         if (obraSeleccionada == null) {
-            mostrarError("Elige o crea una obra antes de guardar el registro.", desplegableObra);
+            mostrarError("Elige una obra de la lista o pulsa «Nueva obra…» para crearla.", desplegableObra);
             return;
         }
         if (estaBloqueadoPorPendiente()) {
@@ -474,14 +573,6 @@ public class RecordFormView extends BorderPane {
                     valoracion,
                     resena);
         } else {
-            RepeatAction accion = RepeatAction.ADD;
-            if (reviewService.hasRatingOrReview(obraSeleccionada.getArtworkId())) {
-                Optional<RepeatAction> eleccion = RepeatDialog.show(obtenerVentana());
-                if (eleccion.isEmpty()) {
-                    return;
-                }
-                accion = eleccion.get();
-            }
             guardado = reviewService.create(
                     obraSeleccionada.getArtworkId(),
                     estado,
@@ -489,7 +580,7 @@ public class RecordFormView extends BorderPane {
                     fin,
                     valoracion,
                     resena,
-                    accion);
+                    RepeatAction.ADD);
         }
 
         alGuardar.accept(guardado);
@@ -510,7 +601,7 @@ public class RecordFormView extends BorderPane {
         etiquetaError.setManaged(false);
     }
 
-    private Window obtenerVentana() {
-        return getScene() != null ? getScene().getWindow() : null;
+    private static String normalizarClave(String texto) {
+        return texto == null ? "" : texto.trim().toLowerCase(Locale.ROOT);
     }
 }
