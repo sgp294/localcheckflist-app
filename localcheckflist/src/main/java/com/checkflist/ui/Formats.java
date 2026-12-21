@@ -28,6 +28,11 @@ public final class Formats {
         "jul", "ago", "sep", "oct", "nov", "dic"
     };
 
+    private static final String[] FULL_MONTHS = {
+        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    };
+
     private static final Pattern FULL_DATE = Pattern.compile("^(\\d{4})-(\\d{2})-(\\d{2})$");
     private static final Pattern YEAR_MONTH = Pattern.compile("^(\\d{4})-(\\d{2})$");
     private static final Pattern YEAR_ONLY = Pattern.compile("^(\\d{4})$");
@@ -101,6 +106,62 @@ public final class Formats {
         }
         String preferred = !record.endDate().isEmpty() ? record.endDate() : record.beginDate();
         return formatPartialDate(preferred, "Sin fecha");
+    }
+
+    /**
+     * Formatea la etiqueta de sección para agrupar registros en el historial
+     * según el modo elegido ({@code MONTH}, {@code YEAR} o {@code NONE}).
+     */
+    public static String formatHistorySectionLabel(
+            ReviewRecord record,
+            AppPreferences.HistoryGrouping grouping) {
+        if (grouping == null || grouping == AppPreferences.HistoryGrouping.NONE) {
+            return "";
+        }
+        if (record == null) {
+            return "Sin fecha";
+        }
+        String preferred = !record.endDate().isEmpty() ? record.endDate() : record.beginDate();
+        if (preferred == null || preferred.isBlank()) {
+            return "Sin fecha";
+        }
+        String value = preferred.trim();
+
+        Matcher fullMatcher = FULL_DATE.matcher(value);
+        if (fullMatcher.matches()) {
+            String year = fullMatcher.group(1);
+            int month = Integer.parseInt(fullMatcher.group(2));
+            if (grouping == AppPreferences.HistoryGrouping.YEAR) {
+                return year;
+            }
+            if (month >= 1 && month <= 12) {
+                return FULL_MONTHS[month - 1] + " " + year;
+            }
+            return year + " (sin mes)";
+        }
+
+        Matcher monthMatcher = YEAR_MONTH.matcher(value);
+        if (monthMatcher.matches()) {
+            String year = monthMatcher.group(1);
+            int month = Integer.parseInt(monthMatcher.group(2));
+            if (grouping == AppPreferences.HistoryGrouping.YEAR) {
+                return year;
+            }
+            if (month >= 1 && month <= 12) {
+                return FULL_MONTHS[month - 1] + " " + year;
+            }
+            return year + " (sin mes)";
+        }
+
+        Matcher yearMatcher = YEAR_ONLY.matcher(value);
+        if (yearMatcher.matches()) {
+            String year = yearMatcher.group(1);
+            return grouping == AppPreferences.HistoryGrouping.YEAR
+                    ? year
+                    : year + " (sin mes)";
+        }
+
+        return "Sin fecha";
     }
 
     /** Formatea un número de veces en singular o plural. */

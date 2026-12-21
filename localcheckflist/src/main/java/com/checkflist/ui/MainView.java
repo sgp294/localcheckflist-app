@@ -3,6 +3,7 @@ package com.checkflist.ui;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import com.checkflist.model.ArtworkType;
@@ -505,6 +506,18 @@ public class MainView extends BorderPane {
         }
         if (!pendientes.isEmpty()) {
             contenedorLista.getChildren().add(crearSeccionTarjetas("Pendientes", pendientes));
+        }
+        mostrarCuadricula();
+    }
+
+    /** Muestra las tarjetas agrupadas bajo encabezados con contador y separador. */
+    public void mostrarSecciones(Map<String, List<ArtworkCard>> secciones) {
+        contenedorLista.getChildren().clear();
+        for (Map.Entry<String, List<ArtworkCard>> entrada : secciones.entrySet()) {
+            if (!entrada.getValue().isEmpty()) {
+                contenedorLista.getChildren().add(
+                        crearSeccionTarjetas(entrada.getKey(), entrada.getValue()));
+            }
         }
         mostrarCuadricula();
     }

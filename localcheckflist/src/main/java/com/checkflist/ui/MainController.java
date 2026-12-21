@@ -1,7 +1,9 @@
 package com.checkflist.ui;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import com.checkflist.model.Artwork;
@@ -11,6 +13,7 @@ import com.checkflist.service.ArtworkService;
 import com.checkflist.service.CatalogEntry;
 import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
+import com.checkflist.ui.AppPreferences.HistoryGrouping;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -196,6 +199,7 @@ public class MainController {
             });
 
         vista.getVistaAjustes().setOnHistoryOrderChanged(this::recargar);
+        vista.getVistaAjustes().setOnHistoryGroupingChanged(this::recargar);
 
         vista.getBotonNuevoRegistro().setOnAction(evento -> alPulsarNuevoRegistro());
     }
@@ -318,17 +322,34 @@ public class MainController {
             }
             vista.mostrarSeccionesPendientes(enCurso, pendientes);
         } else {
-            List<ArtworkCard> tarjetas = new ArrayList<>(entradas.size());
-            for (CatalogEntry entrada : entradas) {
-                tarjetas.add(new ArtworkCard(
-                        entrada.artwork(),
-                        Optional.ofNullable(entrada.record().rating()),
-                        Optional.of(entrada.record()),
-                        false,
-                        mostrarTipo,
-                        this::alAbrirObra));
+            HistoryGrouping agrupacion = AppPreferences.getHistoryGrouping();
+            if (agrupacion == HistoryGrouping.NONE) {
+                List<ArtworkCard> tarjetas = new ArrayList<>(entradas.size());
+                for (CatalogEntry entrada : entradas) {
+                    tarjetas.add(new ArtworkCard(
+                            entrada.artwork(),
+                            Optional.ofNullable(entrada.record().rating()),
+                            Optional.of(entrada.record()),
+                            false,
+                            mostrarTipo,
+                            this::alAbrirObra));
+                }
+                vista.mostrarTarjetas(tarjetas);
+            } else {
+                Map<String, List<ArtworkCard>> secciones = new LinkedHashMap<>();
+                for (CatalogEntry entrada : entradas) {
+                    String etiqueta = Formats.formatHistorySectionLabel(entrada.record(), agrupacion);
+                    ArtworkCard tarjeta = new ArtworkCard(
+                            entrada.artwork(),
+                            Optional.ofNullable(entrada.record().rating()),
+                            Optional.of(entrada.record()),
+                            false,
+                            mostrarTipo,
+                            this::alAbrirObra);
+                    secciones.computeIfAbsent(etiqueta, k -> new ArrayList<>()).add(tarjeta);
+                }
+                vista.mostrarSecciones(secciones);
             }
-            vista.mostrarTarjetas(tarjetas);
         }
     }
 

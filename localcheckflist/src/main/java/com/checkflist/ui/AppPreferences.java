@@ -10,9 +10,17 @@ import com.checkflist.model.ArtworkType;
  */
 public final class AppPreferences {
 
+    /** Modo de separación visual en la lista de historial. */
+    public enum HistoryGrouping {
+        NONE,
+        MONTH,
+        YEAR
+    }
+
     private static final String KEY_DEFAULT_TAB = "pestana_inicial";
     private static final String KEY_DEFAULT_PENDING = "vista_inicial_pendientes";
     private static final String KEY_HISTORY_NEWEST = "historial_mas_recientes";
+    private static final String KEY_HISTORY_GROUPING = "historial_agrupacion";
 
     private static final String TAB_ALL = "ALL";
 
@@ -70,6 +78,25 @@ public final class AppPreferences {
     public static void setHistoryNewestFirst(boolean newestFirst) {
         try {
             prefs().putBoolean(KEY_HISTORY_NEWEST, newestFirst);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Devuelve el modo de separadores del historial (por defecto por mes). */
+    public static HistoryGrouping getHistoryGrouping() {
+        try {
+            String value = prefs().get(KEY_HISTORY_GROUPING, HistoryGrouping.MONTH.name());
+            return HistoryGrouping.valueOf(value);
+        } catch (RuntimeException ex) {
+            return HistoryGrouping.MONTH;
+        }
+    }
+
+    /** Guarda el modo de separadores del historial. */
+    public static void setHistoryGrouping(HistoryGrouping grouping) {
+        try {
+            HistoryGrouping safe = grouping == null ? HistoryGrouping.NONE : grouping;
+            prefs().put(KEY_HISTORY_GROUPING, safe.name());
         } catch (RuntimeException ignored) {
         }
     }

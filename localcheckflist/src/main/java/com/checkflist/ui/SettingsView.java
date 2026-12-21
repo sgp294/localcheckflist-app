@@ -1,6 +1,7 @@
 package com.checkflist.ui;
 
 import com.checkflist.model.ArtworkType;
+import com.checkflist.ui.AppPreferences.HistoryGrouping;
 import com.checkflist.ui.ThemeManager.ColorPreset;
 import com.checkflist.ui.ThemeManager.PaletteColors;
 import com.checkflist.ui.ThemeManager.ThemeMode;
@@ -59,7 +60,13 @@ public class SettingsView extends ScrollPane {
     private final ToggleButton botonOrdenRecientes = new ToggleButton("Más recientes");
     private final ToggleButton botonOrdenAntiguos = new ToggleButton("Más antiguos");
 
+    private final ToggleGroup grupoAgrupacionHistorial = new ToggleGroup();
+    private final ToggleButton botonAgruparNinguno = new ToggleButton("Sin separar");
+    private final ToggleButton botonAgruparMes = new ToggleButton("Mes");
+    private final ToggleButton botonAgruparAnio = new ToggleButton("Año");
+
     private Runnable onHistoryOrderChanged;
+    private Runnable onHistoryGroupingChanged;
     private boolean sincronizando;
 
     /** Construye el panel de ajustes con apariencia, colores, inicio/listas y atajos. */
@@ -93,6 +100,11 @@ public class SettingsView extends ScrollPane {
     /** Callback que se ejecuta al cambiar el orden del historial. */
     public void setOnHistoryOrderChanged(Runnable onHistoryOrderChanged) {
         this.onHistoryOrderChanged = onHistoryOrderChanged;
+    }
+
+    /** Callback que se ejecuta al cambiar el modo de separadores del historial. */
+    public void setOnHistoryGroupingChanged(Runnable onHistoryGroupingChanged) {
+        this.onHistoryGroupingChanged = onHistoryGroupingChanged;
     }
 
     private VBox construirSeccionApariencia() {
@@ -330,11 +342,49 @@ public class SettingsView extends ScrollPane {
         etiquetaOrden.getStyleClass().add("etiqueta-campo");
         etiquetaOrden.setLabelFor(botonOrdenRecientes);
 
+        botonAgruparNinguno.setToggleGroup(grupoAgrupacionHistorial);
+        botonAgruparNinguno.setUserData(HistoryGrouping.NONE);
+        botonAgruparNinguno.getStyleClass().addAll("boton-segmento", "segmento-izquierdo");
+        botonAgruparNinguno.setAccessibleText("Mostrar el historial sin separadores");
+
+        botonAgruparMes.setToggleGroup(grupoAgrupacionHistorial);
+        botonAgruparMes.setUserData(HistoryGrouping.MONTH);
+        botonAgruparMes.getStyleClass().addAll("boton-segmento", "segmento-medio");
+        botonAgruparMes.setAccessibleText("Separar el historial por mes");
+
+        botonAgruparAnio.setToggleGroup(grupoAgrupacionHistorial);
+        botonAgruparAnio.setUserData(HistoryGrouping.YEAR);
+        botonAgruparAnio.getStyleClass().addAll("boton-segmento", "segmento-derecho");
+        botonAgruparAnio.setAccessibleText("Separar el historial por año");
+
+        HBox selectorAgrupacion = new HBox(botonAgruparNinguno, botonAgruparMes, botonAgruparAnio);
+        selectorAgrupacion.getStyleClass().add("selector-segmentado");
+        selectorAgrupacion.setMaxWidth(Region.USE_PREF_SIZE);
+
+        grupoAgrupacionHistorial.selectedToggleProperty().addListener((obs, anterior, nuevo) -> {
+            if (nuevo == null) {
+                Toggle restaurar = anterior != null ? anterior : botonAgruparMes;
+                grupoAgrupacionHistorial.selectToggle(restaurar);
+                return;
+            }
+            if (!sincronizando) {
+                AppPreferences.setHistoryGrouping((HistoryGrouping) nuevo.getUserData());
+                if (onHistoryGroupingChanged != null) {
+                    onHistoryGroupingChanged.run();
+                }
+            }
+        });
+
+        Label etiquetaAgrupacion = new Label("Separadores del historial");
+        etiquetaAgrupacion.getStyleClass().add("etiqueta-campo");
+        etiquetaAgrupacion.setLabelFor(botonAgruparNinguno);
+
         VBox tarjeta = new VBox(14,
                 tituloSeccion,
                 new VBox(6, etiquetaPestana, comboPestanaInicial),
                 new VBox(6, etiquetaVista, selectorVista),
-                new VBox(6, etiquetaOrden, selectorOrden));
+                new VBox(6, etiquetaOrden, selectorOrden),
+                new VBox(6, etiquetaAgrupacion, selectorAgrupacion));
         tarjeta.getStyleClass().add("formulario-panel");
         return tarjeta;
     }
@@ -423,6 +473,11 @@ public class SettingsView extends ScrollPane {
                     AppPreferences.isDefaultPending() ? botonVistaPendientes : botonVistaHistorial);
             grupoOrdenHistorial.selectToggle(
                     AppPreferences.isHistoryNewestFirst() ? botonOrdenRecientes : botonOrdenAntiguos);
+            switch (AppPreferences.getHistoryGrouping()) {
+                case NONE -> grupoAgrupacionHistorial.selectToggle(botonAgruparNinguno);
+                case MONTH -> grupoAgrupacionHistorial.selectToggle(botonAgruparMes);
+                case YEAR -> grupoAgrupacionHistorial.selectToggle(botonAgruparAnio);
+            }
         } finally {
             sincronizando = false;
         }
