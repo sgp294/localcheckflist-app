@@ -84,16 +84,14 @@ public final class Formats {
     public static String formatCardDate(Optional<ReviewRecord> recordOpt, boolean pendingOnly) {
         if (pendingOnly) {
             if (recordOpt.isEmpty()) {
-                return "Pendiente";
+                return "";
             }
             ReviewRecord record = recordOpt.get();
             if (record.state() == ReviewState.WATCHING) {
                 String start = formatPartialDate(record.beginDate(), "");
-                return start.isEmpty() ? "En curso" : "En curso · " + start;
+                return start.isEmpty() ? "" : "En curso desde: " + start;
             }
-            String date = !record.beginDate().isEmpty() ? record.beginDate() : record.endDate();
-            String formatted = formatPartialDate(date, "");
-            return formatted.isEmpty() ? "Pendiente" : "Pendiente · " + formatted;
+            return "";
         }
 
         if (recordOpt.isEmpty()) {

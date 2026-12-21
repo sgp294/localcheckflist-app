@@ -472,6 +472,16 @@ public class ArtworkService {
         return store.saveGamePlatform(name, imagePath);
     }
 
+    /** Elimina un servicio «Dónde ver» del catálogo y de las obras asociadas. */
+    public boolean deleteWhereToSee(String name) {
+        return store.deleteWhereToSee(name);
+    }
+
+    /** Elimina una plataforma de videojuegos del catálogo y de las obras asociadas. */
+    public boolean deleteGamePlatform(String name) {
+        return store.deleteGamePlatform(name);
+    }
+
     private boolean matchesMode(int artworkId, boolean pendingOnly) {
         boolean hasAny = false;
         boolean hasPending = false;

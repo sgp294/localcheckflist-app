@@ -69,6 +69,7 @@ public class ArtworkFormView extends BorderPane {
     private final TagSelector selectorFranquicias;
     private final PlatformSelector selectorDondeVer;
     private final PlatformSelector selectorPlataformasJuego;
+    private final PlatformManagerPane panelPlataformas;
     private final VBox bloqueEspecifico = new VBox(12);
 
     private final TextField campoDuracion = new TextField();
@@ -111,22 +112,15 @@ public class ArtworkFormView extends BorderPane {
                 "Elige una franquicia o escribe una nueva",
                 "Franquicias",
                 null);
+        this.panelPlataformas = new PlatformManagerPane(coverSearchService);
         this.selectorDondeVer = new PlatformSelector(
-                () -> artworkService.listWhereToSee().stream()
-                        .map(w -> new PlatformIconDialog.Entry(w.getWhereToSee(), w.getImage()))
-                        .toList(),
-                artworkService::saveWhereToSee,
-                coverSearchService,
-                "Iconos de dónde ver",
+                this::cargarDondeVer,
+                this::abrirGestorDondeVer,
                 "Elige una plataforma o escribe una nueva",
                 "Dónde ver");
         this.selectorPlataformasJuego = new PlatformSelector(
-                () -> artworkService.listGamePlatforms().stream()
-                        .map(p -> new PlatformIconDialog.Entry(p.getGameplatform(), p.getImage()))
-                        .toList(),
-                artworkService::saveGamePlatform,
-                coverSearchService,
-                "Iconos de plataformas de juego",
+                this::cargarPlataformasJuego,
+                this::abrirGestorPlataformasJuego,
                 "Elige una consola o escribe una nueva",
                 "Jugado en");
 
@@ -153,9 +147,53 @@ public class ArtworkFormView extends BorderPane {
         return new ArtworkFormView(artworkService, existing.getType(), existing, alGuardar, alVolver);
     }
 
-    /** Indica si actualmente hay una copia de imagen de portada en curso. */
+    /** Indica si actualmente hay una copia de imagen de portada o icono en curso. */
     public boolean estaCopiando() {
-        return copiaEnCurso;
+        return copiaEnCurso || panelPlataformas.estaOcupado();
+    }
+
+    /** Indica si el panel lateral gestor de plataformas está abierto. */
+    public boolean estaGestorPlataformasAbierto() {
+        return panelPlataformas.estaAbierto();
+    }
+
+    /** Cierra el panel lateral gestor de plataformas si no está ocupado. */
+    public void cerrarGestorPlataformas() {
+        panelPlataformas.cerrar();
+    }
+
+    private List<PlatformBadge.Item> cargarDondeVer() {
+        return artworkService.listWhereToSee().stream()
+                .map(w -> new PlatformBadge.Item(w.getWhereToSee(), w.getImage()))
+                .toList();
+    }
+
+    private List<PlatformBadge.Item> cargarPlataformasJuego() {
+        return artworkService.listGamePlatforms().stream()
+                .map(p -> new PlatformBadge.Item(p.getGameplatform(), p.getImage()))
+                .toList();
+    }
+
+    private void abrirGestorDondeVer() {
+        panelPlataformas.open(
+                "Dónde ver",
+                "Filtrar o añadir plataforma",
+                this::cargarDondeVer,
+                artworkService::saveWhereToSee,
+                artworkService::deleteWhereToSee,
+                selectorDondeVer::reloadOptions,
+                selectorDondeVer::removeSelectedByName);
+    }
+
+    private void abrirGestorPlataformasJuego() {
+        panelPlataformas.open(
+                "Plataformas de juego",
+                "Filtrar o añadir consola",
+                this::cargarPlataformasJuego,
+                artworkService::saveGamePlatform,
+                artworkService::deleteGamePlatform,
+                selectorPlataformasJuego::reloadOptions,
+                selectorPlataformasJuego::removeSelectedByName);
     }
 
     private void construirEstructura(ArtworkType defaultType, boolean editando) {
@@ -176,7 +214,17 @@ public class ArtworkFormView extends BorderPane {
         selectorTipo.setDisable(editando);
         selectorTipo.setOnChange(() -> {
             ocultarError();
-            actualizarBloqueEspecifico(selectorTipo.getType());
+            ArtworkType nuevoTipo = selectorTipo.getType();
+            actualizarBloqueEspecifico(nuevoTipo);
+            if (panelPlataformas.estaAbierto()) {
+                if (nuevoTipo == ArtworkType.BOOK) {
+                    panelPlataformas.cerrar();
+                } else if (nuevoTipo == ArtworkType.VIDEOGAME) {
+                    abrirGestorPlataformasJuego();
+                } else {
+                    abrirGestorDondeVer();
+                }
+            }
         });
 
         campoTitulo.setPromptText("Título de la obra");
@@ -232,6 +280,7 @@ public class ArtworkFormView extends BorderPane {
         scroll.getStyleClass().add("zona-desplazamiento");
 
         setCenter(scroll);
+        setRight(panelPlataformas);
         setBottom(construirPie());
     }
 

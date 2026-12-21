@@ -7,6 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import com.checkflist.model.Artwork;
+import com.checkflist.model.AudioVisual;
 import com.checkflist.model.Book;
 import com.checkflist.model.BookFormat;
 import com.checkflist.model.Category;
@@ -382,6 +383,44 @@ public final class InMemoryStore {
             unique.putIfAbsent(key, canonical);
         }
         return new ArrayList<>(unique.values());
+    }
+
+    boolean deleteWhereToSee(String name) {
+        String key = normalizeKey(name);
+        if (key.isEmpty()) {
+            return false;
+        }
+        WhereToSee removed = whereToSeeByKey.remove(key);
+        boolean changed = removed != null;
+        for (Artwork artwork : artworks.values()) {
+            if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
+                List<WhereToSee> updated = new ArrayList<>(audioVisual.getWhereToSee());
+                if (updated.removeIf(w -> w != null && normalizeKey(w.getWhereToSee()).equals(key))) {
+                    audioVisual.setWhereToSee(updated);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    boolean deleteGamePlatform(String name) {
+        String key = normalizeKey(name);
+        if (key.isEmpty()) {
+            return false;
+        }
+        GamePlatform removed = gamePlatformsByKey.remove(key);
+        boolean changed = removed != null;
+        for (Artwork artwork : artworks.values()) {
+            if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
+                List<GamePlatform> updated = new ArrayList<>(videogame.getPlatform());
+                if (updated.removeIf(p -> p != null && normalizeKey(p.getGameplatform()).equals(key))) {
+                    videogame.setPlatform(updated);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     static String normalizeKey(String value) {

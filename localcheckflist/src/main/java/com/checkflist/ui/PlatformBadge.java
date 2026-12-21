@@ -4,7 +4,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import com.checkflist.model.BookFormat;
+
 import javafx.geometry.Pos;
+import javafx.scene.Group;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
@@ -12,6 +15,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Rectangle;
+import javafx.scene.shape.SVGPath;
 
 /**
  * Componente visual para representar una plataforma de streaming o de
@@ -20,7 +24,17 @@ import javafx.scene.shape.Rectangle;
  */
 public final class PlatformBadge {
 
+    /** Entrada genérica de plataforma con nombre y ruta/URL de imagen opcional. */
+    public record Item(String name, String image) {
+    }
+
     private static final int NUM_GENERIC_COLORS = 4;
+    private static final String SVG_PAPEL =
+            "M 1 2.5 Q 3.5 1.5 6 3 Q 8.5 1.5 11 2.5 L 11 10 Q 8.5 9 6 10.5 Q 3.5 9 1 10 Z M 6 3 L 6 10.5";
+    private static final String SVG_DIGITAL =
+            "M 2.5 1 L 9.5 1 L 9.5 11 L 2.5 11 Z M 4.2 3.2 L 7.8 3.2 M 4.2 5.2 L 7.8 5.2 M 4.2 7.2 L 6.6 7.2 M 5.8 9.4 L 6.2 9.4";
+    private static final String SVG_AUDIOLIBRO =
+            "M 2 7 C 2 2.5 10 2.5 10 7 M 1.5 6.5 L 3.3 6.5 L 3.3 10.2 L 1.5 10.2 Z M 8.7 6.5 L 10.5 6.5 L 10.5 10.2 L 8.7 10.2 Z";
 
     private PlatformBadge() {
     }
@@ -63,6 +77,50 @@ public final class PlatformBadge {
         }
 
         Tooltip.install(icon, new Tooltip(safeName));
+        return icon;
+    }
+
+    /**
+     * Crea un icono cuadrado redondeado para representar el formato en que se
+     * ha leído un libro ({@code PAPER}, {@code DIGITAL} o {@code AUDIOBOOK}).
+     */
+    public static StackPane createBookFormatIcon(BookFormat format, double size) {
+        String label = Formats.formatBookFormat(format);
+        StackPane icon = new StackPane();
+        icon.setAlignment(Pos.CENTER);
+        icon.setMinSize(size, size);
+        icon.setPrefSize(size, size);
+        icon.setMaxSize(size, size);
+        icon.getStyleClass().add("plataforma-icono");
+
+        double arc = size >= 26 ? 10 : 8;
+        Rectangle clip = new Rectangle(size, size);
+        clip.setArcWidth(arc);
+        clip.setArcHeight(arc);
+        icon.setClip(clip);
+
+        String colorClass = switch (format) {
+            case PAPER -> "formato-papel";
+            case DIGITAL -> "formato-digital";
+            case AUDIOBOOK -> "formato-audiolibro";
+        };
+        String pathData = switch (format) {
+            case PAPER -> SVG_PAPEL;
+            case DIGITAL -> SVG_DIGITAL;
+            case AUDIOBOOK -> SVG_AUDIOLIBRO;
+        };
+
+        icon.getStyleClass().add(colorClass);
+
+        SVGPath svg = new SVGPath();
+        svg.setContent(pathData);
+        svg.getStyleClass().add("icono-formato-svg");
+        double scale = (size * 0.62) / 12.0;
+        svg.setScaleX(scale);
+        svg.setScaleY(scale);
+
+        icon.getChildren().add(new Group(svg));
+        Tooltip.install(icon, new Tooltip(label));
         return icon;
     }
 

@@ -11,6 +11,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 import com.checkflist.service.CoverSearchService;
@@ -23,9 +25,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -37,194 +36,223 @@ import javafx.stage.Stage;
 import javafx.stage.Window;
 
 /**
- * Diálogo modal para gestionar las plataformas registradas (streaming o
- * videojuegos) y asignar o quitar su imagen/logotipo mediante archivo local o
- * enlace directo, guardándolas en {@code covers/platforms/}.
+ * Panel lateral integrado a la derecha del formulario de obra para filtrar,
+ * añadir, eliminar y gestionar las imágenes/logotipos de las plataformas
+ * ({@code WhereToSee} o {@code GamePlatform}).
  */
-public final class PlatformIconDialog extends Stage {
+public class PlatformManagerPane extends VBox {
 
-    /** Entrada genérica de plataforma con nombre y ruta/URL de imagen opcional. */
-    public record Entry(String name, String image) {
-    }
-
+    private static final double ANCHO_PANEL = 360;
     private static final Path CARPETA_ICONOS = Path.of("covers", "platforms");
 
-    private final Supplier<List<Entry>> listProvider;
-    private final BiConsumer<String, String> saver;
     private final CoverSearchService coverSearchService;
 
-    private final TextField campoNueva = new TextField();
+    private final Label tituloPanel = new Label();
+    private final Button botonCerrar = new Button("Cerrar");
+    private final TextField campoFiltro = new TextField();
     private final Button botonAnadir = new Button("Añadir");
     private final Label etiquetaEstado = new Label();
     private final VBox listaFilas = new VBox(8);
-    private final Button botonCerrar = new Button("Cerrar");
+
+    private Supplier<List<PlatformBadge.Item>> listProvider;
+    private BiConsumer<String, String> saver;
+    private Predicate<String> deleter;
+    private Runnable onCatalogChanged;
+    private Consumer<String> onDeleted;
 
     private boolean ocupado;
 
-    /**
-     * Crea el gestor modal de iconos de plataformas.
-     *
-     * @param owner ventana propietaria
-     * @param title título de la ventana
-     * @param prompt placeholder del campo para crear una plataforma nueva
-     * @param listProvider proveedor de plataformas actuales
-     * @param saver función para guardar {@code (nombre, rutaImagen)}
-     * @param coverSearchService servicio para descargar imágenes desde URL
-     */
-    public PlatformIconDialog(
-            Window owner,
-            String title,
-            String prompt,
-            Supplier<List<Entry>> listProvider,
-            BiConsumer<String, String> saver,
-            CoverSearchService coverSearchService) {
-        this.listProvider = Objects.requireNonNull(listProvider, "El proveedor de plataformas es obligatorio");
-        this.saver = Objects.requireNonNull(saver, "La función de guardado es obligatoria");
+    /** Crea el panel lateral gestor de plataformas, inicialmente oculto. */
+    public PlatformManagerPane(CoverSearchService coverSearchService) {
+        super(12);
         this.coverSearchService = Objects.requireNonNull(coverSearchService, "El servicio de descarga es obligatorio");
 
-        initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            initOwner(owner);
-        }
-        setTitle(title);
-        setMinWidth(520);
-        setMinHeight(400);
+        getStyleClass().add("panel-gestor-plataformas");
+        setMinWidth(ANCHO_PANEL);
+        setPrefWidth(ANCHO_PANEL);
+        setMaxWidth(ANCHO_PANEL);
+        setVisible(false);
+        setManaged(false);
 
-        BorderPane raiz = construirEstructura(title, prompt);
-        Scene scene = new Scene(raiz, 640, 500);
-        ThemeManager.apply(scene, this);
-
-        scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
-            if (evento.getCode() == KeyCode.ESCAPE) {
-                evento.consume();
-                if (!ocupado) {
-                    close();
-                }
-            }
-        });
-        setOnCloseRequest(evento -> {
-            if (ocupado) {
-                evento.consume();
-            }
-        });
-
-        setScene(scene);
-        recargarLista();
+        construirEstructura();
     }
 
-    private BorderPane construirEstructura(String title, String prompt) {
-        Label encabezado = new Label(title);
-        encabezado.getStyleClass().add("titulo-modal");
+    private void construirEstructura() {
+        tituloPanel.getStyleClass().add("subtitulo-seccion");
+        tituloPanel.setTextOverrun(OverrunStyle.ELLIPSIS);
+        tituloPanel.setMinWidth(0);
 
-        campoNueva.setPromptText(prompt);
-        campoNueva.setAccessibleText(prompt);
-        HBox.setHgrow(campoNueva, Priority.ALWAYS);
-        campoNueva.setOnAction(evento -> anadirPlataforma());
+        Region espaciador = new Region();
+        HBox.setHgrow(espaciador, Priority.ALWAYS);
+
+        botonCerrar.setMinWidth(Region.USE_PREF_SIZE);
+        botonCerrar.setAccessibleText("Cerrar panel de plataformas");
+        botonCerrar.setOnAction(evento -> cerrar());
+
+        HBox cabecera = new HBox(8, tituloPanel, espaciador, botonCerrar);
+        cabecera.setAlignment(Pos.CENTER_LEFT);
+
+        campoFiltro.setAccessibleText("Filtrar o añadir plataforma");
+        HBox.setHgrow(campoFiltro, Priority.ALWAYS);
+        campoFiltro.textProperty().addListener((obs, anterior, nuevo) -> recargarLista());
+        campoFiltro.setOnAction(evento -> anadirPlataforma());
 
         botonAnadir.getStyleClass().add("boton-principal");
+        botonAnadir.setMinWidth(Region.USE_PREF_SIZE);
         botonAnadir.setOnAction(evento -> anadirPlataforma());
 
-        HBox filaAlta = new HBox(8, campoNueva, botonAnadir);
-        filaAlta.setAlignment(Pos.CENTER_LEFT);
+        HBox filaFiltro = new HBox(8, campoFiltro, botonAnadir);
+        filaFiltro.setAlignment(Pos.CENTER_LEFT);
 
         etiquetaEstado.setWrapText(true);
         etiquetaEstado.getStyleClass().add("texto-atenuado");
-        etiquetaEstado.setText("Asigna una imagen local o una URL a cada plataforma. Si no tiene imagen, se muestra su emblema.");
-
-        VBox cabecera = new VBox(10, encabezado, filaAlta, etiquetaEstado);
-        cabecera.getStyleClass().add("modal-contenedor");
-
-        listaFilas.getStyleClass().add("cuadricula-portadas-web");
+        etiquetaEstado.setText("Filtra la lista o escribe un nombre nuevo para añadirlo.");
 
         ScrollPane scroll = new ScrollPane(listaFilas);
         scroll.setFitToWidth(true);
         scroll.setFocusTraversable(false);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.getStyleClass().add("zona-desplazamiento");
+        scroll.getStyleClass().add("scroll-panel-filtros");
+        VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        botonCerrar.setCancelButton(true);
-        botonCerrar.setOnAction(evento -> {
-            if (!ocupado) {
-                close();
-            }
-        });
-
-        HBox pie = new HBox(botonCerrar);
-        pie.setAlignment(Pos.CENTER_RIGHT);
-        pie.getStyleClass().add("ficha-pie");
-
-        BorderPane raiz = new BorderPane();
-        raiz.setTop(cabecera);
-        raiz.setCenter(scroll);
-        raiz.setBottom(pie);
-        return raiz;
+        getChildren().addAll(cabecera, filaFiltro, etiquetaEstado, scroll);
     }
 
-    private void anadirPlataforma() {
+    /** Abre el panel configurado para un catálogo concreto (streaming o videojuegos). */
+    public void open(
+            String title,
+            String prompt,
+            Supplier<List<PlatformBadge.Item>> listProvider,
+            BiConsumer<String, String> saver,
+            Predicate<String> deleter,
+            Runnable onCatalogChanged,
+            Consumer<String> onDeleted) {
         if (ocupado) {
             return;
         }
-        String nombre = campoNueva.getText();
-        if (nombre == null || nombre.isBlank()) {
-            mostrarEstado("Escribe el nombre de la plataforma antes de añadirla.", true);
-            campoNueva.requestFocus();
+        this.listProvider = Objects.requireNonNull(listProvider, "El proveedor de plataformas es obligatorio");
+        this.saver = Objects.requireNonNull(saver, "La función de guardado es obligatoria");
+        this.deleter = Objects.requireNonNull(deleter, "La función de borrado es obligatoria");
+        this.onCatalogChanged = onCatalogChanged;
+        this.onDeleted = onDeleted;
+
+        tituloPanel.setText(title);
+        campoFiltro.setPromptText(prompt);
+        campoFiltro.clear();
+        mostrarEstado("Filtra la lista o escribe un nombre nuevo para añadirlo.", false);
+
+        setVisible(true);
+        setManaged(true);
+        recargarLista();
+        campoFiltro.requestFocus();
+    }
+
+    /** Cierra el panel si no hay ninguna operación de archivo o red en curso. */
+    public void cerrar() {
+        if (ocupado) {
             return;
         }
-        String limpio = nombre.trim();
+        setVisible(false);
+        setManaged(false);
+    }
+
+    /** Indica si el panel gestor está visible actualmente. */
+    public boolean estaAbierto() {
+        return isVisible();
+    }
+
+    /** Indica si hay una copia o descarga de icono en curso. */
+    public boolean estaOcupado() {
+        return ocupado;
+    }
+
+    private void anadirPlataforma() {
+        if (ocupado || saver == null || listProvider == null) {
+            return;
+        }
+        String raw = campoFiltro.getText();
+        if (raw == null || raw.isBlank()) {
+            mostrarEstado("Escribe el nombre de la plataforma antes de añadirla.", true);
+            campoFiltro.requestFocus();
+            return;
+        }
+        String limpio = raw.trim();
         saver.accept(limpio, findExistingImage(limpio));
-        campoNueva.clear();
-        mostrarEstado("Plataforma «" + limpio + "» lista. Ya puedes asignarle una imagen.", false);
+        campoFiltro.clear();
+        mostrarEstado("Plataforma «" + limpio + "» lista.", false);
+        notificarCambio();
         recargarLista();
     }
 
     private String findExistingImage(String name) {
-        String key = name.toLowerCase(Locale.ROOT);
-        for (Entry entry : listProvider.get()) {
-            if (entry.name() != null && entry.name().trim().toLowerCase(Locale.ROOT).equals(key)) {
-                return entry.image();
+        String key = normalizar(name);
+        for (PlatformBadge.Item item : listProvider.get()) {
+            if (item.name() != null && normalizar(item.name()).equals(key)) {
+                return item.image();
             }
         }
         return null;
     }
 
     private void recargarLista() {
-        List<Entry> entradas = listProvider.get();
+        if (listProvider == null) {
+            listaFilas.getChildren().clear();
+            return;
+        }
+        String filtro = normalizar(campoFiltro.getText());
+        List<PlatformBadge.Item> filtradas = listProvider.get().stream()
+                .filter(item -> item != null && item.name() != null)
+                .filter(item -> filtro.isEmpty() || normalizar(item.name()).contains(filtro))
+                .toList();
+
         listaFilas.getChildren().clear();
-        if (entradas.isEmpty()) {
-            Label vacio = new Label("Todavía no hay plataformas registradas.");
+        if (filtradas.isEmpty()) {
+            Label vacio = new Label(filtro.isEmpty()
+                    ? "Todavía no hay plataformas registradas."
+                    : "No hay coincidencias. Pulsa «Añadir» para crear «" + campoFiltro.getText().trim() + "».");
             vacio.getStyleClass().add("texto-atenuado");
+            vacio.setWrapText(true);
             listaFilas.getChildren().add(vacio);
             return;
         }
-        for (Entry entry : entradas) {
+
+        for (PlatformBadge.Item entry : filtradas) {
             listaFilas.getChildren().add(crearFilaPlataforma(entry));
         }
     }
 
-    private HBox crearFilaPlataforma(Entry entry) {
-        StackPane vistaPrevia = PlatformBadge.createIcon(entry.name(), entry.image(), 28);
+    private VBox crearFilaPlataforma(PlatformBadge.Item entry) {
+        StackPane vistaPrevia = PlatformBadge.createIcon(entry.name(), entry.image(), 26);
 
         Label nombre = new Label(entry.name());
         nombre.getStyleClass().add("etiqueta-campo");
         nombre.setTextOverrun(OverrunStyle.ELLIPSIS);
 
         boolean tieneImagen = entry.image() != null && !entry.image().isBlank();
-        String textoDetalle = tieneImagen ? nombreArchivoSeguro(entry.image()) : "Emblema automático";
-        Label detalle = new Label(textoDetalle);
+        Label detalle = new Label(tieneImagen ? nombreArchivoSeguro(entry.image()) : "Emblema automático");
         detalle.getStyleClass().add("tarjeta-fecha");
         detalle.setTextOverrun(OverrunStyle.ELLIPSIS);
 
-        VBox columnaInfo = new VBox(2, nombre, detalle);
+        VBox columnaInfo = new VBox(1, nombre, detalle);
         columnaInfo.setAlignment(Pos.CENTER_LEFT);
         columnaInfo.setMinWidth(0);
         HBox.setHgrow(columnaInfo, Priority.ALWAYS);
 
-        Button botonArchivo = new Button("Elegir archivo…");
+        Button botonEliminar = new Button("Eliminar");
+        botonEliminar.getStyleClass().add("boton-peligro");
+        botonEliminar.setMinWidth(Region.USE_PREF_SIZE);
+        botonEliminar.setAccessibleText("Eliminar plataforma " + entry.name());
+        botonEliminar.setOnAction(evento -> eliminarPlataforma(entry.name()));
+
+        HBox filaSuperior = new HBox(10, vistaPrevia, columnaInfo, botonEliminar);
+        filaSuperior.setAlignment(Pos.CENTER_LEFT);
+
+        Button botonArchivo = new Button("Archivo…");
         botonArchivo.setAccessibleText("Elegir imagen local para " + entry.name());
         botonArchivo.setOnAction(evento -> elegirArchivo(entry.name()));
 
-        Button botonUrl = new Button("Desde URL…");
+        Button botonUrl = new Button("URL…");
         botonUrl.setAccessibleText("Descargar imagen desde URL para " + entry.name());
         botonUrl.setOnAction(evento -> pedirYDescargarUrl(entry.name()));
 
@@ -237,17 +265,31 @@ public final class PlatformIconDialog extends Stage {
             }
             saver.accept(entry.name(), null);
             mostrarEstado("Imagen quitada de «" + entry.name() + "».", false);
+            notificarCambio();
             recargarLista();
         });
 
-        HBox acciones = new HBox(6, botonArchivo, botonUrl, botonQuitar);
-        acciones.setAlignment(Pos.CENTER_RIGHT);
-        acciones.setMinWidth(Region.USE_PREF_SIZE);
+        HBox filaAcciones = new HBox(6, botonArchivo, botonUrl, botonQuitar);
+        filaAcciones.setAlignment(Pos.CENTER_LEFT);
 
-        HBox fila = new HBox(12, vistaPrevia, columnaInfo, acciones);
-        fila.setAlignment(Pos.CENTER_LEFT);
-        fila.getStyleClass().add("fila-gestor-plataforma");
-        return fila;
+        VBox tarjeta = new VBox(8, filaSuperior, filaAcciones);
+        tarjeta.getStyleClass().add("fila-gestor-plataforma");
+        return tarjeta;
+    }
+
+    private void eliminarPlataforma(String nombrePlataforma) {
+        if (ocupado || deleter == null) {
+            return;
+        }
+        boolean borrada = deleter.test(nombrePlataforma);
+        if (borrada) {
+            if (onDeleted != null) {
+                onDeleted.accept(nombrePlataforma);
+            }
+            notificarCambio();
+            mostrarEstado("Plataforma «" + nombrePlataforma + "» eliminada.", false);
+            recargarLista();
+        }
     }
 
     private void elegirArchivo(String nombrePlataforma) {
@@ -260,7 +302,7 @@ public final class PlatformIconDialog extends Stage {
                 new FileChooser.ExtensionFilter(
                         "Imágenes (*.png, *.jpg, *.jpeg, *.gif, *.webp)",
                         "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp"));
-        File seleccionado = selector.showOpenDialog(this);
+        File seleccionado = selector.showOpenDialog(obtenerVentana());
         if (seleccionado == null) {
             return;
         }
@@ -283,6 +325,7 @@ public final class PlatformIconDialog extends Stage {
             establecerOcupado(false);
             saver.accept(nombrePlataforma, tarea.getValue());
             mostrarEstado("Imagen actualizada para «" + nombrePlataforma + "».", false);
+            notificarCambio();
             recargarLista();
         });
         tarea.setOnFailed(evento -> {
@@ -319,6 +362,7 @@ public final class PlatformIconDialog extends Stage {
             establecerOcupado(false);
             saver.accept(nombrePlataforma, tarea.getValue());
             mostrarEstado("Imagen descargada para «" + nombrePlataforma + "».", false);
+            notificarCambio();
             recargarLista();
         });
         tarea.setOnFailed(evento -> {
@@ -334,7 +378,10 @@ public final class PlatformIconDialog extends Stage {
     private Optional<String> solicitarUrl(String nombrePlataforma) {
         Stage dialogo = new Stage();
         dialogo.initModality(Modality.APPLICATION_MODAL);
-        dialogo.initOwner(this);
+        Window owner = obtenerVentana();
+        if (owner != null) {
+            dialogo.initOwner(owner);
+        }
         dialogo.setTitle("Imagen desde URL");
         dialogo.setResizable(false);
 
@@ -387,10 +434,17 @@ public final class PlatformIconDialog extends Stage {
         return Optional.ofNullable(resultado[0]);
     }
 
+    private void notificarCambio() {
+        if (onCatalogChanged != null) {
+            onCatalogChanged.run();
+        }
+    }
+
     private void establecerOcupado(boolean valor) {
         ocupado = valor;
         botonAnadir.setDisable(valor);
         botonCerrar.setDisable(valor);
+        campoFiltro.setDisable(valor);
         listaFilas.setDisable(valor);
     }
 
@@ -398,6 +452,10 @@ public final class PlatformIconDialog extends Stage {
         etiquetaEstado.setText(mensaje);
         etiquetaEstado.getStyleClass().removeAll("texto-atenuado", "mensaje-error");
         etiquetaEstado.getStyleClass().add(esError ? "mensaje-error" : "texto-atenuado");
+    }
+
+    private Window obtenerVentana() {
+        return getScene() != null ? getScene().getWindow() : null;
     }
 
     private String nombreArchivoSeguro(String imagePath) {
@@ -426,5 +484,9 @@ public final class PlatformIconDialog extends Stage {
         }
         String prefijo = UUID.randomUUID().toString().substring(0, 8);
         return prefijo + "-" + slug + extension;
+    }
+
+    private static String normalizar(String texto) {
+        return texto == null ? "" : texto.trim().toLowerCase(Locale.ROOT);
     }
 }
