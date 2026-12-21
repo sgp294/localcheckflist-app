@@ -1469,6 +1469,56 @@
     -fx-padding: 10 12 10 12;
 }
 
+.fila-gestor-plataforma .button {
+    -fx-font-size: 12px;
+    -fx-padding: 4 9 4 9;
+}
+
+.panel-gestor-plataformas {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: transparent transparent transparent -fx-borde-color;
+    -fx-border-width: 0 0 0 1;
+    -fx-padding: 16;
+}
+
+.chip-tipo-portada {
+    -fx-font-size: 9px;
+    -fx-padding: 1 5 1 5;
+    -fx-background-radius: 3;
+}
+
+.fila-valoracion-fecha {
+    -fx-padding: 0;
+}
+
+.fila-plataforma-franquicia {
+    -fx-padding: 1 0 0 0;
+}
+
+.fila-categorias-tarjeta {
+    -fx-padding: 2 0 0 0;
+}
+
+.formato-papel {
+    -fx-background-color: #7c5832;
+}
+
+.formato-digital {
+    -fx-background-color: #2c6e8f;
+}
+
+.formato-audiolibro {
+    -fx-background-color: #5b4b8a;
+}
+
+.icono-formato-svg {
+    -fx-fill: transparent;
+    -fx-stroke: #ffffff;
+    -fx-stroke-width: 1.4;
+    -fx-stroke-line-cap: round;
+    -fx-stroke-line-join: round;
+}
+
 
 
 

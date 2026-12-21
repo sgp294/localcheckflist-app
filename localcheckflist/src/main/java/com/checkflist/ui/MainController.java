@@ -73,6 +73,10 @@ public class MainController {
                         && detalle.estaVisorPortadaAbierto()) {
                     evento.consume();
                     detalle.cerrarVisorPortada();
+                } else if (vista.getSubVistaActual() instanceof ArtworkFormView formulario
+                        && formulario.estaGestorPlataformasAbierto()) {
+                    evento.consume();
+                    formulario.cerrarGestorPlataformas();
                 } else if (vista.tieneSubVistasAbiertas()) {
                     evento.consume();
                     vista.popSubView();

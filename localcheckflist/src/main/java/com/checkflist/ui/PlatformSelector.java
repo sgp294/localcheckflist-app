@@ -6,10 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.BiConsumer;
 import java.util.function.Supplier;
-
-import com.checkflist.service.CoverSearchService;
 
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
@@ -38,11 +35,8 @@ import javafx.scene.layout.VBox;
  */
 public class PlatformSelector extends VBox {
 
-    private final Supplier<List<PlatformIconDialog.Entry>> optionsLoader;
-    private final BiConsumer<String, String> iconSaver;
-    private final CoverSearchService coverSearchService;
-    private final String dialogTitle;
-    private final String dialogPrompt;
+    private final Supplier<List<PlatformBadge.Item>> optionsLoader;
+    private final Runnable alAbrirGestor;
 
     private final List<String> opcionesExistentes = new ArrayList<>();
     private final Map<String, String> canonicasPorClave = new LinkedHashMap<>();
@@ -54,7 +48,7 @@ public class PlatformSelector extends VBox {
 
     private final ComboBox<String> desplegable = new ComboBox<>(opcionesFiltradas);
     private final Button botonAnadir = new Button("Añadir");
-    private final Button botonIconos = new Button("Iconos…");
+    private final Button botonIconos = new Button("Gestionar…");
     private final FlowPane listaChips = new FlowPane(6, 6);
 
     private boolean actualizando;
@@ -63,25 +57,18 @@ public class PlatformSelector extends VBox {
      * Crea el selector de plataformas.
      *
      * @param optionsLoader proveedor de plataformas existentes con su imagen
-     * @param iconSaver función para guardar o quitar el icono de una plataforma
-     * @param coverSearchService servicio para descargar logotipos desde URL
-     * @param dialogTitle título del diálogo de gestión de iconos
+     * @param alAbrirGestor acción para abrir el panel lateral gestor integrado
      * @param prompt placeholder del campo de entrada
      * @param textoAccesible etiqueta accesible del control
      */
     public PlatformSelector(
-            Supplier<List<PlatformIconDialog.Entry>> optionsLoader,
-            BiConsumer<String, String> iconSaver,
-            CoverSearchService coverSearchService,
-            String dialogTitle,
+            Supplier<List<PlatformBadge.Item>> optionsLoader,
+            Runnable alAbrirGestor,
             String prompt,
             String textoAccesible) {
         super(8);
         this.optionsLoader = Objects.requireNonNull(optionsLoader, "El proveedor de plataformas es obligatorio");
-        this.iconSaver = Objects.requireNonNull(iconSaver, "La función de guardado es obligatoria");
-        this.coverSearchService = Objects.requireNonNull(coverSearchService, "El servicio de descarga es obligatorio");
-        this.dialogTitle = dialogTitle;
-        this.dialogPrompt = prompt;
+        this.alAbrirGestor = Objects.requireNonNull(alAbrirGestor, "La acción de gestionar es obligatoria");
 
         desplegable.setEditable(true);
         desplegable.setPromptText(prompt);
@@ -94,8 +81,8 @@ public class PlatformSelector extends VBox {
         botonAnadir.setAccessibleText("Añadir a " + textoAccesible.toLowerCase(Locale.forLanguageTag("es")));
 
         botonIconos.setMinWidth(Region.USE_PREF_SIZE);
-        botonIconos.setAccessibleText("Gestionar iconos de " + textoAccesible.toLowerCase(Locale.forLanguageTag("es")));
-        botonIconos.setOnAction(evento -> abrirGestorIconos());
+        botonIconos.setAccessibleText("Gestionar plataformas e iconos de " + textoAccesible.toLowerCase(Locale.forLanguageTag("es")));
+        botonIconos.setOnAction(evento -> alAbrirGestor.run());
 
         HBox filaEntrada = new HBox(8, desplegable, botonAnadir, botonIconos);
         filaEntrada.setAlignment(Pos.CENTER_LEFT);
@@ -116,9 +103,9 @@ public class PlatformSelector extends VBox {
         canonicasPorClave.clear();
         imagenesPorClave.clear();
 
-        List<PlatformIconDialog.Entry> entradas = optionsLoader.get();
+        List<PlatformBadge.Item> entradas = optionsLoader.get();
         if (entradas != null) {
-            for (PlatformIconDialog.Entry entry : entradas) {
+            for (PlatformBadge.Item entry : entradas) {
                 if (entry == null || entry.name() == null) {
                     continue;
                 }
@@ -164,21 +151,16 @@ public class PlatformSelector extends VBox {
         return new ArrayList<>(seleccionadasPorClave.values());
     }
 
+    /** Retira un chip seleccionado si la plataforma fue eliminada en el gestor. */
+    public void removeSelectedByName(String name) {
+        if (name != null) {
+            quitarPorClave(normalizarClave(name));
+        }
+    }
+
     /** Devuelve el control principal para asociar con {@code Label.setLabelFor}. */
     public Control getFocusControl() {
         return desplegable;
-    }
-
-    private void abrirGestorIconos() {
-        PlatformIconDialog dialog = new PlatformIconDialog(
-                getScene() != null ? getScene().getWindow() : null,
-                dialogTitle,
-                dialogPrompt,
-                optionsLoader,
-                iconSaver,
-                coverSearchService);
-        dialog.showAndWait();
-        reloadOptions();
     }
 
     private ListCell<String> crearCeldaConIcono() {
