@@ -9,6 +9,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
+import com.checkflist.model.ArtworkType;
 import com.checkflist.model.AudioVisual;
 import com.checkflist.model.Book;
 import com.checkflist.model.BookFormat;
@@ -24,7 +25,9 @@ import com.checkflist.service.ReviewService;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
@@ -39,6 +42,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 
 /**
  * Vista integrada en la ventana principal para crear o editar un registro de
@@ -63,6 +67,7 @@ public class RecordFormView extends BorderPane {
 
     private final List<Artwork> todasLasObras = new ArrayList<>();
     private final TextField campoBuscarObra = new TextField();
+    private final ComboBox<ArtworkType> filtroTipoObra = new ComboBox<>();
     private final VBox listaObras = new VBox(8);
 
     private Artwork obraSeleccionada;
@@ -247,6 +252,12 @@ public class RecordFormView extends BorderPane {
         campoBuscarObra.setPromptText("Buscar obra por título");
         campoBuscarObra.setAccessibleText("Filtrar obras por título");
         campoBuscarObra.textProperty().addListener((obs, anterior, nuevo) -> renderizarListaObras());
+        HBox.setHgrow(campoBuscarObra, Priority.ALWAYS);
+
+        configurarFiltroTipoObra();
+
+        HBox filaFiltros = new HBox(8, campoBuscarObra, filtroTipoObra);
+        filaFiltros.setAlignment(Pos.CENTER_LEFT);
 
         ScrollPane scrollObras = new ScrollPane(listaObras);
         scrollObras.setFitToWidth(true);
@@ -261,13 +272,52 @@ public class RecordFormView extends BorderPane {
         botonVolver.setAccessibleText("Volver a la lista de obras");
         botonVolver.setOnAction(evento -> alVolver.run());
 
-        VBox columna = new VBox(10, botonAnadirObra, campoBuscarObra, scrollObras, botonVolver);
+        VBox columna = new VBox(10, botonAnadirObra, filaFiltros, scrollObras, botonVolver);
         columna.getStyleClass().add("ficha-columna-registros");
         columna.setMinWidth(ANCHO_COLUMNA_OBRAS);
         columna.setPrefWidth(ANCHO_COLUMNA_OBRAS);
         columna.setMaxWidth(ANCHO_COLUMNA_OBRAS);
         columna.setMinHeight(0);
         return columna;
+    }
+
+    private void configurarFiltroTipoObra() {
+        filtroTipoObra.getItems().setAll(
+                null,
+                ArtworkType.FILM,
+                ArtworkType.SERIE,
+                ArtworkType.VIDEOGAME,
+                ArtworkType.BOOK);
+        filtroTipoObra.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(ArtworkType tipo) {
+                return tipo == null ? "Todo" : Formats.formatArtworkType(tipo);
+            }
+
+            @Override
+            public ArtworkType fromString(String text) {
+                return null;
+            }
+        });
+        filtroTipoObra.setCellFactory(listView -> new ListCell<>() {
+            @Override
+            protected void updateItem(ArtworkType item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty ? null : (item == null ? "Todo" : Formats.formatArtworkType(item)));
+            }
+        });
+        filtroTipoObra.setButtonCell(new ListCell<>() {
+            @Override
+            protected void updateItem(ArtworkType item, boolean empty) {
+                super.updateItem(item, empty);
+                setText(empty ? null : (item == null ? "Todo" : Formats.formatArtworkType(item)));
+            }
+        });
+        filtroTipoObra.setValue(null);
+        filtroTipoObra.setMinWidth(108);
+        filtroTipoObra.setPrefWidth(120);
+        filtroTipoObra.setAccessibleText("Filtrar obras por tipo");
+        filtroTipoObra.valueProperty().addListener((obs, anterior, nuevo) -> renderizarListaObras());
     }
 
     private VBox construirPanelFormulario() {
@@ -375,15 +425,18 @@ public class RecordFormView extends BorderPane {
 
     private void renderizarListaObras() {
         String filtro = normalizarClave(campoBuscarObra.getText());
+        ArtworkType tipoFiltro = filtroTipoObra.getValue();
         List<Artwork> visibles = todasLasObras.stream()
+                .filter(o -> tipoFiltro == null || o.getType() == tipoFiltro)
                 .filter(o -> filtro.isEmpty() || normalizarClave(o.getTitle()).contains(filtro))
                 .toList();
 
         listaObras.getChildren().clear();
         if (visibles.isEmpty()) {
-            Label vacio = new Label(filtro.isEmpty()
-                    ? "Todavía no hay obras. Pulsa «Añadir obra»."
-                    : "No hay obras que coincidan con la búsqueda.");
+            boolean hayFiltro = !filtro.isEmpty() || tipoFiltro != null;
+            Label vacio = new Label(hayFiltro
+                    ? "No hay obras que coincidan con los filtros."
+                    : "Todavía no hay obras. Pulsa «Añadir obra».");
             vacio.getStyleClass().add("texto-atenuado");
             vacio.setWrapText(true);
             listaObras.getChildren().add(vacio);

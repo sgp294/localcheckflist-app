@@ -67,6 +67,9 @@ public class MainView extends BorderPane {
     // Controles dentro del panel lateral desplegable de filtros
     private final ComboBox<String> filtroCategoria = new ComboBox<>();
     private final ComboBox<String> filtroFranquicia = new ComboBox<>();
+    private final ComboBox<String> filtroPlataforma = new ComboBox<>();
+    private final Label etiquetaFiltroPlataforma = new Label("Plataforma / Dónde ver");
+    private VBox grupoFiltroPlataforma;
     private final ComboBox<String> filtroAnio = new ComboBox<>();
     private final ComboBox<Integer> filtroMes = new ComboBox<>();
     private final Button botonLimpiarFiltros = new Button("Limpiar filtros");
@@ -244,6 +247,13 @@ public class MainView extends BorderPane {
         filtroFranquicia.setAccessibleText("Filtrar por franquicia");
         filtroFranquicia.getStyleClass().add("desplegable-filtro");
 
+        filtroPlataforma.setMaxWidth(Double.MAX_VALUE);
+        filtroPlataforma.setAccessibleText("Filtrar por plataforma o dónde ver");
+        filtroPlataforma.getStyleClass().add("desplegable-filtro");
+        etiquetaFiltroPlataforma.getStyleClass().add("etiqueta-campo");
+        etiquetaFiltroPlataforma.setLabelFor(filtroPlataforma);
+        grupoFiltroPlataforma = new VBox(5, etiquetaFiltroPlataforma, filtroPlataforma);
+
         Label tituloTiempo = new Label("Tiempo");
         tituloTiempo.getStyleClass().add("subtitulo-seccion");
 
@@ -256,6 +266,7 @@ public class MainView extends BorderPane {
         VBox camposScroll = new VBox(14,
             crearCampoPanel("Categoría", filtroCategoria),
             crearCampoPanel("Franquicia", filtroFranquicia),
+            grupoFiltroPlataforma,
             tituloTiempo,
             crearCampoPanel("Año", filtroAnio),
             crearCampoPanel("Mes", filtroMes)
@@ -608,6 +619,29 @@ public class MainView extends BorderPane {
     /** @return el desplegable de franquicias del panel lateral */
     public ComboBox<String> getFiltroFranquicia() {
         return filtroFranquicia;
+    }
+
+    /** @return el desplegable de plataformas o dónde ver del panel lateral */
+    public ComboBox<String> getFiltroPlataforma() {
+        return filtroPlataforma;
+    }
+
+    /** Ajusta la etiqueta y visibilidad del filtro de plataformas según la pestaña activa. */
+    public void configurarFiltroPlataformaPorTipo(ArtworkType tipo) {
+        if (tipo == ArtworkType.BOOK) {
+            grupoFiltroPlataforma.setVisible(false);
+            grupoFiltroPlataforma.setManaged(false);
+            return;
+        }
+        grupoFiltroPlataforma.setVisible(true);
+        grupoFiltroPlataforma.setManaged(true);
+        if (tipo == ArtworkType.FILM || tipo == ArtworkType.SERIE) {
+            etiquetaFiltroPlataforma.setText("Dónde ver");
+        } else if (tipo == ArtworkType.VIDEOGAME) {
+            etiquetaFiltroPlataforma.setText("Plataforma");
+        } else {
+            etiquetaFiltroPlataforma.setText("Plataforma / Dónde ver");
+        }
     }
 
     /** @return el desplegable de años del panel lateral */

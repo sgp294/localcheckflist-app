@@ -38,6 +38,9 @@ public class MainController {
     /** Opción por defecto del filtro de franquicias. */
     public static final String TODAS_FRANQUICIAS = "Todas las franquicias";
 
+    /** Opción por defecto del filtro de plataformas o dónde ver. */
+    public static final String TODAS_PLATAFORMAS = "Todas las plataformas";
+
     /** Opción por defecto del filtro de años. */
     public static final String TODOS_ANIOS = "Todos los años";
 
@@ -188,6 +191,13 @@ public class MainController {
                 }
             });
 
+        vista.getFiltroPlataforma().valueProperty()
+            .addListener((obs, anterior, nuevo) -> {
+                if (!actualizandoFiltros) {
+                    recargar();
+                }
+            });
+
         vista.getFiltroAnio().valueProperty()
             .addListener((obs, anterior, nuevo) -> {
                 if (!actualizandoFiltros) {
@@ -227,6 +237,7 @@ public class MainController {
         try {
             vista.getFiltroCategoria().setValue(TODAS_CATEGORIAS);
             vista.getFiltroFranquicia().setValue(TODAS_FRANQUICIAS);
+            vista.getFiltroPlataforma().setValue(TODAS_PLATAFORMAS);
             vista.getFiltroAnio().setValue(TODOS_ANIOS);
             vista.getFiltroMes().setValue(null);
         } finally {
@@ -262,6 +273,22 @@ public class MainController {
                 vista.getFiltroFranquicia().setValue(TODAS_FRANQUICIAS);
             }
 
+            vista.configurarFiltroPlataformaPorTipo(tipo);
+            String plataformaPrevia = vista.getFiltroPlataforma().getValue();
+            List<String> opcionesPlataforma = new ArrayList<>();
+            opcionesPlataforma.add(TODAS_PLATAFORMAS);
+            if (tipo != ArtworkType.BOOK) {
+                opcionesPlataforma.addAll(artworkService.listPlatforms(tipo));
+            }
+            vista.getFiltroPlataforma().getItems().setAll(opcionesPlataforma);
+            if (tipo != ArtworkType.BOOK
+                    && plataformaPrevia != null
+                    && opcionesPlataforma.contains(plataformaPrevia)) {
+                vista.getFiltroPlataforma().setValue(plataformaPrevia);
+            } else {
+                vista.getFiltroPlataforma().setValue(TODAS_PLATAFORMAS);
+            }
+
             String anioPrevio = vista.getFiltroAnio().getValue();
             List<String> opcionesAnio = new ArrayList<>();
             opcionesAnio.add(TODOS_ANIOS);
@@ -286,23 +313,25 @@ public class MainController {
         String textoBusqueda = vista.getCampoBusqueda().getText();
         String categoria = vista.getFiltroCategoria().getValue();
         String franquicia = vista.getFiltroFranquicia().getValue();
+        String plataforma = tipo == ArtworkType.BOOK ? TODAS_PLATAFORMAS : vista.getFiltroPlataforma().getValue();
         Integer anio = parsearAnioSeleccionado();
         Integer mes = vista.getFiltroMes().getValue();
 
-        vista.actualizarIndicadorFiltros(contarFiltrosPanelActivos(categoria, franquicia, anio, mes));
+        vista.actualizarIndicadorFiltros(contarFiltrosPanelActivos(categoria, franquicia, plataforma, anio, mes));
 
         List<CatalogEntry> entradas = artworkService.listEntries(
                 tipo,
                 textoBusqueda,
                 categoria,
                 franquicia,
+                plataforma,
                 anio,
                 mes,
                 enPendientes,
                 AppPreferences.isHistoryNewestFirst());
 
         if (entradas.isEmpty()) {
-            mostrarMensajeVacio(tipo, enPendientes, textoBusqueda, categoria, franquicia, anio, mes);
+            mostrarMensajeVacio(tipo, enPendientes, textoBusqueda, categoria, franquicia, plataforma, anio, mes);
             return;
         }
 
@@ -369,12 +398,20 @@ public class MainController {
         }
     }
 
-    private int contarFiltrosPanelActivos(String categoria, String franquicia, Integer anio, Integer mes) {
+    private int contarFiltrosPanelActivos(
+            String categoria,
+            String franquicia,
+            String plataforma,
+            Integer anio,
+            Integer mes) {
         int activos = 0;
         if (categoria != null && !TODAS_CATEGORIAS.equals(categoria)) {
             activos++;
         }
         if (franquicia != null && !TODAS_FRANQUICIAS.equals(franquicia)) {
+            activos++;
+        }
+        if (plataforma != null && !TODAS_PLATAFORMAS.equals(plataforma)) {
             activos++;
         }
         if (anio != null) {
@@ -392,10 +429,11 @@ public class MainController {
             String textoBusqueda,
             String categoria,
             String franquicia,
+            String plataforma,
             Integer anio,
             Integer mes) {
         boolean hayFiltros = (textoBusqueda != null && !textoBusqueda.isBlank())
-            || contarFiltrosPanelActivos(categoria, franquicia, anio, mes) > 0;
+            || contarFiltrosPanelActivos(categoria, franquicia, plataforma, anio, mes) > 0;
 
         if (hayFiltros) {
             vista.mostrarEstadoVacio(
