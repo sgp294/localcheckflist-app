@@ -1,6 +1,7 @@
 package com.checkflist.ui;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -8,44 +9,47 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
+import com.checkflist.model.AudioVisual;
+import com.checkflist.model.Book;
+import com.checkflist.model.BookFormat;
+import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewState;
+import com.checkflist.model.Videogame;
+import com.checkflist.model.WhereToSee;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.RepeatAction;
 import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
-import javafx.application.Platform;
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
-import javafx.collections.transformation.FilteredList;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 
 /**
  * Vista integrada en la ventana principal para crear o editar un registro de
- * consumo. Cuando se abre desde el catálogo permite buscar y elegir una obra
- * existente desde un desplegable filtrable o crear una nueva sin perder lo
- * escrito.
+ * consumo. En modo catálogo muestra a la izquierda una lista filtrable de obras
+ * (con «Añadir obra» arriba y «← Volver» abajo) y a la derecha la tarjeta del
+ * registro con sus acciones integradas.
  */
 public class RecordFormView extends BorderPane {
 
-    private static final double ANCHO_MAXIMO_CONTENIDO = 720;
+    private static final double ANCHO_COLUMNA_OBRAS = 350;
+    private static final double ANCHO_MAXIMO_SIMPLE = 720;
 
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
@@ -53,14 +57,16 @@ public class RecordFormView extends BorderPane {
     private final boolean modoCatalogo;
     private final ReviewRecord registroExistente;
     private final Runnable alSolicitarNuevaObra;
+    private final Consumer<Artwork> alSolicitarEditarObra;
     private final Consumer<ReviewRecord> alGuardar;
     private final Runnable alVolver;
 
-    private final ObservableList<Artwork> todasLasObras = FXCollections.observableArrayList();
-    private final FilteredList<Artwork> obrasFiltradas = new FilteredList<>(todasLasObras, o -> true);
+    private final List<Artwork> todasLasObras = new ArrayList<>();
+    private final TextField campoBuscarObra = new TextField();
+    private final VBox listaObras = new VBox(8);
 
     private Artwork obraSeleccionada;
-    private ComboBox<Artwork> desplegableObra;
+    private final TextField campoObraElegida = new TextField();
     private final StateSelector selectorEstado = new StateSelector();
     private final PartialDateField campoInicio = new PartialDateField();
     private final PartialDateField campoFin = new PartialDateField();
@@ -68,8 +74,6 @@ public class RecordFormView extends BorderPane {
     private final TextArea areaResena = new TextArea();
     private final Label etiquetaError = new Label();
     private final Button botonGuardar = new Button("Guardar registro");
-
-    private boolean actualizandoObras;
 
     private RecordFormView(
             ArtworkService artworkService,
@@ -79,6 +83,7 @@ public class RecordFormView extends BorderPane {
             boolean modoCatalogo,
             ReviewRecord registroExistente,
             Runnable alSolicitarNuevaObra,
+            Consumer<Artwork> alSolicitarEditarObra,
             Consumer<ReviewRecord> alGuardar,
             Runnable alVolver) {
         this.artworkService = artworkService;
@@ -88,18 +93,20 @@ public class RecordFormView extends BorderPane {
         this.modoCatalogo = modoCatalogo;
         this.registroExistente = registroExistente;
         this.alSolicitarNuevaObra = alSolicitarNuevaObra;
+        this.alSolicitarEditarObra = alSolicitarEditarObra;
         this.alGuardar = Objects.requireNonNull(alGuardar, "El callback de guardado es obligatorio");
         this.alVolver = Objects.requireNonNull(alVolver, "El callback de volver es obligatorio");
 
         construirEstructura();
     }
 
-    /** Abre la vista desde el catálogo permitiendo elegir obra o crear una nueva. */
+    /** Abre la vista desde el catálogo permitiendo elegir obra o crear/editar obras. */
     public static RecordFormView forCreateFromCatalog(
             ArtworkService artworkService,
             ReviewService reviewService,
             ReviewState defaultState,
             Runnable alSolicitarNuevaObra,
+            Consumer<Artwork> alSolicitarEditarObra,
             Consumer<ReviewRecord> alGuardar,
             Runnable alVolver) {
         Objects.requireNonNull(artworkService, "El servicio de obras es obligatorio");
@@ -111,6 +118,7 @@ public class RecordFormView extends BorderPane {
                 true,
                 null,
                 alSolicitarNuevaObra,
+                alSolicitarEditarObra,
                 alGuardar,
                 alVolver);
     }
@@ -128,6 +136,7 @@ public class RecordFormView extends BorderPane {
                 artwork,
                 ReviewState.DONE,
                 false,
+                null,
                 null,
                 null,
                 alGuardar,
@@ -151,37 +160,124 @@ public class RecordFormView extends BorderPane {
                 false,
                 existing,
                 null,
+                null,
                 alGuardar,
                 alVolver);
     }
 
-    /** Recarga el desplegable de obras y selecciona la obra recién creada. */
+    /** Recarga la lista de obras y selecciona la obra recién creada. */
     public void seleccionarObraCreada(Artwork obra) {
-        if (!modoCatalogo || obra == null || desplegableObra == null) {
+        if (!modoCatalogo || obra == null) {
             return;
         }
-        cargarObrasEnDesplegable(obra.getArtworkId());
+        recargarObras(obra.getArtworkId());
+    }
+
+    /** Recarga la lista tras editar una obra preservando el filtro y la selección. */
+    public void refrescarObrasTrasEdicion(Artwork editada) {
+        if (!modoCatalogo) {
+            return;
+        }
+        Integer idSeleccion = obraSeleccionada != null ? obraSeleccionada.getArtworkId() : null;
+        if (editada != null && idSeleccion != null && idSeleccion.equals(editada.getArtworkId())) {
+            obraSeleccionada = editada;
+        }
+        recargarObras(idSeleccion);
     }
 
     private void construirEstructura() {
-        Button botonVolver = new Button("← Volver");
-        botonVolver.setAccessibleText("Volver a la vista anterior");
-        botonVolver.setOnAction(evento -> alVolver.run());
-
-        HBox barraNavegacion = new HBox(botonVolver);
-        barraNavegacion.setAlignment(Pos.CENTER_LEFT);
-
-        Label encabezado = new Label(construirTitulo());
-        encabezado.getStyleClass().add("titulo-modal");
-        encabezado.setWrapText(true);
-
-        VBox panelFormulario = new VBox(12);
-        panelFormulario.getStyleClass().add("formulario-panel");
+        VBox panelFormulario = construirPanelFormulario();
 
         if (modoCatalogo) {
-            panelFormulario.getChildren().add(construirSelectorObra());
+            VBox columnaIzquierda = construirColumnaObras();
+
+            Label encabezado = new Label("Nuevo registro");
+            encabezado.getStyleClass().add("titulo-modal");
+
+            VBox.setVgrow(panelFormulario, Priority.ALWAYS);
+            VBox columnaDerecha = new VBox(12, encabezado, panelFormulario);
+            columnaDerecha.setMinWidth(0);
+            columnaDerecha.setMinHeight(0);
+            HBox.setHgrow(columnaDerecha, Priority.ALWAYS);
+
+            HBox maestroDetalle = new HBox(16, columnaIzquierda, columnaDerecha);
+            maestroDetalle.getStyleClass().add("ficha-maestro-detalle");
+            maestroDetalle.setMinHeight(0);
+
+            setCenter(maestroDetalle);
+            recargarObras(null);
+        } else {
+            Button botonVolver = new Button("← Volver");
+            botonVolver.setAccessibleText("Volver a la ficha de la obra");
+            botonVolver.setOnAction(evento -> alVolver.run());
+
+            HBox barraNavegacion = new HBox(botonVolver);
+            barraNavegacion.setAlignment(Pos.CENTER_LEFT);
+
+            Label encabezado = new Label(registroExistente != null ? "Editar registro" : "Nuevo registro");
+            encabezado.getStyleClass().add("titulo-modal");
+
+            VBox.setVgrow(panelFormulario, Priority.ALWAYS);
+            VBox cuerpo = new VBox(14, barraNavegacion, encabezado, panelFormulario);
+            cuerpo.setMaxWidth(ANCHO_MAXIMO_SIMPLE);
+            cuerpo.getStyleClass().add("ficha-cuerpo");
+            cuerpo.setMinHeight(0);
+            HBox.setHgrow(cuerpo, Priority.ALWAYS);
+
+            HBox envoltura = new HBox(cuerpo);
+            envoltura.setAlignment(Pos.TOP_CENTER);
+            envoltura.getStyleClass().add("ficha-envoltura");
+            setCenter(envoltura);
         }
 
+        validarBloqueoPendiente();
+    }
+
+    private VBox construirColumnaObras() {
+        Button botonAnadirObra = new Button("+ Añadir obra");
+        botonAnadirObra.getStyleClass().add("boton-principal");
+        botonAnadirObra.setMaxWidth(Double.MAX_VALUE);
+        botonAnadirObra.setAccessibleText("Añadir una nueva obra al catálogo");
+        botonAnadirObra.setOnAction(evento -> {
+            if (alSolicitarNuevaObra != null) {
+                alSolicitarNuevaObra.run();
+            }
+        });
+
+        campoBuscarObra.setPromptText("Buscar obra por título");
+        campoBuscarObra.setAccessibleText("Filtrar obras por título");
+        campoBuscarObra.textProperty().addListener((obs, anterior, nuevo) -> renderizarListaObras());
+
+        ScrollPane scrollObras = new ScrollPane(listaObras);
+        scrollObras.setFitToWidth(true);
+        scrollObras.setFocusTraversable(false);
+        scrollObras.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollObras.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollObras.getStyleClass().add("zona-desplazamiento");
+        VBox.setVgrow(scrollObras, Priority.ALWAYS);
+
+        Button botonVolver = new Button("← Volver");
+        botonVolver.setMaxWidth(Double.MAX_VALUE);
+        botonVolver.setAccessibleText("Volver a la lista de obras");
+        botonVolver.setOnAction(evento -> alVolver.run());
+
+        VBox columna = new VBox(10, botonAnadirObra, campoBuscarObra, scrollObras, botonVolver);
+        columna.getStyleClass().add("ficha-columna-registros");
+        columna.setMinWidth(ANCHO_COLUMNA_OBRAS);
+        columna.setPrefWidth(ANCHO_COLUMNA_OBRAS);
+        columna.setMaxWidth(ANCHO_COLUMNA_OBRAS);
+        columna.setMinHeight(0);
+        return columna;
+    }
+
+    private VBox construirPanelFormulario() {
+        campoObraElegida.setEditable(false);
+        campoObraElegida.setFocusTraversable(false);
+        campoObraElegida.setPromptText("Elige la obra que vas a valorar");
+        campoObraElegida.setAccessibleText("Obra seleccionada");
+        actualizarCampoObraElegida();
+
+        selectorEstado.setFullWidth(true);
         selectorEstado.setOnChange(() -> {
             ocultarErrorSiNoBloqueado();
             if (registroExistente == null) {
@@ -204,9 +300,17 @@ public class RecordFormView extends BorderPane {
         rejillaFechas.add(crearGrupoCampo("Fecha de inicio", campoInicio, campoInicio.getFocusControl()), 0, 0);
         rejillaFechas.add(crearGrupoCampo("Fecha de fin", campoFin, campoFin.getFocusControl()), 1, 0);
 
-        areaResena.setPrefRowCount(4);
+        selectorValoracion.setAlignment(Pos.CENTER);
+        selectorValoracion.setMaxWidth(Double.MAX_VALUE);
+
+        areaResena.setPrefRowCount(3);
+        areaResena.setMinHeight(56);
         areaResena.setWrapText(true);
         areaResena.setPromptText("Escribe tu reseña o notas personales (opcional)");
+        VBox.setVgrow(areaResena, Priority.ALWAYS);
+
+        VBox grupoResena = crearGrupoCampo("Reseña privada", areaResena, areaResena);
+        VBox.setVgrow(grupoResena, Priority.ALWAYS);
 
         if (registroExistente != null) {
             selectorEstado.setState(registroExistente.state());
@@ -221,239 +325,193 @@ public class RecordFormView extends BorderPane {
             areaResena.clear();
         }
 
-        panelFormulario.getChildren().addAll(
-                crearGrupoCampo("Estado", selectorEstado, selectorEstado.getFocusControl()),
-                rejillaFechas,
-                crearGrupoCampo("Valoración", selectorValoracion, selectorValoracion.getFocusControl()),
-                crearGrupoCampo("Reseña privada", areaResena, areaResena));
-
         etiquetaError.getStyleClass().add("mensaje-error");
         etiquetaError.setWrapText(true);
         ocultarError();
 
-        VBox cuerpo = new VBox(16, barraNavegacion, encabezado, panelFormulario, etiquetaError);
-        cuerpo.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
-        cuerpo.getStyleClass().add("ficha-cuerpo");
-        HBox.setHgrow(cuerpo, Priority.ALWAYS);
-
-        HBox envoltura = new HBox(cuerpo);
-        envoltura.setAlignment(Pos.TOP_CENTER);
-        envoltura.getStyleClass().add("ficha-envoltura");
-
-        ScrollPane scroll = new ScrollPane(envoltura);
-        scroll.setFitToWidth(true);
-        scroll.setFocusTraversable(false);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.getStyleClass().add("zona-desplazamiento");
-
-        setCenter(scroll);
-        setBottom(construirPie());
-        validarBloqueoPendiente();
-    }
-
-    private HBox construirPie() {
         Button botonCancelar = new Button("Cancelar");
         botonCancelar.setOnAction(evento -> alVolver.run());
 
         botonGuardar.getStyleClass().add("boton-principal");
         botonGuardar.setOnAction(evento -> guardar());
 
-        HBox contenidoPie = new HBox(10, botonCancelar, botonGuardar);
-        contenidoPie.setAlignment(Pos.CENTER_RIGHT);
-        contenidoPie.setMaxWidth(ANCHO_MAXIMO_CONTENIDO);
-        HBox.setHgrow(contenidoPie, Priority.ALWAYS);
+        HBox filaBotones = new HBox(10, botonCancelar, botonGuardar);
+        filaBotones.setAlignment(Pos.CENTER_RIGHT);
 
-        HBox pie = new HBox(contenidoPie);
-        pie.setAlignment(Pos.CENTER);
-        pie.getStyleClass().add("ficha-pie");
-        return pie;
+        VBox panel = new VBox(12,
+                crearGrupoCampo("Obra", campoObraElegida, campoObraElegida),
+                crearGrupoCampo("Estado", selectorEstado, selectorEstado.getFocusControl()),
+                rejillaFechas,
+                crearGrupoCampo("Valoración", selectorValoracion, selectorValoracion.getFocusControl()),
+                grupoResena,
+                etiquetaError,
+                filaBotones);
+        panel.getStyleClass().add("formulario-panel");
+        panel.setMinHeight(0);
+        return panel;
     }
 
-    private String construirTitulo() {
-        if (modoCatalogo) {
-            return "Nuevo registro";
+    private void recargarObras(Integer idASeleccionar) {
+        todasLasObras.clear();
+        if (artworkService != null) {
+            todasLasObras.addAll(artworkService.listAll());
         }
-        boolean editando = registroExistente != null;
-        return (editando ? "Editar registro · " : "Nuevo registro · ") + obraSeleccionada.getTitle();
-    }
-
-    private VBox construirSelectorObra() {
-        desplegableObra = new ComboBox<>(obrasFiltradas);
-        desplegableObra.setEditable(true);
-        desplegableObra.setMaxWidth(Double.MAX_VALUE);
-        desplegableObra.setPromptText("Busca o elige una obra existente");
-        desplegableObra.setAccessibleText("Obra");
-        desplegableObra.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Artwork artwork) {
-                return formatearObra(artwork);
-            }
-
-            @Override
-            public Artwork fromString(String text) {
-                return buscarObraPorTextoExacto(text);
-            }
-        });
-        desplegableObra.setCellFactory(listView -> new ListCell<>() {
-            @Override
-            protected void updateItem(Artwork item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? null : formatearObra(item));
-            }
-        });
-        HBox.setHgrow(desplegableObra, Priority.ALWAYS);
-
-        TextField editor = desplegableObra.getEditor();
-
-        editor.addEventFilter(MouseEvent.MOUSE_PRESSED, evento -> {
-            String textoActual = editor.getText();
-            boolean coincideSeleccion = obraSeleccionada != null
-                    && normalizarClave(formatearObra(obraSeleccionada)).equals(normalizarClave(textoActual));
-            if (coincideSeleccion) {
-                obrasFiltradas.setPredicate(obra -> true);
-                Platform.runLater(editor::selectAll);
-            } else {
-                aplicarFiltroObras(textoActual);
-            }
-            if (!desplegableObra.isShowing() && !obrasFiltradas.isEmpty()) {
-                Platform.runLater(() -> {
-                    if (!desplegableObra.isShowing() && !obrasFiltradas.isEmpty()) {
-                        desplegableObra.show();
-                    }
-                });
-            }
-        });
-
-        editor.textProperty().addListener((obs, anterior, nuevo) -> {
-            if (actualizandoObras) {
-                return;
-            }
-            String texto = nuevo == null ? "" : nuevo;
-            int cursor = editor.getCaretPosition();
-            actualizandoObras = true;
-            try {
-                aplicarFiltroObras(texto);
-                Artwork exacta = buscarObraPorTextoExacto(texto);
-                obraSeleccionada = exacta;
-                if (!texto.equals(editor.getText())) {
-                    editor.setText(texto);
-                }
-                editor.positionCaret(Math.min(cursor, editor.getLength()));
-            } finally {
-                actualizandoObras = false;
-            }
-            validarBloqueoPendiente();
-
-            if (editor.isFocused()) {
-                if (!obrasFiltradas.isEmpty()) {
-                    if (!desplegableObra.isShowing()) {
-                        desplegableObra.show();
-                    }
-                } else if (desplegableObra.isShowing()) {
-                    desplegableObra.hide();
-                }
-            }
-        });
-
-        desplegableObra.valueProperty().addListener((obs, anterior, nueva) -> {
-            if (actualizandoObras || nueva == null) {
-                return;
-            }
-            actualizandoObras = true;
-            try {
-                obraSeleccionada = nueva;
-                String texto = formatearObra(nueva);
-                editor.setText(texto);
-                editor.positionCaret(texto.length());
-                obrasFiltradas.setPredicate(obra -> true);
-            } finally {
-                actualizandoObras = false;
-            }
-            validarBloqueoPendiente();
-        });
-
-        Button botonNuevaObra = new Button("Nueva obra…");
-        botonNuevaObra.setMinWidth(Region.USE_PREF_SIZE);
-        botonNuevaObra.setAccessibleText("Crear una nueva obra");
-        botonNuevaObra.setOnAction(evento -> {
-            if (alSolicitarNuevaObra != null) {
-                alSolicitarNuevaObra.run();
-            }
-        });
-
-        cargarObrasEnDesplegable(null);
-
-        HBox filaObra = new HBox(8, desplegableObra, botonNuevaObra);
-        filaObra.setAlignment(Pos.CENTER_LEFT);
-        return crearGrupoCampo("Obra", filaObra, desplegableObra);
-    }
-
-    private void aplicarFiltroObras(String texto) {
-        String filtro = normalizarClave(texto);
-        if (filtro.isEmpty()) {
-            obrasFiltradas.setPredicate(obra -> true);
-        } else {
-            obrasFiltradas.setPredicate(obra ->
-                    normalizarClave(formatearObra(obra)).contains(filtro));
+        if (idASeleccionar != null) {
+            obraSeleccionada = todasLasObras.stream()
+                    .filter(o -> idASeleccionar.equals(o.getArtworkId()))
+                    .findFirst()
+                    .orElse(null);
+        } else if (obraSeleccionada != null) {
+            Integer actualId = obraSeleccionada.getArtworkId();
+            obraSeleccionada = todasLasObras.stream()
+                    .filter(o -> actualId.equals(o.getArtworkId()))
+                    .findFirst()
+                    .orElse(null);
         }
-    }
-
-    private Artwork buscarObraPorTextoExacto(String text) {
-        if (text == null || text.isBlank()) {
-            return null;
-        }
-        String clave = normalizarClave(text);
-        for (Artwork obra : todasLasObras) {
-            if (normalizarClave(formatearObra(obra)).equals(clave)
-                    || normalizarClave(obra.getTitle()).equals(clave)) {
-                return obra;
-            }
-        }
-        return null;
-    }
-
-    private void cargarObrasEnDesplegable(Integer idASeleccionar) {
-        actualizandoObras = true;
-        try {
-            List<Artwork> obras = artworkService.listAll();
-            todasLasObras.setAll(obras);
-            obrasFiltradas.setPredicate(obra -> true);
-
-            Artwork seleccion = null;
-            if (idASeleccionar != null) {
-                for (Artwork obra : obras) {
-                    if (idASeleccionar.equals(obra.getArtworkId())) {
-                        seleccion = obra;
-                        break;
-                    }
-                }
-            }
-            if (seleccion == null && !obras.isEmpty()) {
-                for (Artwork obra : obras) {
-                    if (!reviewService.isCurrentlyPending(obra.getArtworkId())) {
-                        seleccion = obra;
-                        break;
-                    }
-                }
-                if (seleccion == null) {
-                    seleccion = obras.get(0);
-                }
-            }
-            desplegableObra.setValue(seleccion);
-            obraSeleccionada = seleccion;
-            desplegableObra.getEditor().setText(formatearObra(seleccion));
-        } finally {
-            actualizandoObras = false;
-        }
+        actualizarCampoObraElegida();
+        renderizarListaObras();
         validarBloqueoPendiente();
     }
 
-    private String formatearObra(Artwork artwork) {
-        if (artwork == null) {
-            return "";
+    private void renderizarListaObras() {
+        String filtro = normalizarClave(campoBuscarObra.getText());
+        List<Artwork> visibles = todasLasObras.stream()
+                .filter(o -> filtro.isEmpty() || normalizarClave(o.getTitle()).contains(filtro))
+                .toList();
+
+        listaObras.getChildren().clear();
+        if (visibles.isEmpty()) {
+            Label vacio = new Label(filtro.isEmpty()
+                    ? "Todavía no hay obras. Pulsa «Añadir obra»."
+                    : "No hay obras que coincidan con la búsqueda.");
+            vacio.getStyleClass().add("texto-atenuado");
+            vacio.setWrapText(true);
+            listaObras.getChildren().add(vacio);
+            return;
         }
-        return artwork.getTitle() + " (" + Formats.formatArtworkType(artwork.getType()) + ")";
+
+        for (Artwork obra : visibles) {
+            listaObras.getChildren().add(crearItemObra(obra));
+        }
+    }
+
+    private HBox crearItemObra(Artwork obra) {
+        CoverView portada = new CoverView(
+                obra.getTitle(),
+                obra.getType(),
+                obra.getImage(),
+                CoverView.Size.COMPACT);
+
+        // Fila a: Título - Botón de editar obra pegado al borde derecho
+        Label titulo = new Label(obra.getTitle());
+        titulo.getStyleClass().add("registro-estado");
+        titulo.setTextOverrun(OverrunStyle.ELLIPSIS);
+        titulo.setMinWidth(0);
+        titulo.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(titulo, Priority.ALWAYS);
+
+        Button botonEditar = new Button("Editar");
+        botonEditar.getStyleClass().add("boton-item-editar");
+        botonEditar.setMinWidth(Region.USE_PREF_SIZE);
+        botonEditar.setAccessibleText("Editar obra " + obra.getTitle());
+        botonEditar.setOnAction(evento -> {
+            evento.consume();
+            if (alSolicitarEditarObra != null) {
+                alSolicitarEditarObra.accept(obra);
+            }
+        });
+        botonEditar.addEventFilter(MouseEvent.MOUSE_CLICKED, MouseEvent::consume);
+
+        HBox filaTitulo = new HBox(8, titulo, botonEditar);
+        filaTitulo.setAlignment(Pos.CENTER_LEFT);
+        filaTitulo.setMaxWidth(Double.MAX_VALUE);
+
+        // Fila b: Tipo de obra - Franquicia
+        Label chipTipo = new Label(Formats.formatArtworkType(obra.getType()));
+        chipTipo.getStyleClass().addAll("chip-tipo", Formats.typeChipStyleClass(obra.getType()));
+        chipTipo.setMinWidth(Region.USE_PREF_SIZE);
+
+        HBox filaMeta = new HBox(6, chipTipo);
+        filaMeta.setAlignment(Pos.CENTER_LEFT);
+        if (obra.getFranchises() != null && !obra.getFranchises().isEmpty()) {
+            Label franquicia = new Label(obra.getFranchises().get(0).getFranchise());
+            franquicia.getStyleClass().add("tarjeta-franquicia");
+            franquicia.setTextOverrun(OverrunStyle.ELLIPSIS);
+            franquicia.setMinWidth(0);
+            HBox.setHgrow(franquicia, Priority.ALWAYS);
+            filaMeta.getChildren().add(franquicia);
+        }
+
+        VBox columnaInfo = new VBox(5, filaTitulo, filaMeta);
+        columnaInfo.setAlignment(Pos.TOP_LEFT);
+        columnaInfo.setMinWidth(0);
+        HBox.setHgrow(columnaInfo, Priority.ALWAYS);
+
+        // Fila c: Dónde ver, plataforma o formato del libro (icono + nombre)
+        List<Node> capsulas = buildOriginPills(obra);
+        if (!capsulas.isEmpty()) {
+            FlowPane filaPlataformas = new FlowPane(5, 5);
+            filaPlataformas.setAlignment(Pos.CENTER_LEFT);
+            filaPlataformas.getChildren().setAll(capsulas);
+            columnaInfo.getChildren().add(filaPlataformas);
+        }
+
+        HBox item = new HBox(10, portada, columnaInfo);
+        item.setAlignment(Pos.TOP_LEFT);
+        item.getStyleClass().add("obra-lista-item");
+        item.setFocusTraversable(true);
+        if (obraSeleccionada != null && Objects.equals(obraSeleccionada.getArtworkId(), obra.getArtworkId())) {
+            item.getStyleClass().add("obra-lista-item-seleccionado");
+        }
+
+        Runnable seleccionar = () -> {
+            obraSeleccionada = obra;
+            actualizarCampoObraElegida();
+            renderizarListaObras();
+            validarBloqueoPendiente();
+        };
+
+        item.setOnMouseClicked(evento -> seleccionar.run());
+        item.setOnKeyPressed(evento -> {
+            if (evento.getCode() == KeyCode.ENTER || evento.getCode() == KeyCode.SPACE) {
+                evento.consume();
+                seleccionar.run();
+            }
+        });
+        return item;
+    }
+
+    private List<Node> buildOriginPills(Artwork artwork) {
+        List<Node> nodes = new ArrayList<>();
+        if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
+            for (WhereToSee service : audioVisual.getWhereToSee()) {
+                if (service != null && service.getWhereToSee() != null && !service.getWhereToSee().isBlank()) {
+                    nodes.add(PlatformBadge.createPill(service.getWhereToSee(), service.getImage()));
+                }
+            }
+        } else if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
+            for (GamePlatform platform : videogame.getPlatform()) {
+                if (platform != null && platform.getGameplatform() != null && !platform.getGameplatform().isBlank()) {
+                    nodes.add(PlatformBadge.createPill(platform.getGameplatform(), platform.getImage()));
+                }
+            }
+        } else if (artwork instanceof Book book && book.getFormats() != null) {
+            for (BookFormat format : book.getFormats()) {
+                if (format != null) {
+                    nodes.add(PlatformBadge.createBookFormatPill(format));
+                }
+            }
+        }
+        return nodes;
+    }
+
+    private void actualizarCampoObraElegida() {
+        if (obraSeleccionada == null) {
+            campoObraElegida.clear();
+        } else {
+            campoObraElegida.setText(obraSeleccionada.getTitle()
+                    + " (" + Formats.formatArtworkType(obraSeleccionada.getType()) + ")");
+        }
     }
 
     private void inicializarFechasParaNuevo(ReviewState estado) {
@@ -525,7 +583,7 @@ public class RecordFormView extends BorderPane {
 
     private void guardar() {
         if (obraSeleccionada == null) {
-            mostrarError("Elige una obra de la lista o pulsa «Nueva obra…» para crearla.", desplegableObra);
+            mostrarError("Elige una obra de la lista de la izquierda o pulsa «Añadir obra».", campoBuscarObra);
             return;
         }
         if (estaBloqueadoPorPendiente()) {

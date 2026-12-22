@@ -479,6 +479,7 @@ public class MainController {
                 reviewService,
                 estadoInicial,
                 () -> abrirNuevaObraDesdeRegistro(refRegistro[0]),
+                obraAEditar -> abrirEditarObraDesdeRegistro(obraAEditar, refRegistro[0]),
                 guardado -> vista.popSubView(),
                 vista::popSubView);
         refRegistro[0] = formularioRegistro;
@@ -496,6 +497,21 @@ public class MainController {
                 obtenerTipoActivo(),
                 creada -> {
                     formularioRegistro.seleccionarObraCreada(creada);
+                    vista.popSubView();
+                },
+                vista::popSubView);
+        refObra[0] = formularioObra;
+
+        vista.pushSubView(formularioObra, null, () -> !refObra[0].estaCopiando());
+    }
+
+    private void abrirEditarObraDesdeRegistro(Artwork obra, RecordFormView formularioRegistro) {
+        ArtworkFormView[] refObra = new ArtworkFormView[1];
+        ArtworkFormView formularioObra = ArtworkFormView.forEdit(
+                artworkService,
+                obra,
+                editada -> {
+                    formularioRegistro.refrescarObrasTrasEdicion(editada);
                     vista.popSubView();
                 },
                 vista::popSubView);
