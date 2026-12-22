@@ -137,16 +137,24 @@ public class DetailView extends StackPane {
         columnaIzquierda.setMaxWidth(ANCHO_COLUMNA_REGISTROS);
         columnaIzquierda.setMinHeight(0);
 
-        // Columna derecha: tarjeta de la obra + panel del registro seleccionado (sin scroll global)
+        // Columna derecha: tarjeta de la obra + panel del registro con scroll solo cuando falta altura
         VBox.setVgrow(contenedorRegistroSeleccionado, Priority.ALWAYS);
-        contenedorRegistroSeleccionado.setMinHeight(0);
+        contenedorCabecera.setMinHeight(Region.USE_PREF_SIZE);
 
         VBox columnaDerecha = new VBox(12, contenedorCabecera, contenedorRegistroSeleccionado);
         columnaDerecha.setMinWidth(0);
-        columnaDerecha.setMinHeight(0);
-        HBox.setHgrow(columnaDerecha, Priority.ALWAYS);
 
-        HBox maestroDetalle = new HBox(16, columnaIzquierda, columnaDerecha);
+        ScrollPane scrollDerecha = new ScrollPane(columnaDerecha);
+        scrollDerecha.setFitToWidth(true);
+        scrollDerecha.setFitToHeight(true);
+        scrollDerecha.setFocusTraversable(false);
+        scrollDerecha.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollDerecha.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollDerecha.getStyleClass().add("zona-desplazamiento");
+        scrollDerecha.setMinWidth(0);
+        HBox.setHgrow(scrollDerecha, Priority.ALWAYS);
+
+        HBox maestroDetalle = new HBox(16, columnaIzquierda, scrollDerecha);
         maestroDetalle.getStyleClass().add("ficha-maestro-detalle");
         maestroDetalle.setMinHeight(0);
 
@@ -473,7 +481,7 @@ public class DetailView extends StackPane {
 
         TextArea areaResena = new TextArea(registro.review());
         areaResena.setPrefRowCount(3);
-        areaResena.setMinHeight(56);
+        areaResena.setMinHeight(72);
         areaResena.setWrapText(true);
         areaResena.setEditable(!bloqueado);
         areaResena.setFocusTraversable(!bloqueado);
@@ -617,7 +625,6 @@ public class DetailView extends StackPane {
                 errorPanel,
                 filaBotones);
         panel.getStyleClass().add("formulario-panel");
-        panel.setMinHeight(0);
         VBox.setVgrow(panel, Priority.ALWAYS);
 
         contenedorRegistroSeleccionado.getChildren().setAll(panel);
