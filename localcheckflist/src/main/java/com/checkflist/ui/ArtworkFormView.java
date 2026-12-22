@@ -32,23 +32,25 @@ import com.checkflist.service.ArtworkService;
 import com.checkflist.service.CoverSearchService;
 import com.checkflist.service.WebCoverResult;
 
+import javafx.animation.FadeTransition;
+import javafx.beans.binding.Bindings;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.SplitPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.layout.BorderPane;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -57,9 +59,8 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 import javafx.stage.FileChooser;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 /**
  * Vista integrada de 3 columnas verticales para dar de alta o editar una obra:
@@ -71,10 +72,11 @@ import javafx.stage.Window;
  *       alta y borrado con confirmación.</li>
  * </ol>
  */
-public class ArtworkFormView extends HBox {
+public class ArtworkFormView extends StackPane {
 
     private static final double ANCHO_PORTADA_PREVIA = 140;
     private static final double ALTO_PORTADA_PREVIA = 202;
+    private static final Duration DURACION_VISOR = Duration.millis(140);
     private static final Path CARPETA_PORTADAS = Path.of("covers");
     private static final Path CARPETA_ICONOS = Path.of("covers", "platforms");
 
@@ -86,6 +88,7 @@ public class ArtworkFormView extends HBox {
 
     // Columna 1: vista previa + botones + búsqueda web integrada
     private final StackPane contenedorPrevia = new StackPane();
+    private final Button botonPreviaAmpliable = new Button();
     private final Label etiquetaRutaImagen = new Label("Sin imagen guardada");
     private final Button botonBuscarWeb = new Button("Buscar en internet");
     private final Button botonElegirLocal = new Button("Buscar en local");
@@ -119,18 +122,25 @@ public class ArtworkFormView extends HBox {
     private final Tab tabFranquicias = new Tab("Franquicias");
     private final Tab tabTercero = new Tab("Dónde ver");
 
-    private final Button botonAnadirCategoria = new Button("Añadir");
+    private final Button botonAnadirCategoria = new Button("+ Añadir");
     private final TextField filtroCategorias = new TextField();
     private final VBox listaCategoriasPane = new VBox(6);
 
-    private final Button botonAnadirFranquicia = new Button("Añadir");
+    private final Button botonAnadirFranquicia = new Button("+ Añadir");
     private final TextField filtroFranquicias = new TextField();
     private final VBox listaFranquiciasPane = new VBox(6);
 
-    private final Button botonAnadirTercero = new Button("Añadir");
+    private final Button botonAnadirTercero = new Button("+ Añadir");
     private final TextField filtroTercero = new TextField();
     private final VBox listaTerceroPane = new VBox(6);
     private final Label estadoIconoTercero = new Label();
+
+    // Visor ampliado integrado de la portada
+    private final StackPane capaVisorPortada = new StackPane();
+    private final Label tituloVisor = new Label();
+    private final Button botonCerrarVisor = new Button("Cerrar");
+    private final ImageView imagenAmpliada = new ImageView();
+    private FadeTransition animacionVisor;
 
     // Estado seleccionado (sincronizado bidireccionalmente entre formulario y pestañas)
     private final Map<String, String> categoriasSeleccionadas = new LinkedHashMap<>();
@@ -142,8 +152,11 @@ public class ArtworkFormView extends HBox {
     private File archivoImagenSeleccionado;
     private WebCoverResult portadaWebSeleccionada;
     private Image miniaturaWebSeleccionada;
+    private Image imagenPreviaActual;
     private String rutaImagenActual;
     private String errorImagen;
+    private String plataformaEnEdicion;
+    private boolean plataformaEnEdicionEsJuego;
     private boolean copiaEnCurso;
 
     private ArtworkFormView(
@@ -152,7 +165,6 @@ public class ArtworkFormView extends HBox {
             Artwork obraExistente,
             Consumer<Artwork> alGuardar,
             Runnable alVolver) {
-        super(12);
         this.artworkService = Objects.requireNonNull(artworkService, "El servicio de obras es obligatorio");
         this.obraExistente = obraExistente;
         this.alGuardar = Objects.requireNonNull(alGuardar, "El callback de guardado es obligatorio");
@@ -206,6 +218,65 @@ public class ArtworkFormView extends HBox {
         panelBusquedaWeb.cerrar();
     }
 
+    /** Indica si el visor ampliado de la portada está abierto. */
+    public boolean estaVisorPortadaAbierto() {
+        return capaVisorPortada.isVisible();
+    }
+
+    /** Cierra el visor ampliado de la portada. */
+    public void cerrarVisorPortada() {
+        if (animacionVisor != null) {
+            animacionVisor.stop();
+            animacionVisor = null;
+        }
+        imagenAmpliada.fitWidthProperty().unbind();
+        imagenAmpliada.fitHeightProperty().unbind();
+        imagenAmpliada.setImage(null);
+        boolean estabaVisible = capaVisorPortada.isVisible();
+        capaVisorPortada.setVisible(false);
+        capaVisorPortada.setManaged(false);
+        if (estabaVisible && botonPreviaAmpliable.getScene() != null) {
+            botonPreviaAmpliable.requestFocus();
+        }
+    }
+
+    private void abrirVisorPortada() {
+        if (imagenPreviaActual == null) {
+            return;
+        }
+        if (animacionVisor != null) {
+            animacionVisor.stop();
+            animacionVisor = null;
+        }
+        String titulo = campoTitulo.getText() == null || campoTitulo.getText().isBlank()
+                ? "Vista previa de portada"
+                : campoTitulo.getText().trim();
+        tituloVisor.setText(titulo);
+        Image img = imagenPreviaActual;
+        imagenAmpliada.setImage(img);
+
+        imagenAmpliada.fitWidthProperty().unbind();
+        imagenAmpliada.fitHeightProperty().unbind();
+        imagenAmpliada.fitWidthProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.min(Math.max(240, getWidth() - 120), img.getWidth() * 2.0),
+                widthProperty()));
+        imagenAmpliada.fitHeightProperty().bind(Bindings.createDoubleBinding(
+                () -> Math.min(Math.max(220, getHeight() - 160), img.getHeight() * 2.0),
+                heightProperty()));
+
+        capaVisorPortada.setOpacity(0);
+        capaVisorPortada.setVisible(true);
+        capaVisorPortada.setManaged(true);
+
+        animacionVisor = new FadeTransition(DURACION_VISOR, capaVisorPortada);
+        animacionVisor.setFromValue(0);
+        animacionVisor.setToValue(1);
+        animacionVisor.setOnFinished(evento -> animacionVisor = null);
+        animacionVisor.play();
+
+        botonCerrarVisor.requestFocus();
+    }
+
     private void construirEstructura(ArtworkType defaultType, boolean editando) {
         VBox columnaIzquierda = construirColumnaIzquierda();
         ScrollPane columnaCentro = construirColumnaCentro(defaultType, editando);
@@ -218,7 +289,49 @@ public class ArtworkFormView extends HBox {
         actualizarVistaPreviaYEstadoImagen();
         refrescarTodo();
 
-        getChildren().setAll(columnaIzquierda, columnaCentro, columnaDerecha);
+        SplitPane splitPrincipal = new SplitPane(columnaIzquierda, columnaCentro, columnaDerecha);
+        splitPrincipal.getStyleClass().add("obra-form-split");
+        splitPrincipal.setDividerPositions(0.26, 0.72);
+        SplitPane.setResizableWithParent(columnaIzquierda, false);
+        SplitPane.setResizableWithParent(columnaDerecha, false);
+
+        construirVisorPortada();
+        getChildren().setAll(splitPrincipal, capaVisorPortada);
+    }
+
+    private void construirVisorPortada() {
+        tituloVisor.getStyleClass().add("subtitulo-seccion");
+        tituloVisor.setTextOverrun(OverrunStyle.ELLIPSIS);
+        tituloVisor.setMinWidth(0);
+
+        Region espaciador = new Region();
+        HBox.setHgrow(espaciador, Priority.ALWAYS);
+
+        botonCerrarVisor.setAccessibleText("Cerrar vista ampliada de la portada");
+        botonCerrarVisor.setMinWidth(Region.USE_PREF_SIZE);
+        botonCerrarVisor.setOnAction(evento -> cerrarVisorPortada());
+
+        HBox cabeceraVisor = new HBox(12, tituloVisor, espaciador, botonCerrarVisor);
+        cabeceraVisor.setAlignment(Pos.CENTER_LEFT);
+
+        imagenAmpliada.setPreserveRatio(true);
+        imagenAmpliada.setSmooth(true);
+
+        StackPane marcoImagen = new StackPane(imagenAmpliada);
+        marcoImagen.getStyleClass().add("visor-portada-marco");
+        marcoImagen.setAlignment(Pos.CENTER);
+
+        VBox tarjetaVisor = new VBox(12, cabeceraVisor, marcoImagen);
+        tarjetaVisor.getStyleClass().add("visor-portada-tarjeta");
+        tarjetaVisor.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        tarjetaVisor.addEventHandler(MouseEvent.MOUSE_CLICKED, MouseEvent::consume);
+
+        capaVisorPortada.getStyleClass().add("visor-portada-fondo");
+        capaVisorPortada.setAlignment(Pos.CENTER);
+        capaVisorPortada.setVisible(false);
+        capaVisorPortada.setManaged(false);
+        capaVisorPortada.getChildren().setAll(tarjetaVisor);
+        capaVisorPortada.setOnMouseClicked(evento -> cerrarVisorPortada());
     }
 
     // =========================================================================
@@ -236,7 +349,14 @@ public class ArtworkFormView extends HBox {
         clip.setArcHeight(12);
         contenedorPrevia.setClip(clip);
 
-        HBox marcoPrevia = new HBox(contenedorPrevia);
+        botonPreviaAmpliable.setGraphic(contenedorPrevia);
+        botonPreviaAmpliable.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        botonPreviaAmpliable.getStyleClass().add("boton-portada-ampliable");
+        botonPreviaAmpliable.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        botonPreviaAmpliable.setAccessibleText("Ver portada ampliada");
+        botonPreviaAmpliable.setOnAction(evento -> abrirVisorPortada());
+
+        HBox marcoPrevia = new HBox(botonPreviaAmpliable);
         marcoPrevia.setAlignment(Pos.CENTER);
 
         etiquetaRutaImagen.getStyleClass().add("tarjeta-fecha");
@@ -280,9 +400,9 @@ public class ArtworkFormView extends HBox {
         });
 
         VBox columna = new VBox(10, tarjetaImagen, panelBusquedaWeb, botonVolver);
-        columna.setMinWidth(230);
-        columna.setPrefWidth(285);
-        columna.setMaxWidth(310);
+        columna.getStyleClass().add("obra-form-columna-izq");
+        columna.setMinWidth(210);
+        columna.setPrefWidth(275);
         columna.setMinHeight(0);
         return columna;
     }
@@ -362,8 +482,8 @@ public class ArtworkFormView extends HBox {
         scroll.setFocusTraversable(false);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.getStyleClass().add("zona-desplazamiento");
-        scroll.setMinWidth(290);
+        scroll.getStyleClass().addAll("zona-desplazamiento", "obra-form-columna-centro");
+        scroll.setMinWidth(260);
         HBox.setHgrow(scroll, Priority.ALWAYS);
         return scroll;
     }
@@ -380,7 +500,7 @@ public class ArtworkFormView extends HBox {
         Region espaciador = new Region();
         HBox.setHgrow(espaciador, Priority.ALWAYS);
 
-        Button botonAnadir = new Button("Añadir");
+        Button botonAnadir = new Button("+ Añadir");
         botonAnadir.getStyleClass().add("boton-anadir-seccion");
         botonAnadir.setMinWidth(Region.USE_PREF_SIZE);
         botonAnadir.setOnAction(evento -> accionAnadir.run());
@@ -419,13 +539,19 @@ public class ArtworkFormView extends HBox {
         pestanasLateral.getStyleClass().add("pestanas-panel-lateral");
         pestanasLateral.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         pestanasLateral.getTabs().setAll(tabCategorias, tabFranquicias, tabTercero);
+
+        // Repartir el ancho completo del panel entre las 3 pestañas.
+        var anchoTab = Bindings.createDoubleBinding(
+                () -> Math.max(40.0, (pestanasLateral.getWidth() - 6.0) / 3.0),
+                pestanasLateral.widthProperty());
+        pestanasLateral.tabMinWidthProperty().bind(anchoTab);
+        pestanasLateral.tabMaxWidthProperty().bind(anchoTab);
         VBox.setVgrow(pestanasLateral, Priority.ALWAYS);
 
         VBox columna = new VBox(pestanasLateral);
         columna.getStyleClass().add("panel-derecho-obra");
-        columna.setMinWidth(235);
+        columna.setMinWidth(225);
         columna.setPrefWidth(295);
-        columna.setMaxWidth(320);
         columna.setMinHeight(0);
         return columna;
     }
@@ -622,6 +748,7 @@ public class ArtworkFormView extends HBox {
         botonAnadirTercero.setManaged(!esLibro);
         filtroTercero.setVisible(!esLibro);
         filtroTercero.setManaged(!esLibro);
+        cerrarEditorPlataforma();
     }
 
     // =========================================================================
@@ -850,6 +977,10 @@ public class ArtworkFormView extends HBox {
 
         for (PlatformBadge.Item item : filtrados) {
             String key = normalizar(item.name());
+            boolean estaExpandido = plataformaEnEdicion != null
+                    && plataformaEnEdicionEsJuego == esJuego
+                    && normalizar(plataformaEnEdicion).equals(key);
+
             CheckBox casilla = new CheckBox();
             casilla.setSelected(seleccion.containsKey(key));
             casilla.setAccessibleText("Seleccionar " + item.name());
@@ -862,13 +993,23 @@ public class ArtworkFormView extends HBox {
                 refrescarChipsTercero();
             });
 
+            Runnable alternarEditor = () -> {
+                if (estaExpandido) {
+                    plataformaEnEdicion = null;
+                } else {
+                    plataformaEnEdicion = item.name();
+                    plataformaEnEdicionEsJuego = esJuego;
+                }
+                refrescarListaTercera();
+            };
+
             Button botonIcono = new Button();
             botonIcono.setGraphic(PlatformBadge.createIcon(item.name(), item.image(), 22));
             botonIcono.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
             botonIcono.getStyleClass().add("boton-icono-plataforma");
-            botonIcono.setTooltip(new Tooltip("Cambiar imagen de " + item.name()));
-            botonIcono.setAccessibleText("Cambiar imagen de " + item.name());
-            botonIcono.setOnAction(evento -> abrirDialogoIconoPlataforma(item, esJuego));
+            botonIcono.setTooltip(new Tooltip(estaExpandido ? "Cerrar edición" : "Editar " + item.name()));
+            botonIcono.setAccessibleText(estaExpandido ? "Cerrar edición de " + item.name() : "Editar " + item.name());
+            botonIcono.setOnAction(evento -> alternarEditor.run());
 
             Label etiqueta = new Label(item.name());
             etiqueta.setTextOverrun(OverrunStyle.ELLIPSIS);
@@ -877,16 +1018,32 @@ public class ArtworkFormView extends HBox {
             etiqueta.setOnMouseClicked(evento -> casilla.setSelected(!casilla.isSelected()));
             HBox.setHgrow(etiqueta, Priority.ALWAYS);
 
+            Button botonEditar = new Button(estaExpandido ? "Cerrar" : "Editar");
+            botonEditar.getStyleClass().add("boton-item-editar");
+            botonEditar.setMinWidth(Region.USE_PREF_SIZE);
+            botonEditar.setAccessibleText(estaExpandido ? "Cerrar edición de " + item.name() : "Editar " + item.name());
+            botonEditar.setOnAction(evento -> alternarEditor.run());
+
             Button botonEliminar = new Button("Eliminar");
             botonEliminar.getStyleClass().addAll("boton-peligro", "boton-item-editar");
             botonEliminar.setMinWidth(Region.USE_PREF_SIZE);
             botonEliminar.setAccessibleText("Eliminar " + item.name());
             botonEliminar.setOnAction(evento -> confirmarYEliminarPlataforma(item.name(), esJuego));
 
-            HBox fila = new HBox(8, casilla, botonIcono, etiqueta, botonEliminar);
+            HBox acciones = new HBox(4, botonEditar, botonEliminar);
+            acciones.setAlignment(Pos.CENTER_RIGHT);
+            acciones.setMinWidth(Region.USE_PREF_SIZE);
+
+            HBox fila = new HBox(8, casilla, botonIcono, etiqueta, acciones);
             fila.setAlignment(Pos.CENTER_LEFT);
-            fila.getStyleClass().add("fila-checklist-item");
-            listaTerceroPane.getChildren().add(fila);
+
+            VBox tarjetaItem = new VBox(8, fila);
+            tarjetaItem.getStyleClass().add("fila-checklist-item");
+            if (estaExpandido) {
+                tarjetaItem.getStyleClass().add("fila-checklist-item-expandida");
+                tarjetaItem.getChildren().add(construirCuerpoEditorPlataforma(item, esJuego));
+            }
+            listaTerceroPane.getChildren().add(tarjetaItem);
         }
     }
 
@@ -995,90 +1152,125 @@ public class ArtworkFormView extends HBox {
                 artworkService.deleteWhereToSee(nombre);
                 dondeVerSeleccionados.remove(normalizar(nombre));
             }
+            if (plataformaEnEdicion != null && normalizar(plataformaEnEdicion).equals(normalizar(nombre))) {
+                cerrarEditorPlataforma();
+            }
             refrescarChipsTercero();
             refrescarListaTercera();
         }
     }
 
-    private void abrirDialogoIconoPlataforma(PlatformBadge.Item item, boolean esJuego) {
-        Stage dialogo = new Stage();
-        dialogo.initModality(Modality.APPLICATION_MODAL);
-        Window owner = obtenerVentana();
-        if (owner != null) {
-            dialogo.initOwner(owner);
-        }
-        dialogo.setTitle("Imagen de " + item.name());
-        dialogo.setResizable(false);
+    private void cerrarEditorPlataforma() {
+        plataformaEnEdicion = null;
+    }
 
-        Label titulo = new Label("Icono de " + item.name());
-        titulo.getStyleClass().add("subtitulo-seccion");
+    private VBox construirCuerpoEditorPlataforma(PlatformBadge.Item item, boolean esJuego) {
+        TextField campoNombre = new TextField(item.name());
+        campoNombre.setPromptText("Nombre de la plataforma");
+        campoNombre.setAccessibleText("Editar nombre de " + item.name());
+        HBox.setHgrow(campoNombre, Priority.ALWAYS);
+
+        Button botonGuardarNombre = new Button("Guardar");
+        botonGuardarNombre.getStyleClass().add("boton-principal");
+        botonGuardarNombre.getStyleClass().add("boton-item-editar");
+        botonGuardarNombre.setMinWidth(Region.USE_PREF_SIZE);
+
+        Label errorEditor = new Label();
+        errorEditor.getStyleClass().add("mensaje-error");
+        errorEditor.setWrapText(true);
+        errorEditor.setVisible(false);
+        errorEditor.setManaged(false);
+
+        Runnable guardarNombre = () -> {
+            String nuevo = campoNombre.getText() == null ? "" : campoNombre.getText().trim();
+            if (nuevo.isEmpty()) {
+                errorEditor.setText("El nombre no puede estar vacío.");
+                errorEditor.setVisible(true);
+                errorEditor.setManaged(true);
+                campoNombre.requestFocus();
+                return;
+            }
+            try {
+                String oldKey = normalizar(item.name());
+                String newKey = normalizar(nuevo);
+                if (esJuego) {
+                    GamePlatform renombrada = artworkService.renameGamePlatform(item.name(), nuevo);
+                    if (plataformasSeleccionadas.remove(oldKey) != null) {
+                        plataformasSeleccionadas.put(newKey, renombrada.getGameplatform());
+                    }
+                    plataformaEnEdicion = renombrada.getGameplatform();
+                } else {
+                    WhereToSee renombrada = artworkService.renameWhereToSee(item.name(), nuevo);
+                    if (dondeVerSeleccionados.remove(oldKey) != null) {
+                        dondeVerSeleccionados.put(newKey, renombrada.getWhereToSee());
+                    }
+                    plataformaEnEdicion = renombrada.getWhereToSee();
+                }
+                refrescarChipsTercero();
+                refrescarListaTercera();
+            } catch (IllegalArgumentException ex) {
+                errorEditor.setText(ex.getMessage());
+                errorEditor.setVisible(true);
+                errorEditor.setManaged(true);
+            }
+        };
+        campoNombre.setOnAction(evento -> guardarNombre.run());
+        botonGuardarNombre.setOnAction(evento -> guardarNombre.run());
+
+        HBox filaNombre = new HBox(6, campoNombre, botonGuardarNombre);
+        filaNombre.setAlignment(Pos.CENTER_LEFT);
 
         TextField campoUrl = new TextField();
         campoUrl.setPromptText("https://ejemplo.com/logo.png");
         campoUrl.setAccessibleText("URL directa del icono");
+        HBox.setHgrow(campoUrl, Priority.ALWAYS);
 
-        Label error = new Label();
-        error.getStyleClass().add("mensaje-error");
-        error.setWrapText(true);
-        error.setVisible(false);
-        error.setManaged(false);
+        Button botonUrl = new Button("URL");
+        botonUrl.getStyleClass().add("boton-item-editar");
+        botonUrl.setMinWidth(Region.USE_PREF_SIZE);
+        botonUrl.setOnAction(evento -> {
+            String raw = campoUrl.getText();
+            String limpia = raw == null ? "" : raw.trim();
+            if (!(limpia.startsWith("http://") || limpia.startsWith("https://"))) {
+                errorEditor.setText("Introduce una URL válida (http:// o https://).");
+                errorEditor.setVisible(true);
+                errorEditor.setManaged(true);
+                campoUrl.requestFocus();
+                return;
+            }
+            errorEditor.setVisible(false);
+            errorEditor.setManaged(false);
+            descargarIconoPlataforma(item.name(), limpia, esJuego);
+        });
+
+        HBox filaUrl = new HBox(6, campoUrl, botonUrl);
+        filaUrl.setAlignment(Pos.CENTER_LEFT);
 
         Button botonArchivo = new Button("Buscar en local");
-        Button botonUrl = new Button("Descargar URL");
-        botonUrl.getStyleClass().add("boton-principal");
-        Button botonQuitar = new Button("Quitar imagen");
-        botonQuitar.getStyleClass().add("boton-peligro");
-        botonQuitar.setDisable(item.image() == null || item.image().isBlank());
-        Button botonCerrar = new Button("Cerrar");
-        botonCerrar.setCancelButton(true);
-        botonCerrar.setOnAction(evento -> dialogo.close());
-
+        botonArchivo.getStyleClass().add("boton-item-editar");
         botonArchivo.setOnAction(evento -> {
             FileChooser chooser = new FileChooser();
             chooser.setTitle("Elegir imagen para " + item.name());
             chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter(
                     "Imágenes (*.png, *.jpg, *.jpeg, *.gif, *.webp)",
                     "*.png", "*.jpg", "*.jpeg", "*.gif", "*.webp"));
-            File file = chooser.showOpenDialog(dialogo);
-            if (file == null) {
-                return;
+            File file = chooser.showOpenDialog(obtenerVentana());
+            if (file != null) {
+                copiarIconoPlataforma(item.name(), file, esJuego);
             }
-            dialogo.close();
-            copiarIconoPlataforma(item.name(), file, esJuego);
         });
 
-        botonUrl.setOnAction(evento -> {
-            String raw = campoUrl.getText();
-            String limpia = raw == null ? "" : raw.trim();
-            if (!(limpia.startsWith("http://") || limpia.startsWith("https://"))) {
-                error.setText("Introduce una URL válida que empiece por http:// o https://.");
-                error.setVisible(true);
-                error.setManaged(true);
-                campoUrl.requestFocus();
-                return;
-            }
-            dialogo.close();
-            descargarIconoPlataforma(item.name(), limpia, esJuego);
-        });
+        Button botonQuitar = new Button("Quitar imagen");
+        botonQuitar.getStyleClass().addAll("boton-peligro", "boton-item-editar");
+        botonQuitar.setDisable(item.image() == null || item.image().isBlank());
+        botonQuitar.setOnAction(evento -> guardarIconoPlataforma(item.name(), null, esJuego));
 
-        botonQuitar.setOnAction(evento -> {
-            guardarIconoPlataforma(item.name(), null, esJuego);
-            dialogo.close();
-        });
+        HBox filaAccionesImg = new HBox(6, botonArchivo, botonQuitar);
+        filaAccionesImg.setAlignment(Pos.CENTER_LEFT);
 
-        HBox filaBotones = new HBox(8, botonArchivo, botonQuitar, botonCerrar);
-        filaBotones.setAlignment(Pos.CENTER_RIGHT);
-
-        HBox filaUrl = new HBox(8, campoUrl, botonUrl);
-        HBox.setHgrow(campoUrl, Priority.ALWAYS);
-
-        VBox contenedor = new VBox(12, titulo, filaUrl, error, filaBotones);
-        contenedor.getStyleClass().add("modal-contenedor");
-
-        Scene scene = new Scene(contenedor, 440, 175);
-        ThemeManager.apply(scene, dialogo);
-        dialogo.setScene(scene);
-        dialogo.showAndWait();
+        VBox cuerpo = new VBox(6, filaNombre, filaUrl, filaAccionesImg, errorEditor);
+        cuerpo.getStyleClass().add("editor-plataforma-desplegado");
+        return cuerpo;
     }
 
     private void copiarIconoPlataforma(String nombre, File origen, boolean esJuego) {
@@ -1227,6 +1419,7 @@ public class ArtworkFormView extends HBox {
             }
         }
 
+        imagenPreviaActual = imagen;
         if (imagen != null) {
             ImageView vista = new ImageView(imagen);
             vista.setFitWidth(ANCHO_PORTADA_PREVIA);
@@ -1234,10 +1427,14 @@ public class ArtworkFormView extends HBox {
             vista.setPreserveRatio(true);
             vista.setSmooth(true);
             contenedorPrevia.getChildren().setAll(vista);
+            botonPreviaAmpliable.setDisable(false);
+            botonPreviaAmpliable.setTooltip(new Tooltip("Ver portada ampliada"));
         } else {
             Label vacia = new Label(hayImagen ? "Sin vista previa" : "Sin imagen");
             vacia.getStyleClass().add("texto-atenuado");
             contenedorPrevia.getChildren().setAll(vacia);
+            botonPreviaAmpliable.setDisable(true);
+            botonPreviaAmpliable.setTooltip(null);
         }
 
         etiquetaRutaImagen.setText(textoRuta);

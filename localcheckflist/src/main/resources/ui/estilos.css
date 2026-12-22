@@ -118,6 +118,19 @@
     -fx-cursor: hand;
 }
 
+.pestanas-principales > .tab-header-area > .control-buttons-tab,
+.pestanas-principales > .tab-header-area > .control-buttons-tab > .container,
+.pestanas-principales > .tab-header-area > .control-buttons-tab > .container > .tab-down-button,
+.pestanas-panel-lateral > .tab-header-area > .control-buttons-tab,
+.pestanas-panel-lateral > .tab-header-area > .control-buttons-tab > .container,
+.pestanas-panel-lateral > .tab-header-area > .control-buttons-tab > .container > .tab-down-button {
+    -fx-min-width: 0;
+    -fx-pref-width: 0;
+    -fx-max-width: 0;
+    -fx-padding: 0;
+    visibility: hidden;
+}
+
 .pestanas-principales > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
     -fx-text-fill: -fx-texto-atenuado-color;
     -fx-font-size: 14px;
@@ -1605,9 +1618,39 @@
    Formulario de obra en 3 columnas verticales
    ========================================================================== */
 
-.obra-form-tres-columnas {
-    -fx-padding: 16 20 18 20;
+.obra-form-split {
     -fx-background-color: -fx-fondo-color;
+    -fx-padding: 12 16 14 16;
+}
+
+.obra-form-split > .split-pane-divider {
+    -fx-background-color: transparent;
+    -fx-padding: 0 5 0 5;
+    -fx-cursor: h-resize;
+}
+
+.obra-form-split > .split-pane-divider:hover,
+.obra-form-split > .split-pane-divider:pressed {
+    -fx-background-color: -fx-borde-color;
+    -fx-background-radius: 3;
+}
+
+.obra-form-columna-izq {
+    -fx-padding: 0 2 0 0;
+}
+
+.obra-form-columna-centro {
+    -fx-padding: 0 2 0 2;
+}
+
+.fila-checklist-item-expandida {
+    -fx-border-color: -fx-acento-color;
+}
+
+.editor-plataforma-desplegado {
+    -fx-border-color: -fx-borde-color transparent transparent transparent;
+    -fx-border-width: 1 0 0 0;
+    -fx-padding: 8 0 2 0;
 }
 
 .vista-previa-portada {
@@ -1670,14 +1713,19 @@
     -fx-background-radius: 0;
     -fx-border-color: transparent;
     -fx-border-width: 0;
-    -fx-padding: 8 10 8 10;
+    -fx-padding: 8 0 8 0;
     -fx-cursor: hand;
+}
+
+.pestanas-panel-lateral > .tab-header-area > .headers-region > .tab > .tab-container {
+    -fx-alignment: center;
 }
 
 .pestanas-panel-lateral > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
     -fx-text-fill: -fx-texto-atenuado-color;
     -fx-font-size: 12.5px;
     -fx-font-weight: normal;
+    -fx-alignment: center;
 }
 
 .pestanas-panel-lateral > .tab-header-area > .headers-region > .tab:hover {
