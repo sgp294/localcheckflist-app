@@ -10,13 +10,7 @@ import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
-import com.checkflist.model.AudioVisual;
-import com.checkflist.model.Book;
-import com.checkflist.model.BookFormat;
-import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewState;
-import com.checkflist.model.Videogame;
-import com.checkflist.model.WhereToSee;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.RepeatAction;
 import com.checkflist.service.ReviewRecord;
@@ -36,7 +30,6 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -234,8 +227,6 @@ public class RecordFormView extends BorderPane {
             envoltura.getStyleClass().add("ficha-envoltura");
             setCenter(envoltura);
         }
-
-        validarBloqueoPendiente();
     }
 
     private VBox construirColumnaObras() {
@@ -329,14 +320,31 @@ public class RecordFormView extends BorderPane {
 
         selectorEstado.setFullWidth(true);
         selectorEstado.setOnChange(() -> {
-            ocultarErrorSiNoBloqueado();
-            if (registroExistente == null) {
-                ajustarFechasPorDefectoSiVacias(selectorEstado.getState());
+            ocultarError();
+            ReviewState nuevoEstado = selectorEstado.getState();
+            String hoy = LocalDate.now().toString();
+            if (nuevoEstado == ReviewState.PENDING || nuevoEstado == ReviewState.WATCHING) {
+                campoFin.setDateValue("");
+                if (nuevoEstado == ReviewState.WATCHING && campoInicio.getDateValue().isEmpty()) {
+                    campoInicio.setDateValue(hoy);
+                }
+            } else if (campoFin.getDateValue().isEmpty()) {
+                campoFin.setDateValue(hoy);
             }
         });
-        campoInicio.setOnChange(this::ocultarErrorSiNoBloqueado);
-        campoFin.setOnChange(this::ocultarErrorSiNoBloqueado);
-        selectorValoracion.setOnChange(this::ocultarErrorSiNoBloqueado);
+        campoInicio.setOnChange(() -> {
+            ocultarError();
+            if (!campoInicio.getDateValue().isEmpty() && campoFin.getDateValue().isEmpty()) {
+                selectorEstado.setState(ReviewState.WATCHING);
+            }
+        });
+        campoFin.setOnChange(() -> {
+            ocultarError();
+            if (!campoFin.getDateValue().isEmpty()) {
+                selectorEstado.setState(ReviewState.DONE);
+            }
+        });
+        selectorValoracion.setOnChange(this::ocultarError);
 
         GridPane rejillaFechas = new GridPane();
         rejillaFechas.setHgap(16);
@@ -404,7 +412,11 @@ public class RecordFormView extends BorderPane {
     private void recargarObras(Integer idASeleccionar) {
         todasLasObras.clear();
         if (artworkService != null) {
-            todasLasObras.addAll(artworkService.listAll());
+            for (Artwork obra : artworkService.listAll()) {
+                if (!reviewService.isCurrentlyPending(obra.getArtworkId())) {
+                    todasLasObras.add(obra);
+                }
+            }
         }
         if (idASeleccionar != null) {
             obraSeleccionada = todasLasObras.stream()
@@ -420,7 +432,6 @@ public class RecordFormView extends BorderPane {
         }
         actualizarCampoObraElegida();
         renderizarListaObras();
-        validarBloqueoPendiente();
     }
 
     private void renderizarListaObras() {
@@ -500,15 +511,6 @@ public class RecordFormView extends BorderPane {
         columnaInfo.setMinWidth(0);
         HBox.setHgrow(columnaInfo, Priority.ALWAYS);
 
-        // Fila c: Dónde ver, plataforma o formato del libro (icono + nombre)
-        List<Node> capsulas = buildOriginPills(obra);
-        if (!capsulas.isEmpty()) {
-            FlowPane filaPlataformas = new FlowPane(5, 5);
-            filaPlataformas.setAlignment(Pos.CENTER_LEFT);
-            filaPlataformas.getChildren().setAll(capsulas);
-            columnaInfo.getChildren().add(filaPlataformas);
-        }
-
         HBox item = new HBox(10, portada, columnaInfo);
         item.setAlignment(Pos.TOP_LEFT);
         item.getStyleClass().add("obra-lista-item");
@@ -521,7 +523,7 @@ public class RecordFormView extends BorderPane {
             obraSeleccionada = obra;
             actualizarCampoObraElegida();
             renderizarListaObras();
-            validarBloqueoPendiente();
+            ocultarError();
         };
 
         item.setOnMouseClicked(evento -> seleccionar.run());
@@ -532,30 +534,6 @@ public class RecordFormView extends BorderPane {
             }
         });
         return item;
-    }
-
-    private List<Node> buildOriginPills(Artwork artwork) {
-        List<Node> nodes = new ArrayList<>();
-        if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
-            for (WhereToSee service : audioVisual.getWhereToSee()) {
-                if (service != null && service.getWhereToSee() != null && !service.getWhereToSee().isBlank()) {
-                    nodes.add(PlatformBadge.createPill(service.getWhereToSee(), service.getImage()));
-                }
-            }
-        } else if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
-            for (GamePlatform platform : videogame.getPlatform()) {
-                if (platform != null && platform.getGameplatform() != null && !platform.getGameplatform().isBlank()) {
-                    nodes.add(PlatformBadge.createPill(platform.getGameplatform(), platform.getImage()));
-                }
-            }
-        } else if (artwork instanceof Book book && book.getFormats() != null) {
-            for (BookFormat format : book.getFormats()) {
-                if (format != null) {
-                    nodes.add(PlatformBadge.createBookFormatPill(format));
-                }
-            }
-        }
-        return nodes;
     }
 
     private void actualizarCampoObraElegida() {
@@ -585,48 +563,6 @@ public class RecordFormView extends BorderPane {
         }
     }
 
-    private void ajustarFechasPorDefectoSiVacias(ReviewState nuevoEstado) {
-        String hoy = LocalDate.now().toString();
-        if (nuevoEstado == ReviewState.WATCHING && campoInicio.getDateValue().isEmpty()) {
-            campoInicio.setDateValue(hoy);
-        } else if (nuevoEstado == ReviewState.DONE && campoFin.getDateValue().isEmpty()) {
-            campoFin.setDateValue(hoy);
-        }
-    }
-
-    private boolean estaBloqueadoPorPendiente() {
-        return registroExistente == null
-                && obraSeleccionada != null
-                && reviewService.isCurrentlyPending(obraSeleccionada.getArtworkId());
-    }
-
-    private void validarBloqueoPendiente() {
-        if (registroExistente != null) {
-            botonGuardar.setDisable(false);
-            return;
-        }
-        if (obraSeleccionada == null) {
-            botonGuardar.setDisable(false);
-            ocultarError();
-            return;
-        }
-        if (estaBloqueadoPorPendiente()) {
-            botonGuardar.setDisable(true);
-            mostrarError(
-                    "Esta obra ya tiene un registro pendiente o en curso. Edítalo desde su ficha antes de añadir otro.",
-                    null);
-        } else {
-            botonGuardar.setDisable(false);
-            ocultarError();
-        }
-    }
-
-    private void ocultarErrorSiNoBloqueado() {
-        if (!estaBloqueadoPorPendiente()) {
-            ocultarError();
-        }
-    }
-
     private VBox crearGrupoCampo(String textoEtiqueta, Node contenido, Node nodoDestinoEtiqueta) {
         Label etiqueta = new Label(textoEtiqueta);
         etiqueta.getStyleClass().add("etiqueta-campo");
@@ -637,12 +573,6 @@ public class RecordFormView extends BorderPane {
     private void guardar() {
         if (obraSeleccionada == null) {
             mostrarError("Elige una obra de la lista de la izquierda o pulsa «Añadir obra».", campoBuscarObra);
-            return;
-        }
-        if (estaBloqueadoPorPendiente()) {
-            mostrarError(
-                    "Esta obra ya tiene un registro pendiente o en curso. Edítalo desde su ficha antes de añadir otro.",
-                    null);
             return;
         }
 

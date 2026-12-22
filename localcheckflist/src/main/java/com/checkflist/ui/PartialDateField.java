@@ -29,7 +29,7 @@ public class PartialDateField extends VBox {
         FULL_DAY("Día completo"),
         MONTH_ONLY("Solo mes"),
         YEAR_ONLY("Solo año"),
-        UNKNOWN("No lo recuerdo");
+        UNKNOWN("Sin fecha");
 
         private final String label;
 
@@ -62,7 +62,7 @@ public class PartialDateField extends VBox {
     private Runnable onChange;
     private boolean actualizando;
 
-    /** Crea un selector de fecha parcial inicializado en «No lo recuerdo». */
+    /** Crea un selector de fecha parcial inicializado en «Sin fecha». */
     public PartialDateField() {
         super(6);
         getStyleClass().add("campo-fecha-parcial");
@@ -149,9 +149,13 @@ public class PartialDateField extends VBox {
 
     private void actualizarControlesPorPrecision(Precision precision, boolean precargarSiVacio) {
         contenedorValor.getChildren().clear();
-        if (precision == null) {
+        if (precision == null || precision == Precision.UNKNOWN) {
+            contenedorValor.setVisible(false);
+            contenedorValor.setManaged(false);
             return;
         }
+        contenedorValor.setVisible(true);
+        contenedorValor.setManaged(true);
         LocalDate hoy = LocalDate.now();
         switch (precision) {
             case FULL_DAY -> {
@@ -186,7 +190,8 @@ public class PartialDateField extends VBox {
                 campoAnio.setPromptText("Ej.: 2024");
                 contenedorValor.getChildren().add(campoAnio);
             }
-            case UNKNOWN -> contenedorValor.getChildren().add(etiquetaSinFecha);
+            case UNKNOWN -> {
+            }
         }
     }
 

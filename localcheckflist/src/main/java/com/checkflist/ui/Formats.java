@@ -225,13 +225,13 @@ public final class Formats {
      */
     public static String formatRecordDateRange(ReviewRecord record) {
         if (record == null) {
-            return "Sin fechas (no lo recuerdo)";
+            return "Sin fecha";
         }
         String begin = formatPartialDate(record.beginDate(), "");
         String end = formatPartialDate(record.endDate(), "");
 
         if (begin.isEmpty() && end.isEmpty()) {
-            return "Sin fechas (no lo recuerdo)";
+            return "Sin fecha";
         }
         if (!begin.isEmpty() && !end.isEmpty()) {
             return begin.equals(end) ? begin : begin + " – " + end;

@@ -78,6 +78,7 @@ public class DetailView extends StackPane {
 
     private Artwork obraActual;
     private Integer registroSeleccionadoId;
+    private boolean editandoRegistroCompletado;
 
     /**
      * Crea la vista integrada maestro-detalle para la obra indicada.
@@ -408,6 +409,7 @@ public class DetailView extends StackPane {
         item.setOnAction(evento -> {
             if (registroSeleccionadoId == null || registroSeleccionadoId != registro.id()) {
                 registroSeleccionadoId = registro.id();
+                editandoRegistroCompletado = false;
                 List<ReviewRecord> actuales = reviewService.listByArtwork(artworkId);
                 Optional<ReviewRecord> activo = reviewService.getActivePendingRecord(artworkId);
                 actualizarListaRegistros(actuales);
@@ -441,6 +443,7 @@ public class DetailView extends StackPane {
         }
 
         ReviewRecord registro = seleccionadoOpt.get();
+        boolean bloqueado = registro.state() == ReviewState.DONE && !editandoRegistroCompletado;
         String tituloTexto = switch (registro.state()) {
             case WATCHING -> "Registro en curso";
             case PENDING -> "Registro pendiente";
@@ -452,15 +455,19 @@ public class DetailView extends StackPane {
         StateSelector selectorEstado = new StateSelector();
         selectorEstado.setFullWidth(true);
         selectorEstado.setState(registro.state());
+        selectorEstado.setDisable(bloqueado);
 
         PartialDateField campoInicio = new PartialDateField();
         campoInicio.setDateValue(registro.beginDate());
+        campoInicio.setDisable(bloqueado);
 
         PartialDateField campoFin = new PartialDateField();
         campoFin.setDateValue(registro.endDate());
+        campoFin.setDisable(bloqueado);
 
         StarRatingControl selectorValoracion = new StarRatingControl();
         selectorValoracion.setRating(registro.rating());
+        selectorValoracion.setReadOnly(bloqueado);
         selectorValoracion.setAlignment(Pos.CENTER);
         selectorValoracion.setMaxWidth(Double.MAX_VALUE);
 
@@ -468,6 +475,8 @@ public class DetailView extends StackPane {
         areaResena.setPrefRowCount(3);
         areaResena.setMinHeight(56);
         areaResena.setWrapText(true);
+        areaResena.setEditable(!bloqueado);
+        areaResena.setFocusTraversable(!bloqueado);
         areaResena.setPromptText("Escribe tu reseña o notas personales (opcional)");
         VBox.setVgrow(areaResena, Priority.ALWAYS);
 
@@ -482,15 +491,29 @@ public class DetailView extends StackPane {
 
         selectorEstado.setOnChange(() -> {
             ocultarError(errorPanel);
+            ReviewState nuevoEstado = selectorEstado.getState();
             String hoy = LocalDate.now().toString();
-            if (selectorEstado.getState() == ReviewState.WATCHING && campoInicio.getDateValue().isEmpty()) {
-                campoInicio.setDateValue(hoy);
-            } else if (selectorEstado.getState() == ReviewState.DONE && campoFin.getDateValue().isEmpty()) {
+            if (nuevoEstado == ReviewState.PENDING || nuevoEstado == ReviewState.WATCHING) {
+                campoFin.setDateValue("");
+                if (nuevoEstado == ReviewState.WATCHING && campoInicio.getDateValue().isEmpty()) {
+                    campoInicio.setDateValue(hoy);
+                }
+            } else if (campoFin.getDateValue().isEmpty()) {
                 campoFin.setDateValue(hoy);
             }
         });
-        campoInicio.setOnChange(() -> ocultarError(errorPanel));
-        campoFin.setOnChange(() -> ocultarError(errorPanel));
+        campoInicio.setOnChange(() -> {
+            ocultarError(errorPanel);
+            if (!campoInicio.getDateValue().isEmpty() && campoFin.getDateValue().isEmpty()) {
+                selectorEstado.setState(ReviewState.WATCHING);
+            }
+        });
+        campoFin.setOnChange(() -> {
+            ocultarError(errorPanel);
+            if (!campoFin.getDateValue().isEmpty()) {
+                selectorEstado.setState(ReviewState.DONE);
+            }
+        });
         selectorValoracion.setOnChange(() -> ocultarError(errorPanel));
 
         GridPane rejillaFechas = new GridPane();
@@ -510,58 +533,80 @@ public class DetailView extends StackPane {
         botonBorrar.setOnAction(evento -> {
             reviewService.delete(registro.id());
             registroSeleccionadoId = null;
+            editandoRegistroCompletado = false;
             refrescar();
         });
 
         Region espaciador = new Region();
         HBox.setHgrow(espaciador, Priority.ALWAYS);
 
-        Button botonGuardar = new Button("Guardar cambios");
-        botonGuardar.getStyleClass().add("boton-principal");
-        botonGuardar.setOnAction(evento -> {
-            ocultarError(errorPanel);
-            ReviewState nuevoEstado = selectorEstado.getState();
-            boolean pasaAPendiente = nuevoEstado == ReviewState.PENDING || nuevoEstado == ReviewState.WATCHING;
-            if (pasaAPendiente
-                    && registroActivoOpt.isPresent()
-                    && registroActivoOpt.get().id() != registro.id()) {
-                mostrarError(
-                        errorPanel,
-                        "Ya existe otro registro pendiente o en curso en esta obra. Complétalo o bórralo antes.",
-                        selectorEstado.getFocusControl());
-                return;
-            }
-            Optional<String> errInicio = campoInicio.validate("la fecha de inicio");
-            if (errInicio.isPresent()) {
-                mostrarError(errorPanel, errInicio.get(), campoInicio.getFocusControl());
-                return;
-            }
-            Optional<String> errFin = campoFin.validate("la fecha de fin");
-            if (errFin.isPresent()) {
-                mostrarError(errorPanel, errFin.get(), campoFin.getFocusControl());
-                return;
-            }
-            Optional<LocalDate> inicioFull = campoInicio.getFullDate();
-            Optional<LocalDate> finFull = campoFin.getFullDate();
-            if (inicioFull.isPresent() && finFull.isPresent() && finFull.get().isBefore(inicioFull.get())) {
-                mostrarError(errorPanel, "La fecha de fin no puede ser anterior a la de inicio.",
-                        campoFin.getFocusControl());
-                return;
-            }
-
-            reviewService.update(
-                    registro.id(),
-                    nuevoEstado,
-                    campoInicio.getDateValue(),
-                    campoFin.getDateValue(),
-                    selectorValoracion.getRating(),
-                    areaResena.getText() == null ? "" : areaResena.getText().trim());
-            registroSeleccionadoId = registro.id();
-            refrescar();
-        });
-
-        HBox filaBotones = new HBox(8, botonBorrar, espaciador, botonGuardar);
+        HBox filaBotones = new HBox(8, botonBorrar, espaciador);
         filaBotones.setAlignment(Pos.CENTER_LEFT);
+
+        if (bloqueado) {
+            Button botonEditar = new Button("Editar");
+            botonEditar.getStyleClass().add("boton-principal");
+            botonEditar.setOnAction(evento -> {
+                editandoRegistroCompletado = true;
+                actualizarPanelRegistroSeleccionado(registros, registroActivoOpt);
+            });
+            filaBotones.getChildren().add(botonEditar);
+        } else {
+            if (editandoRegistroCompletado) {
+                Button botonCancelar = new Button("Cancelar");
+                botonCancelar.setOnAction(evento -> {
+                    editandoRegistroCompletado = false;
+                    actualizarPanelRegistroSeleccionado(registros, registroActivoOpt);
+                });
+                filaBotones.getChildren().add(botonCancelar);
+            }
+
+            Button botonGuardar = new Button("Guardar cambios");
+            botonGuardar.getStyleClass().add("boton-principal");
+            botonGuardar.setOnAction(evento -> {
+                ocultarError(errorPanel);
+                ReviewState nuevoEstado = selectorEstado.getState();
+                boolean pasaAPendiente = nuevoEstado == ReviewState.PENDING || nuevoEstado == ReviewState.WATCHING;
+                if (pasaAPendiente
+                        && registroActivoOpt.isPresent()
+                        && registroActivoOpt.get().id() != registro.id()) {
+                    mostrarError(
+                            errorPanel,
+                            "Ya existe otro registro pendiente o en curso en esta obra. Complétalo o bórralo antes.",
+                            selectorEstado.getFocusControl());
+                    return;
+                }
+                Optional<String> errInicio = campoInicio.validate("la fecha de inicio");
+                if (errInicio.isPresent()) {
+                    mostrarError(errorPanel, errInicio.get(), campoInicio.getFocusControl());
+                    return;
+                }
+                Optional<String> errFin = campoFin.validate("la fecha de fin");
+                if (errFin.isPresent()) {
+                    mostrarError(errorPanel, errFin.get(), campoFin.getFocusControl());
+                    return;
+                }
+                Optional<LocalDate> inicioFull = campoInicio.getFullDate();
+                Optional<LocalDate> finFull = campoFin.getFullDate();
+                if (inicioFull.isPresent() && finFull.isPresent() && finFull.get().isBefore(inicioFull.get())) {
+                    mostrarError(errorPanel, "La fecha de fin no puede ser anterior a la de inicio.",
+                            campoFin.getFocusControl());
+                    return;
+                }
+
+                reviewService.update(
+                        registro.id(),
+                        nuevoEstado,
+                        campoInicio.getDateValue(),
+                        campoFin.getDateValue(),
+                        selectorValoracion.getRating(),
+                        areaResena.getText() == null ? "" : areaResena.getText().trim());
+                registroSeleccionadoId = registro.id();
+                editandoRegistroCompletado = false;
+                refrescar();
+            });
+            filaBotones.getChildren().add(botonGuardar);
+        }
 
         VBox panel = new VBox(10,
                 tituloPanel,

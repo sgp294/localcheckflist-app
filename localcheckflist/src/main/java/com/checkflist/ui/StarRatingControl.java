@@ -33,6 +33,7 @@ public class StarRatingControl extends HBox {
 
     private Integer rating;
     private Integer previewRating;
+    private boolean readOnly;
     private Runnable onChange;
 
     /** Crea un control de valoración sin puntuación inicial. */
@@ -51,6 +52,9 @@ public class StarRatingControl extends HBox {
         }
 
         filaEstrellas.setOnMouseExited(evento -> {
+            if (readOnly) {
+                return;
+            }
             previewRating = null;
             actualizarVista();
         });
@@ -99,11 +103,17 @@ public class StarRatingControl extends HBox {
         ranura.setMaxSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
 
         ranura.setOnMouseMoved((MouseEvent evento) -> {
+            if (readOnly) {
+                return;
+            }
             previewRating = calcularPuntuacion(indice, evento.getX(), ranura.getWidth());
             actualizarVista();
         });
 
         ranura.setOnMouseClicked((MouseEvent evento) -> {
+            if (readOnly) {
+                return;
+            }
             filaEstrellas.requestFocus();
             int seleccionada = calcularPuntuacion(indice, evento.getX(), ranura.getWidth());
             if (rating != null && rating == seleccionada) {
@@ -125,6 +135,9 @@ public class StarRatingControl extends HBox {
     }
 
     private void manejarTeclado(KeyEvent evento) {
+        if (readOnly) {
+            return;
+        }
         KeyCode codigo = evento.getCode();
         switch (codigo) {
             case RIGHT, UP -> {
@@ -199,13 +212,21 @@ public class StarRatingControl extends HBox {
             }
         }
 
-        boolean hayValoracion = rating != null;
+        boolean hayValoracion = rating != null && !readOnly;
         botonQuitar.setVisible(hayValoracion);
         botonQuitar.setManaged(hayValoracion);
 
         filaEstrellas.setAccessibleText(rating == null
                 ? "Valoración: sin valorar"
                 : "Valoración: " + rating + " de 10");
+    }
+
+    /** Activa o desactiva el modo de solo lectura manteniendo las estrellas visibles. */
+    public void setReadOnly(boolean readOnly) {
+        this.readOnly = readOnly;
+        this.previewRating = null;
+        filaEstrellas.setFocusTraversable(!readOnly);
+        actualizarVista();
     }
 
     /** Devuelve la valoración seleccionada (1..10) o {@code null} si está sin valorar. */
