@@ -3,10 +3,10 @@ package com.checkflist.ui;
 import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 
 import com.checkflist.model.ArtworkType;
 import com.checkflist.service.CoverSearchService;
@@ -15,7 +15,6 @@ import com.checkflist.service.WebCoverResult;
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
@@ -24,128 +23,96 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import javafx.scene.input.KeyCode;
-import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
-import javafx.stage.Modality;
-import javafx.stage.Stage;
-import javafx.stage.Window;
 
 /**
- * Diálogo modal para buscar portadas en internet (o pegar una URL directa),
- * previsualizar miniaturas de forma asíncrona mediante {@link CoverSearchService}
- * y seleccionar una para guardarla localmente en {@code covers/}.
+ * Panel integrado en la columna izquierda del formulario de obra para buscar
+ * portadas en internet (o pegar una URL directa) y previsualizar miniaturas de
+ * forma asíncrona sin abrir una ventana modal.
  */
-public final class CoverSearchDialog extends Stage {
+public class CoverSearchPane extends VBox {
 
-    private static final double ANCHO_MINIATURA = 110;
-    private static final double ALTO_MINIATURA = 158;
+    private static final double ANCHO_MINIATURA = 98;
+    private static final double ALTO_MINIATURA = 142;
     private static final int HILOS_MINIATURAS = 4;
     private static final String FUENTE_URL_DIRECTA = "URL directa";
 
     private final CoverSearchService searchService;
-    private final ArtworkType artworkType;
+    private final BiConsumer<WebCoverResult, Image> alSeleccionar;
 
     private final TextField campoBusqueda = new TextField();
     private final Button botonBuscar = new Button("Buscar");
     private final Label etiquetaEstado = new Label();
-    private final FlowPane cuadriculaResultados = new FlowPane(12, 12);
-    private final Button botonUsar = new Button("Usar portada");
+    private final FlowPane cuadriculaResultados = new FlowPane(8, 8);
 
+    private ArtworkType artworkType = ArtworkType.FILM;
     private Task<List<WebCoverResult>> tareaActual;
     private ExecutorService executorMiniaturas;
     private int generacionBusqueda;
     private String ultimaConsulta = "";
-    private boolean cerrado;
-
     private Button tarjetaSeleccionada;
-    private WebCoverResult resultadoSeleccionado;
-    private WebCoverResult resultadoConfirmado;
 
     /**
-     * Crea el diálogo de búsqueda de portadas.
+     * Crea el panel de búsqueda integrada, inicialmente oculto.
      *
-     * @param owner ventana propietaria
-     * @param searchService servicio de búsqueda de portadas
-     * @param artworkType tipo de obra para priorizar fuentes adecuadas
-     * @param initialQuery título inicial para buscar automáticamente
+     * @param searchService servicio público de búsqueda de portadas
+     * @param alSeleccionar callback invocado al elegir una miniatura
      */
-    public CoverSearchDialog(
-            Window owner,
+    public CoverSearchPane(
             CoverSearchService searchService,
-            ArtworkType artworkType,
-            String initialQuery) {
+            BiConsumer<WebCoverResult, Image> alSeleccionar) {
+        super(8);
         this.searchService = Objects.requireNonNull(searchService, "El servicio de búsqueda es obligatorio");
-        this.artworkType = artworkType == null ? ArtworkType.FILM : artworkType;
+        this.alSeleccionar = Objects.requireNonNull(alSeleccionar, "El callback de selección es obligatorio");
 
-        initModality(Modality.APPLICATION_MODAL);
-        if (owner != null) {
-            initOwner(owner);
-        }
-        setTitle("Buscar portada en internet");
-        setMinWidth(560);
-        setMinHeight(440);
+        getStyleClass().addAll("formulario-panel", "panel-busqueda-web-integrado");
+        setVisible(false);
+        setManaged(false);
+        setMinHeight(0);
 
-        BorderPane raiz = construirEstructura(initialQuery);
-        Scene scene = new Scene(raiz, 680, 560);
-        ThemeManager.apply(scene, this);
-
-        scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
-            if (evento.getCode() == KeyCode.ESCAPE) {
-                evento.consume();
-                cerrarDialogo();
-            }
-        });
-
-        setOnCloseRequest(evento -> {
-            cerrado = true;
-            cancelarTrabajoEnCurso();
-        });
-        setScene(scene);
-
-        if (initialQuery != null && !initialQuery.isBlank()) {
-            ejecutarBusqueda();
-        } else {
-            mostrarEstado("Escribe un título (o su título original en inglés) o pega una URL directa de imagen y pulsa «Buscar».", false);
-        }
+        construirEstructura();
     }
 
-    /** Muestra el diálogo y devuelve la portada seleccionada si se confirmó. */
-    public Optional<WebCoverResult> showAndReturn() {
-        showAndWait();
-        return Optional.ofNullable(resultadoConfirmado);
-    }
+    private void construirEstructura() {
+        Label titulo = new Label("Buscar en internet");
+        titulo.getStyleClass().add("subtitulo-seccion");
+        titulo.setMinWidth(0);
 
-    private BorderPane construirEstructura(String initialQuery) {
-        Label encabezado = new Label("Buscar portada en internet");
-        encabezado.getStyleClass().add("titulo-modal");
+        Region espaciador = new Region();
+        HBox.setHgrow(espaciador, Priority.ALWAYS);
 
-        campoBusqueda.setPromptText("Buscar por título o pegar URL de imagen");
+        Button botonCerrar = new Button("Cerrar");
+        botonCerrar.getStyleClass().add("boton-item-editar");
+        botonCerrar.setMinWidth(Region.USE_PREF_SIZE);
+        botonCerrar.setAccessibleText("Cerrar búsqueda de portadas");
+        botonCerrar.setOnAction(evento -> cerrar());
+
+        HBox cabecera = new HBox(8, titulo, espaciador, botonCerrar);
+        cabecera.setAlignment(Pos.CENTER_LEFT);
+
+        campoBusqueda.setPromptText("Título o URL de imagen");
         campoBusqueda.setAccessibleText("Buscar portada por título o URL");
-        campoBusqueda.setText(initialQuery == null ? "" : initialQuery.trim());
+        campoBusqueda.setOnAction(evento -> ejecutarBusqueda());
         HBox.setHgrow(campoBusqueda, Priority.ALWAYS);
 
         botonBuscar.getStyleClass().add("boton-principal");
-        botonBuscar.setDefaultButton(true);
+        botonBuscar.setMinWidth(Region.USE_PREF_SIZE);
         botonBuscar.setOnAction(evento -> ejecutarBusqueda());
 
-        HBox filaBusqueda = new HBox(8, campoBusqueda, botonBuscar);
+        HBox filaBusqueda = new HBox(6, campoBusqueda, botonBuscar);
         filaBusqueda.setAlignment(Pos.CENTER_LEFT);
 
         etiquetaEstado.setWrapText(true);
         etiquetaEstado.getStyleClass().add("texto-atenuado");
 
-        VBox cabecera = new VBox(10, encabezado, filaBusqueda, etiquetaEstado);
-        cabecera.getStyleClass().add("modal-contenedor");
-
-        cuadriculaResultados.setAlignment(Pos.TOP_LEFT);
-        cuadriculaResultados.getStyleClass().add("cuadricula-portadas-web");
+        cuadriculaResultados.setAlignment(Pos.TOP_CENTER);
+        cuadriculaResultados.getStyleClass().add("cuadricula-portadas-integrada");
 
         ScrollPane scroll = new ScrollPane(cuadriculaResultados);
         scroll.setFitToWidth(true);
@@ -153,24 +120,60 @@ public final class CoverSearchDialog extends Stage {
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         scroll.getStyleClass().add("zona-desplazamiento");
+        scroll.setMinHeight(120);
+        VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        Button botonCancelar = new Button("Cancelar");
-        botonCancelar.setCancelButton(true);
-        botonCancelar.setOnAction(evento -> cerrarDialogo());
+        getChildren().addAll(cabecera, filaBusqueda, etiquetaEstado, scroll);
+    }
 
-        botonUsar.getStyleClass().add("boton-principal");
-        botonUsar.setDisable(true);
-        botonUsar.setOnAction(evento -> confirmarSeleccion());
+    /** Abre el panel y lanza automáticamente la búsqueda si hay texto inicial. */
+    public void abrir(ArtworkType tipo, String consultaInicial) {
+        this.artworkType = tipo == null ? ArtworkType.FILM : tipo;
+        String texto = consultaInicial == null ? "" : consultaInicial.trim();
+        campoBusqueda.setText(texto);
 
-        HBox pie = new HBox(10, botonCancelar, botonUsar);
-        pie.setAlignment(Pos.CENTER_RIGHT);
-        pie.getStyleClass().add("ficha-pie");
+        setVisible(true);
+        setManaged(true);
 
-        BorderPane raiz = new BorderPane();
-        raiz.setTop(cabecera);
-        raiz.setCenter(scroll);
-        raiz.setBottom(pie);
-        return raiz;
+        if (!texto.isEmpty()) {
+            ejecutarBusqueda();
+        } else {
+            cancelar();
+            limpiarResultados();
+            mostrarEstado("Escribe un título o pega una URL de imagen.", false);
+            campoBusqueda.requestFocus();
+        }
+    }
+
+    /** Actualiza el tipo de obra usado en futuras búsquedas sin cerrar el panel. */
+    public void setArtworkType(ArtworkType tipo) {
+        this.artworkType = tipo == null ? ArtworkType.FILM : tipo;
+    }
+
+    /** Cierra el panel y detiene cualquier petición de red o carga de miniaturas. */
+    public void cerrar() {
+        cancelar();
+        setVisible(false);
+        setManaged(false);
+    }
+
+    /** Indica si el panel integrado de búsqueda está visible. */
+    public boolean estaAbierto() {
+        return isVisible();
+    }
+
+    /** Cancela tareas de búsqueda y descargas de miniaturas en curso. */
+    public void cancelar() {
+        generacionBusqueda++;
+        if (tareaActual != null) {
+            tareaActual.cancel(true);
+            tareaActual = null;
+        }
+        if (executorMiniaturas != null) {
+            executorMiniaturas.shutdownNow();
+            executorMiniaturas = null;
+        }
+        botonBuscar.setDisable(false);
     }
 
     private void ejecutarBusqueda() {
@@ -182,7 +185,7 @@ public final class CoverSearchDialog extends Stage {
         }
 
         ultimaConsulta = consulta.trim();
-        cancelarTrabajoEnCurso();
+        cancelar();
         limpiarResultados();
         int generacion = ++generacionBusqueda;
 
@@ -198,7 +201,7 @@ public final class CoverSearchDialog extends Stage {
         tareaActual = tarea;
 
         tarea.setOnSucceeded(evento -> {
-            if (cerrado || tareaActual != tarea || generacion != generacionBusqueda) {
+            if (tareaActual != tarea || generacion != generacionBusqueda) {
                 return;
             }
             botonBuscar.setDisable(false);
@@ -212,14 +215,14 @@ public final class CoverSearchDialog extends Stage {
         });
 
         tarea.setOnFailed(evento -> {
-            if (cerrado || tareaActual != tarea || generacion != generacionBusqueda) {
+            if (tareaActual != tarea || generacion != generacionBusqueda) {
                 return;
             }
             botonBuscar.setDisable(false);
-            mostrarEstado("No se pudo conectar para buscar portadas. Revisa tu conexión o pega una URL directa.", true);
+            mostrarEstado("No se pudo conectar. Revisa tu conexión o pega una URL directa.", true);
         });
 
-        Thread hilo = new Thread(tarea, "busqueda-portadas");
+        Thread hilo = new Thread(tarea, "busqueda-portadas-panel");
         hilo.setDaemon(true);
         hilo.start();
     }
@@ -241,8 +244,8 @@ public final class CoverSearchDialog extends Stage {
         contenedorImg.getStyleClass().add("portada-obra");
 
         Rectangle clip = new Rectangle(ANCHO_MINIATURA, ALTO_MINIATURA);
-        clip.setArcWidth(10);
-        clip.setArcHeight(10);
+        clip.setArcWidth(8);
+        clip.setArcHeight(8);
         contenedorImg.setClip(clip);
 
         Label placeholder = new Label("Cargando…");
@@ -253,7 +256,7 @@ public final class CoverSearchDialog extends Stage {
         titulo.getStyleClass().add("tarjeta-portada-titulo");
         titulo.setWrapText(true);
         titulo.setTextOverrun(OverrunStyle.ELLIPSIS);
-        titulo.setMaxHeight(36);
+        titulo.setMaxHeight(32);
         titulo.setMaxWidth(ANCHO_MINIATURA);
 
         Label fuente = new Label(resultado.source());
@@ -261,7 +264,7 @@ public final class CoverSearchDialog extends Stage {
         fuente.setTextOverrun(OverrunStyle.ELLIPSIS);
         fuente.setMaxWidth(ANCHO_MINIATURA);
 
-        VBox contenido = new VBox(5, contenedorImg, titulo, fuente);
+        VBox contenido = new VBox(4, contenedorImg, titulo, fuente);
         contenido.setAlignment(Pos.TOP_LEFT);
 
         Button tarjeta = new Button();
@@ -270,15 +273,13 @@ public final class CoverSearchDialog extends Stage {
         tarjeta.getStyleClass().add("tarjeta-portada-web");
         tarjeta.setAccessibleText(resultado.title() + ", fuente " + resultado.source());
 
-        tarjeta.setOnMouseClicked(evento -> {
-            seleccionarTarjeta(tarjeta, resultado);
-            if (evento.getClickCount() == 2) {
-                confirmarSeleccion();
-            }
+        Image[] imagenCargada = new Image[1];
+        tarjeta.setOnAction(evento -> {
+            seleccionarTarjeta(tarjeta);
+            alSeleccionar.accept(resultado, imagenCargada[0]);
         });
-        tarjeta.setOnAction(evento -> seleccionarTarjeta(tarjeta, resultado));
 
-        cargarMiniaturaAsync(tarjeta, contenedorImg, placeholder, resultado, executor, generacion);
+        cargarMiniaturaAsync(tarjeta, contenedorImg, placeholder, resultado, executor, generacion, imagenCargada);
         return tarjeta;
     }
 
@@ -288,7 +289,8 @@ public final class CoverSearchDialog extends Stage {
             Label placeholder,
             WebCoverResult resultado,
             ExecutorService executor,
-            int generacion) {
+            int generacion,
+            Image[] imagenCargada) {
         boolean esUrlDirecta = FUENTE_URL_DIRECTA.equals(resultado.source());
         String thumbUrl = resultado.thumbnailUrl();
         String fallbackUrl = resultado.fallbackUrl();
@@ -316,7 +318,7 @@ public final class CoverSearchDialog extends Stage {
             }
             byte[] finalBytes = bytes;
             Platform.runLater(() -> {
-                if (cerrado || generacion != generacionBusqueda) {
+                if (generacion != generacionBusqueda) {
                     return;
                 }
                 if (finalBytes == null || finalBytes.length == 0) {
@@ -333,6 +335,7 @@ public final class CoverSearchDialog extends Stage {
                     manejarMiniaturaFallida(tarjeta, placeholder, esUrlDirecta);
                     return;
                 }
+                imagenCargada[0] = imagen;
                 ImageView vista = new ImageView(imagen);
                 vista.setFitWidth(ANCHO_MINIATURA);
                 vista.setFitHeight(ALTO_MINIATURA);
@@ -351,8 +354,6 @@ public final class CoverSearchDialog extends Stage {
         cuadriculaResultados.getChildren().remove(tarjeta);
         if (tarjetaSeleccionada == tarjeta) {
             tarjetaSeleccionada = null;
-            resultadoSeleccionado = null;
-            botonUsar.setDisable(true);
         }
         actualizarEstadoResultados();
     }
@@ -362,52 +363,29 @@ public final class CoverSearchDialog extends Stage {
         if (total == 0) {
             mostrarMensajeSinResultados();
         } else if (total == 1) {
-            mostrarEstado("1 portada encontrada. Selecciónala y pulsa «Usar portada».", false);
+            mostrarEstado("1 resultado. Pulsa la portada para seleccionarla.", false);
         } else {
-            mostrarEstado(total + " portadas encontradas. Selecciona una o haz doble clic.", false);
+            mostrarEstado(total + " resultados. Pulsa una portada para seleccionarla.", false);
         }
     }
 
     private void mostrarMensajeSinResultados() {
-        mostrarEstado(
-                "No se encontraron portadas para «" + ultimaConsulta
-                        + "». Prueba con el título original o en inglés, o pega una URL directa de imagen.",
-                false);
+        mostrarEstado("No se encontraron portadas para «" + ultimaConsulta + "». Prueba otro título o una URL.", false);
     }
 
-    private void seleccionarTarjeta(Button tarjeta, WebCoverResult resultado) {
+    private void seleccionarTarjeta(Button tarjeta) {
         if (tarjetaSeleccionada != null) {
             tarjetaSeleccionada.getStyleClass().remove("tarjeta-portada-web-seleccionada");
         }
         tarjetaSeleccionada = tarjeta;
-        resultadoSeleccionado = resultado;
         if (!tarjeta.getStyleClass().contains("tarjeta-portada-web-seleccionada")) {
             tarjeta.getStyleClass().add("tarjeta-portada-web-seleccionada");
         }
-        botonUsar.setDisable(false);
-    }
-
-    private void confirmarSeleccion() {
-        if (resultadoSeleccionado == null) {
-            return;
-        }
-        cerrado = true;
-        cancelarTrabajoEnCurso();
-        resultadoConfirmado = resultadoSeleccionado;
-        close();
-    }
-
-    private void cerrarDialogo() {
-        cerrado = true;
-        cancelarTrabajoEnCurso();
-        close();
     }
 
     private void limpiarResultados() {
         cuadriculaResultados.getChildren().clear();
         tarjetaSeleccionada = null;
-        resultadoSeleccionado = null;
-        botonUsar.setDisable(true);
     }
 
     private void mostrarEstado(String mensaje, boolean esError) {
@@ -419,20 +397,9 @@ public final class CoverSearchDialog extends Stage {
     private ExecutorService crearExecutorMiniaturas() {
         AtomicInteger contador = new AtomicInteger(1);
         return Executors.newFixedThreadPool(HILOS_MINIATURAS, runnable -> {
-            Thread hilo = new Thread(runnable, "miniatura-portada-" + contador.getAndIncrement());
+            Thread hilo = new Thread(runnable, "miniatura-portada-panel-" + contador.getAndIncrement());
             hilo.setDaemon(true);
             return hilo;
         });
-    }
-
-    private void cancelarTrabajoEnCurso() {
-        if (tareaActual != null) {
-            tareaActual.cancel(true);
-            tareaActual = null;
-        }
-        if (executorMiniaturas != null) {
-            executorMiniaturas.shutdownNow();
-            executorMiniaturas = null;
-        }
     }
 }

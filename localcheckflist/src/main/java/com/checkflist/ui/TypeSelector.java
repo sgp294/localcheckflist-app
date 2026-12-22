@@ -58,6 +58,28 @@ public class TypeSelector extends HBox {
         HBox.setHgrow(boton, Priority.NEVER);
     }
 
+    /**
+     * Cuando es {@code true}, los cuatro botones de tipo se reparten todo el
+     * ancho disponible del contenedor por igual.
+     */
+    public void setFullWidth(boolean fullWidth) {
+        if (fullWidth) {
+            setMaxWidth(Double.MAX_VALUE);
+            for (ToggleButton boton : new ToggleButton[] {
+                    botonPelicula, botonSerie, botonVideojuego, botonLibro }) {
+                boton.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(boton, Priority.ALWAYS);
+            }
+        } else {
+            setMaxWidth(Region.USE_PREF_SIZE);
+            for (ToggleButton boton : new ToggleButton[] {
+                    botonPelicula, botonSerie, botonVideojuego, botonLibro }) {
+                boton.setMaxWidth(Region.USE_PREF_SIZE);
+                HBox.setHgrow(boton, Priority.NEVER);
+            }
+        }
+    }
+
     /** Devuelve el tipo de obra actualmente seleccionado. */
     public ArtworkType getType() {
         Toggle seleccionado = grupo.getSelectedToggle();

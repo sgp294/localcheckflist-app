@@ -1601,6 +1601,138 @@
     -fx-padding: 2 8 2 8;
 }
 
+/* ==========================================================================
+   Formulario de obra en 3 columnas verticales
+   ========================================================================== */
+
+.obra-form-tres-columnas {
+    -fx-padding: 16 20 18 20;
+    -fx-background-color: -fx-fondo-color;
+}
+
+.vista-previa-portada {
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+}
+
+.estado-imagen-ok {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #2f8f5b;
+}
+
+.root.tema-oscuro .estado-imagen-ok {
+    -fx-text-fill: #4ade80;
+}
+
+.button.boton-anadir-seccion {
+    -fx-font-size: 12px;
+    -fx-padding: 3 10 3 10;
+}
+
+.panel-busqueda-web-integrado {
+    -fx-padding: 10;
+}
+
+.cuadricula-portadas-integrada {
+    -fx-padding: 4 2 4 2;
+    -fx-background-color: -fx-superficie-color;
+}
+
+.panel-derecho-obra {
+    -fx-background-color: -fx-superficie-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.pestanas-panel-lateral {
+    -fx-background-color: transparent;
+    -fx-tab-min-height: 34px;
+}
+
+.pestanas-panel-lateral > .tab-header-area {
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+}
+
+.pestanas-panel-lateral > .tab-header-area > .tab-header-background {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent -fx-borde-color transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.pestanas-panel-lateral > .tab-header-area > .headers-region > .tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 8 10 8 10;
+    -fx-cursor: hand;
+}
+
+.pestanas-panel-lateral > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
+    -fx-text-fill: -fx-texto-atenuado-color;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: normal;
+}
+
+.pestanas-panel-lateral > .tab-header-area > .headers-region > .tab:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+}
+
+.pestanas-panel-lateral > .tab-header-area > .headers-region > .tab:selected {
+    -fx-background-color: -fx-acento-color;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+}
+
+.pestanas-panel-lateral > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
+    -fx-text-fill: -fx-acento-texto-color;
+    -fx-font-weight: bold;
+}
+
+.pestanas-panel-lateral > .tab-header-area > .headers-region > .tab:selected > .tab-container > .focus-indicator {
+    -fx-border-color: transparent;
+}
+
+.contenido-tab-lateral {
+    -fx-padding: 10;
+    -fx-background-color: -fx-superficie-color;
+}
+
+.contenido-tab-lateral .zona-desplazamiento,
+.contenido-tab-lateral .zona-desplazamiento > .viewport {
+    -fx-background-color: -fx-superficie-color;
+}
+
+.fila-checklist-item {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 6 8 6 8;
+}
+
+.button.boton-icono-plataforma {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 1;
+    -fx-border-radius: 5;
+    -fx-padding: 1;
+    -fx-cursor: hand;
+}
+
+.button.boton-icono-plataforma:hover,
+.button.boton-icono-plataforma:focused {
+    -fx-background-color: transparent;
+    -fx-border-color: -fx-acento-color;
+}
+
 
 
 

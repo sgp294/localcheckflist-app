@@ -423,6 +423,62 @@ public class ArtworkService {
     }
 
     /**
+     * Lista todas las categorías del catálogo (incluidas las creadas sin obras
+     * aún asignadas), ordenadas alfabéticamente en español.
+     */
+    public List<String> listAllCategories() {
+        List<String> sorted = new ArrayList<>();
+        for (Category category : store.categoriesMap().values()) {
+            if (category != null && category.getCategory() != null && !category.getCategory().isBlank()) {
+                sorted.add(category.getCategory());
+            }
+        }
+        sorted.sort(SPANISH_COLLATOR);
+        return sorted;
+    }
+
+    /**
+     * Lista todas las franquicias del catálogo (incluidas las creadas sin obras
+     * aún asignadas), ordenadas alfabéticamente en español.
+     */
+    public List<String> listAllFranchises() {
+        List<String> sorted = new ArrayList<>();
+        for (Franchise franchise : store.franchisesMap().values()) {
+            if (franchise != null && franchise.getFranchise() != null && !franchise.getFranchise().isBlank()) {
+                sorted.add(franchise.getFranchise());
+            }
+        }
+        sorted.sort(SPANISH_COLLATOR);
+        return sorted;
+    }
+
+    /** Añade una categoría nueva (o devuelve la existente sin distinguir mayúsculas). */
+    public Category addCategory(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la categoría es obligatorio.");
+        }
+        return store.getOrCreateCategory(name);
+    }
+
+    /** Añade una franquicia nueva (o devuelve la existente sin distinguir mayúsculas). */
+    public Franchise addFranchise(String name) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("El nombre de la franquicia es obligatorio.");
+        }
+        return store.getOrCreateFranchise(name);
+    }
+
+    /** Elimina una categoría del catálogo y de las obras asociadas. */
+    public boolean deleteCategory(String name) {
+        return store.deleteCategory(name);
+    }
+
+    /** Elimina una franquicia del catálogo y de las obras asociadas. */
+    public boolean deleteFranchise(String name) {
+        return store.deleteFranchise(name);
+    }
+
+    /**
      * Lista los nombres únicos de plataformas (servicios «Dónde ver» y
      * plataformas de videojuegos) presentes en las obras del tipo indicado,
      * ordenados alfabéticamente en español.
