@@ -207,6 +207,7 @@ public class MainController {
                 }
             });
 
+        vista.getVistaAjustes().setOnBack(() -> vista.getBotonAjustes().setSelected(false));
         vista.getVistaAjustes().setOnHistoryOrderChanged(this::recargar);
         vista.getVistaAjustes().setOnHistoryGroupingChanged(this::recargar);
 
