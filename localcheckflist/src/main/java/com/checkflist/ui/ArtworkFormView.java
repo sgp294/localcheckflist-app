@@ -64,6 +64,7 @@ public class ArtworkFormView extends BorderPane {
     private final TextField campoTitulo = new TextField();
     private final Button botonBuscarWeb = new Button("Buscar en internet…");
     private final Button botonElegirImagen = new Button("Elegir archivo…");
+    private final Button botonQuitarImagen = new Button("Quitar imagen");
     private final Label etiquetaArchivo = new Label("Sin imagen");
     private final TagSelector selectorCategorias;
     private final TagSelector selectorFranquicias;
@@ -241,7 +242,10 @@ public class ArtworkFormView extends BorderPane {
         botonBuscarWeb.setOnAction(evento -> buscarImagenEnWeb());
         botonElegirImagen.setAccessibleText("Elegir archivo de imagen de portada");
         botonElegirImagen.setOnAction(evento -> elegirImagen());
-        HBox filaBotonesImagen = new HBox(8, botonBuscarWeb, botonElegirImagen);
+        botonQuitarImagen.setAccessibleText("Quitar la imagen de portada actual");
+        botonQuitarImagen.setOnAction(evento -> quitarImagen());
+        botonQuitarImagen.setDisable(true);
+        HBox filaBotonesImagen = new HBox(8, botonBuscarWeb, botonElegirImagen, botonQuitarImagen);
         filaBotonesImagen.setAlignment(Pos.CENTER_LEFT);
         VBox filaImagen = new VBox(6, filaBotonesImagen, etiquetaArchivo);
 
@@ -310,8 +314,10 @@ public class ArtworkFormView extends BorderPane {
         rutaImagenActual = obraExistente.getImage();
         if (rutaImagenActual != null && !rutaImagenActual.isBlank()) {
             etiquetaArchivo.setText(Path.of(rutaImagenActual).getFileName().toString());
+            botonQuitarImagen.setDisable(false);
         } else {
             etiquetaArchivo.setText("Sin imagen");
+            botonQuitarImagen.setDisable(true);
         }
 
         if (obraExistente.getCategories() != null && !obraExistente.getCategories().isEmpty()) {
@@ -444,6 +450,7 @@ public class ArtworkFormView extends BorderPane {
             portadaWebSeleccionada = elegida.get();
             archivoImagenSeleccionado = null;
             etiquetaArchivo.setText("Web: " + portadaWebSeleccionada.title());
+            actualizarEstadoBotonQuitar();
             ocultarError();
         }
     }
@@ -460,8 +467,25 @@ public class ArtworkFormView extends BorderPane {
             archivoImagenSeleccionado = seleccionado;
             portadaWebSeleccionada = null;
             etiquetaArchivo.setText(seleccionado.getName());
+            actualizarEstadoBotonQuitar();
             ocultarError();
         }
+    }
+
+    private void quitarImagen() {
+        archivoImagenSeleccionado = null;
+        portadaWebSeleccionada = null;
+        rutaImagenActual = null;
+        etiquetaArchivo.setText("Sin imagen");
+        actualizarEstadoBotonQuitar();
+        ocultarError();
+    }
+
+    private void actualizarEstadoBotonQuitar() {
+        boolean hayImagen = archivoImagenSeleccionado != null
+                || portadaWebSeleccionada != null
+                || (rutaImagenActual != null && !rutaImagenActual.isBlank());
+        botonQuitarImagen.setDisable(copiaEnCurso || !hayImagen);
     }
 
     private void guardar() {
@@ -789,6 +813,7 @@ public class ArtworkFormView extends BorderPane {
         botonVolver.setDisable(enCurso);
         botonBuscarWeb.setDisable(enCurso);
         botonElegirImagen.setDisable(enCurso);
+        actualizarEstadoBotonQuitar();
     }
 
     private void mostrarError(String mensaje, Node enfocar) {
