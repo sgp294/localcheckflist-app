@@ -241,6 +241,14 @@ public final class InMemoryStore {
         return nextCreationOrder++;
     }
 
+    Map<String, Category> categoriesMap() {
+        return categoriesByKey;
+    }
+
+    Map<String, Franchise> franchisesMap() {
+        return franchisesByKey;
+    }
+
     Category getOrCreateCategory(String rawName) {
         String trimmed = rawName.trim();
         String key = normalizeKey(trimmed);
@@ -393,6 +401,44 @@ public final class InMemoryStore {
             unique.putIfAbsent(key, canonical);
         }
         return new ArrayList<>(unique.values());
+    }
+
+    boolean deleteCategory(String name) {
+        String key = normalizeKey(name);
+        if (key.isEmpty()) {
+            return false;
+        }
+        Category removed = categoriesByKey.remove(key);
+        boolean changed = removed != null;
+        for (Artwork artwork : artworks.values()) {
+            if (artwork.getCategories() != null) {
+                List<Category> updated = new ArrayList<>(artwork.getCategories());
+                if (updated.removeIf(c -> c != null && normalizeKey(c.getCategory()).equals(key))) {
+                    artwork.setCategories(updated);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    boolean deleteFranchise(String name) {
+        String key = normalizeKey(name);
+        if (key.isEmpty()) {
+            return false;
+        }
+        Franchise removed = franchisesByKey.remove(key);
+        boolean changed = removed != null;
+        for (Artwork artwork : artworks.values()) {
+            if (artwork.getFranchises() != null) {
+                List<Franchise> updated = new ArrayList<>(artwork.getFranchises());
+                if (updated.removeIf(f -> f != null && normalizeKey(f.getFranchise()).equals(key))) {
+                    artwork.setFranchises(updated);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
     }
 
     boolean deleteWhereToSee(String name) {
