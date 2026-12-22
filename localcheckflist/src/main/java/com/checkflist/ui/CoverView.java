@@ -22,6 +22,7 @@ public class CoverView extends StackPane {
 
     /** Tamaños estándar de portada en tarjeta y en ficha. */
     public enum Size {
+        COMPACT(46, 66),
         CARD(64, 92),
         DETAIL(90, 130);
 
@@ -69,6 +70,9 @@ public class CoverView extends StackPane {
             applyFallbackGradient(title, type);
             Label initial = new Label(extractInitial(title));
             initial.getStyleClass().add("portada-inicial");
+            if (size == Size.COMPACT) {
+                initial.getStyleClass().add("portada-inicial-pequena");
+            }
             getChildren().add(initial);
         }
     }

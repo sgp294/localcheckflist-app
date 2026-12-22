@@ -140,6 +140,22 @@ public final class PlatformBadge {
         return pill;
     }
 
+    /**
+     * Crea una cápsula compacta con icono SVG + nombre para un formato de
+     * libro ({@code PAPER}, {@code DIGITAL} o {@code AUDIOBOOK}).
+     */
+    public static HBox createBookFormatPill(BookFormat format) {
+        String labelText = Formats.formatBookFormat(format);
+        StackPane icon = createBookFormatIcon(format, 20);
+        Label label = new Label(labelText);
+        label.getStyleClass().add("chip-plataforma-texto");
+
+        HBox pill = new HBox(7, icon, label);
+        pill.setAlignment(Pos.CENTER_LEFT);
+        pill.getStyleClass().add("chip-plataforma");
+        return pill;
+    }
+
     private static Image tryLoadImage(String imagePath) {
         if (imagePath == null || imagePath.isBlank()) {
             return null;
