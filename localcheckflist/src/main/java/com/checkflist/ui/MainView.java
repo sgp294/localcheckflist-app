@@ -2,6 +2,7 @@ package com.checkflist.ui;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BooleanSupplier;
@@ -15,13 +16,11 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
-import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -33,7 +32,6 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
 import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
-import javafx.util.StringConverter;
 
 /**
  * Vista principal de LocalCheckflist con barra de pestañas superior, botón de
@@ -57,9 +55,11 @@ public class MainView extends BorderPane {
     private final TabPane pestanas = new TabPane();
     private final ToggleButton botonAjustes = new ToggleButton("⚙ Ajustes");
 
-    private final ToggleGroup grupoModo = new ToggleGroup();
-    private final ToggleButton botonHistorial = new ToggleButton("Historial");
-    private final ToggleButton botonPendientes = new ToggleButton("Pendientes");
+    private final SegmentedSelector<Boolean> selectorModo = new SegmentedSelector<>(
+            List.of(
+                    new SegmentedSelector.Option<>(true, "Pendientes", "Mostrar obras pendientes o en curso"),
+                    new SegmentedSelector.Option<>(false, "Historial", "Mostrar historial de registros")),
+            AppPreferences.isDefaultPending());
     private final TextField campoBusqueda = new TextField();
     private final Button botonFiltros = new Button("Filtros");
     private final Button botonNuevoRegistro = new Button("Nuevo registro");
@@ -134,20 +134,7 @@ public class MainView extends BorderPane {
     }
 
     private HBox construirBarraHerramientas() {
-        boolean iniciarEnPendientes = AppPreferences.isDefaultPending();
-        botonPendientes.setToggleGroup(grupoModo);
-        botonPendientes.getStyleClass().addAll("boton-segmento", "segmento-izquierdo");
-        botonPendientes.setSelected(iniciarEnPendientes);
-        botonPendientes.setAccessibleText("Mostrar obras pendientes o en curso");
-
-        botonHistorial.setToggleGroup(grupoModo);
-        botonHistorial.getStyleClass().addAll("boton-segmento", "segmento-derecho");
-        botonHistorial.setSelected(!iniciarEnPendientes);
-        botonHistorial.setAccessibleText("Mostrar historial de registros");
-
-        HBox selectorSegmentado = new HBox(botonPendientes, botonHistorial);
-        selectorSegmentado.getStyleClass().add("selector-segmentado");
-        selectorSegmentado.setMinWidth(Region.USE_PREF_SIZE);
+        selectorModo.setMinWidth(Region.USE_PREF_SIZE);
 
         campoBusqueda.setPromptText("Buscar por título");
         campoBusqueda.setAccessibleText("Buscar por título");
@@ -163,7 +150,7 @@ public class MainView extends BorderPane {
         botonFiltros.setMinWidth(Region.USE_PREF_SIZE);
 
         FlowPane barraFiltros = new FlowPane(8, 8,
-            selectorSegmentado,
+            selectorModo,
             campoBusqueda,
             botonFiltros
         );
@@ -264,19 +251,16 @@ public class MainView extends BorderPane {
         configurarFiltroMes();
 
         VBox camposScroll = new VBox(14,
-            crearCampoPanel("Categoría", filtroCategoria),
-            crearCampoPanel("Franquicia", filtroFranquicia),
+            UiUtils.createFieldGroup("Categoría", filtroCategoria),
+            UiUtils.createFieldGroup("Franquicia", filtroFranquicia),
             grupoFiltroPlataforma,
             tituloTiempo,
-            crearCampoPanel("Año", filtroAnio),
-            crearCampoPanel("Mes", filtroMes)
+            UiUtils.createFieldGroup("Año", filtroAnio),
+            UiUtils.createFieldGroup("Mes", filtroMes)
         );
         camposScroll.getStyleClass().add("panel-filtros-campos");
 
-        ScrollPane scrollFiltros = new ScrollPane(camposScroll);
-        scrollFiltros.setFitToWidth(true);
-        scrollFiltros.setFocusTraversable(false);
-        scrollFiltros.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        ScrollPane scrollFiltros = UiUtils.createVerticalScroll(camposScroll, false);
         scrollFiltros.getStyleClass().add("scroll-panel-filtros");
         VBox.setVgrow(scrollFiltros, Priority.ALWAYS);
 
@@ -301,30 +285,8 @@ public class MainView extends BorderPane {
         for (int mes = 1; mes <= 12; mes++) {
             filtroMes.getItems().add(mes);
         }
-        filtroMes.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Integer mes) {
-                return formatearMes(mes);
-            }
-
-            @Override
-            public Integer fromString(String string) {
-                return null;
-            }
-        });
-        filtroMes.setCellFactory(listView -> crearCeldaMes());
-        filtroMes.setButtonCell(crearCeldaMes());
+        UiUtils.configureComboBox(filtroMes, this::formatearMes);
         filtroMes.setValue(null);
-    }
-
-    private ListCell<Integer> crearCeldaMes() {
-        return new ListCell<>() {
-            @Override
-            protected void updateItem(Integer item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty ? null : formatearMes(item));
-            }
-        };
     }
 
     private String formatearMes(Integer mes) {
@@ -332,13 +294,6 @@ public class MainView extends BorderPane {
             return "Todos los meses";
         }
         return NOMBRES_MESES[mes - 1];
-    }
-
-    private VBox crearCampoPanel(String textoEtiqueta, Node control) {
-        Label etiqueta = new Label(textoEtiqueta);
-        etiqueta.getStyleClass().add("etiqueta-campo");
-        etiqueta.setLabelFor(control);
-        return new VBox(5, etiqueta, control);
     }
 
     /** Despliega el panel lateral de filtros de derecha a izquierda. */
@@ -511,14 +466,10 @@ public class MainView extends BorderPane {
 
     /** Muestra las obras en curso primero y las pendientes debajo en bloques separados. */
     public void mostrarSeccionesPendientes(List<ArtworkCard> enCurso, List<ArtworkCard> pendientes) {
-        contenedorLista.getChildren().clear();
-        if (!enCurso.isEmpty()) {
-            contenedorLista.getChildren().add(crearSeccionTarjetas("En curso", enCurso));
-        }
-        if (!pendientes.isEmpty()) {
-            contenedorLista.getChildren().add(crearSeccionTarjetas("Pendientes", pendientes));
-        }
-        mostrarCuadricula();
+        Map<String, List<ArtworkCard>> secciones = new LinkedHashMap<>();
+        secciones.put("En curso", enCurso);
+        secciones.put("Pendientes", pendientes);
+        mostrarSecciones(secciones);
     }
 
     /** Muestra las tarjetas agrupadas bajo encabezados con contador y separador. */
@@ -586,19 +537,14 @@ public class MainView extends BorderPane {
         return botonAjustes;
     }
 
-    /** @return el grupo del selector segmentado historial/pendientes */
-    public ToggleGroup getGrupoModo() {
-        return grupoModo;
+    /** @return el selector segmentado Pendientes / Historial */
+    public SegmentedSelector<Boolean> getSelectorModo() {
+        return selectorModo;
     }
 
-    /** @return el botón segmentado de historial */
-    public ToggleButton getBotonHistorial() {
-        return botonHistorial;
-    }
-
-    /** @return el botón segmentado de pendientes */
-    public ToggleButton getBotonPendientes() {
-        return botonPendientes;
+    /** @return {@code true} si el modo activo es Pendientes */
+    public boolean isModoPendientes() {
+        return Boolean.TRUE.equals(selectorModo.getValue());
     }
 
     /** @return el campo de búsqueda por título */

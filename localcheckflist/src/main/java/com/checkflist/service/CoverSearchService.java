@@ -15,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,7 +29,6 @@ import com.checkflist.model.ArtworkType;
  */
 public class CoverSearchService {
 
-    private static final Path CARPETA_PORTADAS = Path.of("covers");
     private static final String USER_AGENT = "LocalCheckflist/1.0 (desktop app)";
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
     private static final int MAX_RESULTS = 18;
@@ -147,7 +145,7 @@ public class CoverSearchService {
      */
     public String downloadToCovers(String imageUrl, String fallbackUrl, String suggestedTitle)
             throws IOException, InterruptedException {
-        return downloadToFolder(imageUrl, fallbackUrl, suggestedTitle, CARPETA_PORTADAS);
+        return downloadToFolder(imageUrl, fallbackUrl, suggestedTitle, LocalImageStorage.COVERS_DIR);
     }
 
     /**
@@ -163,8 +161,7 @@ public class CoverSearchService {
             Path targetFolder) throws IOException, InterruptedException {
         FetchedImage image = fetchImageWithFallback(imageUrl, fallbackUrl);
         String extension = detectExtension(image.contentType(), image.usedUrl());
-        String slug = buildSlug(suggestedTitle);
-        String fileName = UUID.randomUUID().toString().substring(0, 8) + "-" + slug + extension;
+        String fileName = LocalImageStorage.uniqueFileName(suggestedTitle, extension);
 
         Files.createDirectories(targetFolder);
         Path destination = targetFolder.resolve(fileName);
@@ -548,19 +545,5 @@ public class CoverSearchService {
             }
         }
         return ".jpg";
-    }
-
-    private String buildSlug(String title) {
-        if (title == null || title.isBlank()) {
-            return "portada";
-        }
-        String sanitized = title.trim()
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9]+", "-")
-                .replaceAll("^-+|-+$", "");
-        if (sanitized.isEmpty()) {
-            return "portada";
-        }
-        return sanitized.length() > 40 ? sanitized.substring(0, 40) : sanitized;
     }
 }
