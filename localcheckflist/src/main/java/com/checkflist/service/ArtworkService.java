@@ -152,9 +152,27 @@ public class ArtworkService {
             Integer month,
             boolean pendingOnly,
             boolean newestFirst) {
+        return listEntries(type, searchText, category, franchise, null, year, month, pendingOnly, newestFirst);
+    }
+
+    /**
+     * Devuelve entradas de catálogo basadas en registros, filtrando además por
+     * plataforma de visualización o de juego cuando se indica.
+     */
+    public List<CatalogEntry> listEntries(
+            ArtworkType type,
+            String searchText,
+            String category,
+            String franchise,
+            String platform,
+            Integer year,
+            Integer month,
+            boolean pendingOnly,
+            boolean newestFirst) {
         String normalizedSearch = InMemoryStore.normalizeKey(searchText);
         String normalizedCategory = isAllFilter(category) ? "" : InMemoryStore.normalizeKey(category);
         String normalizedFranchise = isAllFilter(franchise) ? "" : InMemoryStore.normalizeKey(franchise);
+        String normalizedPlatform = isAllFilter(platform) ? "" : InMemoryStore.normalizeKey(platform);
 
         List<CatalogEntry> entries = new ArrayList<>();
         for (Artwork artwork : store.artworks().values()) {
@@ -169,6 +187,9 @@ public class ArtworkService {
                 continue;
             }
             if (!normalizedFranchise.isEmpty() && !hasFranchise(artwork, normalizedFranchise)) {
+                continue;
+            }
+            if (!normalizedPlatform.isEmpty() && !hasPlatform(artwork, normalizedPlatform)) {
                 continue;
             }
 
@@ -399,6 +420,36 @@ public class ArtworkService {
                 .map(store::getOrCreateFranchise)
                 .toList();
         return store.normalizeFranchises(raw);
+    }
+
+    /**
+     * Lista los nombres únicos de plataformas (servicios «Dónde ver» y
+     * plataformas de videojuegos) presentes en las obras del tipo indicado,
+     * ordenados alfabéticamente en español.
+     */
+    public List<String> listPlatforms(ArtworkType type) {
+        Set<String> names = new LinkedHashSet<>();
+        for (Artwork artwork : store.artworks().values()) {
+            if (type != null && artwork.getType() != type) {
+                continue;
+            }
+            if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
+                for (WhereToSee service : audioVisual.getWhereToSee()) {
+                    if (service != null && service.getWhereToSee() != null && !service.getWhereToSee().isBlank()) {
+                        names.add(service.getWhereToSee());
+                    }
+                }
+            } else if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
+                for (GamePlatform platform : videogame.getPlatform()) {
+                    if (platform != null && platform.getGameplatform() != null && !platform.getGameplatform().isBlank()) {
+                        names.add(platform.getGameplatform());
+                    }
+                }
+            }
+        }
+        List<String> sorted = new ArrayList<>(names);
+        sorted.sort(SPANISH_COLLATOR);
+        return sorted;
     }
 
     /**
@@ -640,6 +691,23 @@ public class ArtworkService {
         for (Franchise franchise : artwork.getFranchises()) {
             if (franchise != null && InMemoryStore.normalizeKey(franchise.getFranchise()).equals(normalizedFranchise)) {
                 return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasPlatform(Artwork artwork, String normalizedPlatform) {
+        if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
+            for (WhereToSee service : audioVisual.getWhereToSee()) {
+                if (service != null && InMemoryStore.normalizeKey(service.getWhereToSee()).equals(normalizedPlatform)) {
+                    return true;
+                }
+            }
+        } else if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
+            for (GamePlatform platform : videogame.getPlatform()) {
+                if (platform != null && InMemoryStore.normalizeKey(platform.getGameplatform()).equals(normalizedPlatform)) {
+                    return true;
+                }
             }
         }
         return false;
