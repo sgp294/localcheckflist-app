@@ -61,7 +61,6 @@ public class PartialDateField extends VBox {
     /** Crea un selector de fecha parcial inicializado en «Sin fecha». */
     public PartialDateField() {
         super(6);
-        getStyleClass().add("campo-fecha-parcial");
 
         configurarComboPrecision();
         configurarControles();

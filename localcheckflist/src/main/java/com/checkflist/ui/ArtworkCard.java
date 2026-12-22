@@ -26,7 +26,6 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
-import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
 /**
@@ -75,20 +74,14 @@ public class ArtworkCard extends Button {
                 artwork.getImage(),
                 CoverView.Size.CARD);
 
-        StackPane coverContainer = new StackPane(cover);
-        coverContainer.setMinSize(CoverView.Size.CARD.width, CoverView.Size.CARD.height);
-        coverContainer.setPrefSize(CoverView.Size.CARD.width, CoverView.Size.CARD.height);
-        coverContainer.setMaxSize(CoverView.Size.CARD.width, CoverView.Size.CARD.height);
-
         if (showTypeBadge) {
-            Label typeChip = new Label(Formats.formatArtworkType(artwork.getType()));
-            typeChip.getStyleClass().addAll(
+            cover.addCornerBadge(
+                    Formats.formatArtworkType(artwork.getType()),
+                    Pos.BOTTOM_LEFT,
+                    new Insets(0, 0, 4, 4),
                     "chip-tipo",
                     "chip-tipo-portada",
                     Formats.typeChipStyleClass(artwork.getType()));
-            StackPane.setAlignment(typeChip, Pos.BOTTOM_LEFT);
-            StackPane.setMargin(typeChip, new Insets(0, 0, 4, 4));
-            coverContainer.getChildren().add(typeChip);
         }
 
         VBox details = new VBox(5);
@@ -97,7 +90,7 @@ public class ArtworkCard extends Button {
         HBox.setHgrow(details, Priority.ALWAYS);
 
         Label titleLabel = new Label(artwork.getTitle());
-        titleLabel.getStyleClass().add("titulo-tarjeta");
+        titleLabel.getStyleClass().add("subtitulo-seccion");
         titleLabel.setWrapText(true);
         titleLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         titleLabel.setMaxHeight(42);
@@ -110,13 +103,13 @@ public class ArtworkCard extends Button {
                 Label star = new Label("★ " + displayedRating.get());
                 star.getStyleClass().add("tarjeta-valoracion");
                 Label base = new Label("/10");
-                base.getStyleClass().add("tarjeta-valoracion-base");
+                base.getStyleClass().add("texto-secundario");
                 HBox ratingBox = new HBox(2, star, base);
                 ratingBox.setAlignment(Pos.BASELINE_LEFT);
                 ratingNode = ratingBox;
             } else {
                 Label unrated = new Label("Sin valorar");
-                unrated.getStyleClass().add("tarjeta-sin-valorar");
+                unrated.getStyleClass().add("texto-secundario");
                 ratingNode = unrated;
             }
 
@@ -124,16 +117,15 @@ public class ArtworkCard extends Button {
             HBox.setHgrow(spacer, Priority.ALWAYS);
 
             Label dateLabel = new Label(dateText);
-            dateLabel.getStyleClass().add("tarjeta-fecha");
+            dateLabel.getStyleClass().add("texto-secundario");
             dateLabel.setMinWidth(Region.USE_PREF_SIZE);
 
             HBox ratingDateRow = new HBox(8, ratingNode, spacer, dateLabel);
             ratingDateRow.setAlignment(Pos.BASELINE_LEFT);
-            ratingDateRow.getStyleClass().add("fila-valoracion-fecha");
             details.getChildren().add(ratingDateRow);
         } else if (!dateText.isEmpty()) {
             Label dateLabel = new Label(dateText);
-            dateLabel.getStyleClass().add("tarjeta-fecha");
+            dateLabel.getStyleClass().add("texto-secundario");
             dateLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
             details.getChildren().add(dateLabel);
         }
@@ -159,7 +151,7 @@ public class ArtworkCard extends Button {
 
             if (!franchiseName.isEmpty()) {
                 Label franchiseLabel = new Label(franchiseName);
-                franchiseLabel.getStyleClass().add("tarjeta-franquicia");
+                franchiseLabel.getStyleClass().add("texto-secundario");
                 franchiseLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
                 franchiseLabel.setMinWidth(0);
                 HBox.setHgrow(franchiseLabel, Priority.ALWAYS);
@@ -169,7 +161,7 @@ public class ArtworkCard extends Button {
             details.getChildren().add(metaRow);
         }
 
-        HBox topRow = new HBox(12, coverContainer, details);
+        HBox topRow = new HBox(12, cover, details);
         topRow.setAlignment(Pos.TOP_LEFT);
         topRow.setMaxWidth(Double.MAX_VALUE);
 

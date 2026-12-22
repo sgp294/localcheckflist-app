@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.AudioVisual;
+import com.checkflist.model.Book;
 import com.checkflist.model.Category;
 import com.checkflist.model.Franchise;
 import com.checkflist.model.ReviewState;
@@ -15,6 +16,7 @@ import com.checkflist.service.ArtworkService;
 import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -97,7 +99,6 @@ public class DetailView extends StackPane {
         VBox.setVgrow(scrollRegistros, Priority.ALWAYS);
 
         VBox columnaIzquierda = new VBox(10, botonAnadirRegistro, tituloListaRegistros, scrollRegistros, botonVolver);
-        columnaIzquierda.getStyleClass().add("ficha-columna-registros");
         columnaIzquierda.setMinWidth(ANCHO_COLUMNA_REGISTROS);
         columnaIzquierda.setPrefWidth(ANCHO_COLUMNA_REGISTROS);
         columnaIzquierda.setMaxWidth(ANCHO_COLUMNA_REGISTROS);
@@ -168,6 +169,14 @@ public class DetailView extends StackPane {
                 obraActual.getImage(),
                 CoverView.Size.DETAIL);
 
+        int veces = reviewService.countTimes(artworkId);
+        portada.addCornerBadge(
+                Formats.formatTimes(veces),
+                Pos.BOTTOM_RIGHT,
+                Insets.EMPTY,
+                "chip-tipo",
+                "chip-veces-portada");
+
         Node nodoPortada = portada;
         if (portada.hasImage()) {
             Button botonPortada = new Button();
@@ -186,11 +195,8 @@ public class DetailView extends StackPane {
         titulo.getStyleClass().add("titulo-modal");
         titulo.setWrapText(true);
 
-        int veces = reviewService.countTimes(artworkId);
         StringBuilder resumen = new StringBuilder()
-                .append(Formats.formatArtworkType(obraActual.getType()))
-                .append(" · ")
-                .append(Formats.formatTimes(veces));
+                .append(Formats.formatArtworkType(obraActual.getType()));
         String detalles = Formats.formatArtworkDetails(obraActual);
         if (!detalles.isEmpty()) {
             resumen.append(" · ").append(detalles);
@@ -215,21 +221,7 @@ public class DetailView extends StackPane {
             columnaDatos.getChildren().add(franquicias);
         }
 
-        if (obraActual instanceof AudioVisual audioVisual
-                && audioVisual.getWhereToSee() != null
-                && !audioVisual.getWhereToSee().isEmpty()) {
-            List<PlatformBadge.Item> items = audioVisual.getWhereToSee().stream()
-                    .map(s -> new PlatformBadge.Item(s.getWhereToSee(), s.getImage()))
-                    .toList();
-            columnaDatos.getChildren().add(crearBloquePlataformas("Dónde ver", items));
-        } else if (obraActual instanceof Videogame videogame
-                && videogame.getPlatform() != null
-                && !videogame.getPlatform().isEmpty()) {
-            List<PlatformBadge.Item> items = videogame.getPlatform().stream()
-                    .map(p -> new PlatformBadge.Item(p.getGameplatform(), p.getImage()))
-                    .toList();
-            columnaDatos.getChildren().add(crearBloquePlataformas("Jugado en", items));
-        }
+        crearBloqueOrigen(obraActual).ifPresent(columnaDatos.getChildren()::add);
 
         Button botonEditarObra = new Button("Editar obra");
         botonEditarObra.setMaxWidth(Double.MAX_VALUE);
@@ -250,7 +242,7 @@ public class DetailView extends StackPane {
         filaSuperior.setAlignment(Pos.TOP_LEFT);
 
         VBox cabecera = new VBox(10, filaSuperior);
-        cabecera.getStyleClass().add("ficha-cabecera");
+        cabecera.getStyleClass().add("formulario-panel");
 
         if (obraActual.getCategories() != null && !obraActual.getCategories().isEmpty()) {
             FlowPane filaCategorias = new FlowPane(6, 6);
@@ -268,14 +260,37 @@ public class DetailView extends StackPane {
         contenedorCabecera.getChildren().setAll(cabecera);
     }
 
-    private VBox crearBloquePlataformas(String etiqueta, List<PlatformBadge.Item> items) {
+    private Optional<VBox> crearBloqueOrigen(Artwork obra) {
+        if (obra instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
+            List<Node> pills = audioVisual.getWhereToSee().stream()
+                    .filter(s -> s != null && s.getWhereToSee() != null && !s.getWhereToSee().isBlank())
+                    .<Node>map(s -> PlatformBadge.createPill(s.getWhereToSee(), s.getImage()))
+                    .toList();
+            return pills.isEmpty() ? Optional.empty() : Optional.of(crearBloqueInsignias("Dónde ver", pills));
+        }
+        if (obra instanceof Videogame videogame && videogame.getPlatform() != null) {
+            List<Node> pills = videogame.getPlatform().stream()
+                    .filter(p -> p != null && p.getGameplatform() != null && !p.getGameplatform().isBlank())
+                    .<Node>map(p -> PlatformBadge.createPill(p.getGameplatform(), p.getImage()))
+                    .toList();
+            return pills.isEmpty() ? Optional.empty() : Optional.of(crearBloqueInsignias("Jugado en", pills));
+        }
+        if (obra instanceof Book book && book.getFormats() != null) {
+            List<Node> pills = book.getFormats().stream()
+                    .filter(Objects::nonNull)
+                    .<Node>map(PlatformBadge::createBookFormatPill)
+                    .toList();
+            return pills.isEmpty() ? Optional.empty() : Optional.of(crearBloqueInsignias("Formatos", pills));
+        }
+        return Optional.empty();
+    }
+
+    private VBox crearBloqueInsignias(String etiqueta, List<? extends Node> insignias) {
         Label label = new Label(etiqueta);
-        label.getStyleClass().add("etiqueta-filtro");
+        label.getStyleClass().add("texto-secundario");
         FlowPane fila = new FlowPane(6, 6);
         fila.setAlignment(Pos.CENTER_LEFT);
-        for (PlatformBadge.Item item : items) {
-            fila.getChildren().add(PlatformBadge.createPill(item.name(), item.image()));
-        }
+        fila.getChildren().setAll(insignias);
         return new VBox(4, label, fila);
     }
 
@@ -303,14 +318,14 @@ public class DetailView extends StackPane {
         HBox.setHgrow(espaciador, Priority.ALWAYS);
 
         Label valoracion = new Label(registro.rating() != null ? "★ " + registro.rating() + "/10" : "Sin valorar");
-        valoracion.getStyleClass().add(registro.rating() != null ? "tarjeta-valoracion" : "tarjeta-sin-valorar");
+        valoracion.getStyleClass().add(registro.rating() != null ? "tarjeta-valoracion" : "texto-secundario");
         valoracion.setMinWidth(Region.USE_PREF_SIZE);
 
         HBox filaSuperior = new HBox(6, estado, espaciador, valoracion);
         filaSuperior.setAlignment(Pos.CENTER_LEFT);
 
         Label fechas = new Label(Formats.formatRecordDateRange(registro));
-        fechas.getStyleClass().add("tarjeta-fecha");
+        fechas.getStyleClass().add("texto-secundario");
         fechas.setTextOverrun(OverrunStyle.ELLIPSIS);
 
         VBox contenido = new VBox(4, filaSuperior, fechas);
@@ -327,9 +342,9 @@ public class DetailView extends StackPane {
         item.setGraphic(contenido);
         item.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         item.setMaxWidth(Double.MAX_VALUE);
-        item.getStyleClass().add("registro-lista-item");
+        item.getStyleClass().add("item-lista-lateral");
         if (registroSeleccionadoId != null && registro.id() == registroSeleccionadoId) {
-            item.getStyleClass().add("registro-lista-item-seleccionado");
+            item.getStyleClass().add("item-lista-lateral-seleccionado");
         }
         item.setAccessibleText(Formats.formatReviewState(registro.state())
                 + ", " + Formats.formatRecordDateRange(registro));

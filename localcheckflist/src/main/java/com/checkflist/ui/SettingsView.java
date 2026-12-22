@@ -85,7 +85,6 @@ public class SettingsView extends ScrollPane {
                 construirSeccionInicioYListas(),
                 construirSeccionAtajos());
         contenido.setMaxWidth(680);
-        contenido.getStyleClass().add("ajustes-contenedor");
 
         HBox envoltorio = new HBox(contenido);
         envoltorio.setAlignment(Pos.TOP_CENTER);

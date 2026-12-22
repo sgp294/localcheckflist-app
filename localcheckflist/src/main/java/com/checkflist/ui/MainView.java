@@ -139,7 +139,6 @@ public class MainView extends BorderPane {
         campoBusqueda.setPromptText("Buscar por título");
         campoBusqueda.setAccessibleText("Buscar por título");
         campoBusqueda.setPrefWidth(260);
-        campoBusqueda.getStyleClass().add("campo-busqueda");
 
         SVGPath iconoFiltro = new SVGPath();
         iconoFiltro.setContent(ICONO_FILTRO_SVG);
@@ -156,7 +155,6 @@ public class MainView extends BorderPane {
         );
         barraFiltros.setAlignment(Pos.CENTER_LEFT);
         barraFiltros.setMinWidth(0);
-        barraFiltros.getStyleClass().add("barra-filtros");
         HBox.setHgrow(barraFiltros, Priority.ALWAYS);
 
         botonNuevoRegistro.getStyleClass().add("boton-principal");
@@ -186,7 +184,7 @@ public class MainView extends BorderPane {
         etiquetaVacioTitulo.setWrapText(true);
         etiquetaVacioTitulo.setTextAlignment(TextAlignment.CENTER);
 
-        etiquetaVacioSubtitulo.getStyleClass().add("estado-vacio-subtitulo");
+        etiquetaVacioSubtitulo.getStyleClass().add("texto-atenuado");
         etiquetaVacioSubtitulo.setWrapText(true);
         etiquetaVacioSubtitulo.setTextAlignment(TextAlignment.CENTER);
 
@@ -228,15 +226,12 @@ public class MainView extends BorderPane {
 
         filtroCategoria.setMaxWidth(Double.MAX_VALUE);
         filtroCategoria.setAccessibleText("Filtrar por categoría");
-        filtroCategoria.getStyleClass().add("desplegable-filtro");
 
         filtroFranquicia.setMaxWidth(Double.MAX_VALUE);
         filtroFranquicia.setAccessibleText("Filtrar por franquicia");
-        filtroFranquicia.getStyleClass().add("desplegable-filtro");
 
         filtroPlataforma.setMaxWidth(Double.MAX_VALUE);
         filtroPlataforma.setAccessibleText("Filtrar por plataforma o dónde ver");
-        filtroPlataforma.getStyleClass().add("desplegable-filtro");
         etiquetaFiltroPlataforma.getStyleClass().add("etiqueta-campo");
         etiquetaFiltroPlataforma.setLabelFor(filtroPlataforma);
         grupoFiltroPlataforma = new VBox(5, etiquetaFiltroPlataforma, filtroPlataforma);
@@ -246,7 +241,6 @@ public class MainView extends BorderPane {
 
         filtroAnio.setMaxWidth(Double.MAX_VALUE);
         filtroAnio.setAccessibleText("Filtrar por año");
-        filtroAnio.getStyleClass().add("desplegable-filtro");
 
         configurarFiltroMes();
 
@@ -280,7 +274,6 @@ public class MainView extends BorderPane {
     private void configurarFiltroMes() {
         filtroMes.setMaxWidth(Double.MAX_VALUE);
         filtroMes.setAccessibleText("Filtrar por mes");
-        filtroMes.getStyleClass().add("desplegable-filtro");
         filtroMes.getItems().add(null);
         for (int mes = 1; mes <= 12; mes++) {
             filtroMes.getItems().add(mes);

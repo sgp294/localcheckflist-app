@@ -260,7 +260,7 @@ public class CoverSearchPane extends VBox {
         titulo.setMaxWidth(ANCHO_MINIATURA);
 
         Label fuente = new Label(resultado.source());
-        fuente.getStyleClass().add("tarjeta-fecha");
+        fuente.getStyleClass().add("texto-secundario");
         fuente.setTextOverrun(OverrunStyle.ELLIPSIS);
         fuente.setMaxWidth(ANCHO_MINIATURA);
 

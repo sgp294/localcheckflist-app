@@ -174,7 +174,7 @@ public class RecordFormView extends BorderPane {
 
             HBox envoltura = new HBox(cuerpo);
             envoltura.setAlignment(Pos.TOP_CENTER);
-            envoltura.getStyleClass().add("ficha-envoltura");
+            envoltura.getStyleClass().add("contenedor-central");
             setCenter(envoltura);
         }
     }
@@ -209,7 +209,6 @@ public class RecordFormView extends BorderPane {
         botonVolver.setOnAction(evento -> alVolver.run());
 
         VBox columna = new VBox(10, botonAnadirObra, filaFiltros, scrollObras, botonVolver);
-        columna.getStyleClass().add("ficha-columna-registros");
         columna.setMinWidth(ANCHO_COLUMNA_OBRAS);
         columna.setPrefWidth(ANCHO_COLUMNA_OBRAS);
         columna.setMaxWidth(ANCHO_COLUMNA_OBRAS);
@@ -344,7 +343,7 @@ public class RecordFormView extends BorderPane {
         filaMeta.setAlignment(Pos.CENTER_LEFT);
         if (obra.getFranchises() != null && !obra.getFranchises().isEmpty()) {
             Label franquicia = new Label(obra.getFranchises().get(0).getFranchise());
-            franquicia.getStyleClass().add("tarjeta-franquicia");
+            franquicia.getStyleClass().add("texto-secundario");
             franquicia.setTextOverrun(OverrunStyle.ELLIPSIS);
             franquicia.setMinWidth(0);
             HBox.setHgrow(franquicia, Priority.ALWAYS);
@@ -358,10 +357,10 @@ public class RecordFormView extends BorderPane {
 
         HBox item = new HBox(10, portada, columnaInfo);
         item.setAlignment(Pos.TOP_LEFT);
-        item.getStyleClass().add("obra-lista-item");
+        item.getStyleClass().add("item-lista-lateral");
         item.setFocusTraversable(true);
         if (obraSeleccionada != null && Objects.equals(obraSeleccionada.getArtworkId(), obra.getArtworkId())) {
-            item.getStyleClass().add("obra-lista-item-seleccionado");
+            item.getStyleClass().add("item-lista-lateral-seleccionado");
         }
 
         Runnable seleccionar = () -> {

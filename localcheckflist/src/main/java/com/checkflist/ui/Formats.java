@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
@@ -202,15 +201,6 @@ public final class Formats {
                 if (book.getNumChapters() != null && book.getNumChapters() > 0) {
                     int n = book.getNumChapters();
                     parts.add(n == 1 ? "1 capítulo" : n + " capítulos");
-                }
-                if (book.getFormats() != null && !book.getFormats().isEmpty()) {
-                    String formatsText = book.getFormats().stream()
-                            .map(Formats::formatBookFormat)
-                            .filter(s -> !s.isEmpty())
-                            .collect(Collectors.joining(", "));
-                    if (!formatsText.isEmpty()) {
-                        parts.add(formatsText);
-                    }
                 }
             }
             default -> {
