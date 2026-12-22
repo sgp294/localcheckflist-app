@@ -10,13 +10,10 @@ import javafx.geometry.Pos;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Control;
 import javafx.scene.control.DatePicker;
-import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 
 /**
  * Selector de fecha con precisión variable: día completo ({@code YYYY-MM-DD}),
@@ -57,7 +54,6 @@ public class PartialDateField extends VBox {
     private final DatePicker selectorDia = new DatePicker();
     private final ComboBox<Integer> comboMes = new ComboBox<>();
     private final TextField campoAnio = new TextField();
-    private final Label etiquetaSinFecha = new Label("Sin fecha");
 
     private Runnable onChange;
     private boolean actualizando;
@@ -80,24 +76,7 @@ public class PartialDateField extends VBox {
         comboPrecision.getItems().setAll(Precision.values());
         comboPrecision.setMaxWidth(Double.MAX_VALUE);
         comboPrecision.setAccessibleText("Precisión de la fecha");
-        comboPrecision.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Precision precision) {
-                return precision == null ? "" : precision.getLabel();
-            }
-
-            @Override
-            public Precision fromString(String string) {
-                return null;
-            }
-        });
-        comboPrecision.setCellFactory(listView -> new ListCell<>() {
-            @Override
-            protected void updateItem(Precision item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? null : item.getLabel());
-            }
-        });
+        UiUtils.configureComboBox(comboPrecision, precision -> precision == null ? "" : precision.getLabel());
         comboPrecision.valueProperty().addListener((obs, anterior, nueva) -> {
             if (!actualizando) {
                 actualizarControlesPorPrecision(nueva, true);
@@ -119,32 +98,13 @@ public class PartialDateField extends VBox {
         comboMes.setPrefWidth(140);
         comboMes.setMaxWidth(Double.MAX_VALUE);
         comboMes.setAccessibleText("Mes");
-        comboMes.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(Integer mes) {
-                return (mes != null && mes >= 1 && mes <= 12) ? MONTH_NAMES[mes - 1] : "";
-            }
-
-            @Override
-            public Integer fromString(String string) {
-                return null;
-            }
-        });
-        comboMes.setCellFactory(listView -> new ListCell<>() {
-            @Override
-            protected void updateItem(Integer item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty || item == null ? null : MONTH_NAMES[item - 1]);
-            }
-        });
+        UiUtils.configureComboBox(comboMes, mes -> (mes != null && mes >= 1 && mes <= 12) ? MONTH_NAMES[mes - 1] : "");
         comboMes.valueProperty().addListener((obs, anterior, nuevo) -> notificarCambio());
         HBox.setHgrow(comboMes, Priority.ALWAYS);
 
         campoAnio.setPromptText("Año");
         campoAnio.setAccessibleText("Año");
         campoAnio.textProperty().addListener((obs, anterior, nuevo) -> notificarCambio());
-
-        etiquetaSinFecha.getStyleClass().add("texto-atenuado");
     }
 
     private void actualizarControlesPorPrecision(Precision precision, boolean precargarSiVacio) {

@@ -25,11 +25,6 @@ public record ReviewRecord(
         review = review == null ? "" : review;
     }
 
-    /** Devuelve una copia del registro sin valoración ni reseña. */
-    public ReviewRecord withClearedRatingAndReview() {
-        return new ReviewRecord(id, artworkId, state, beginDate, endDate, null, "", creationOrder);
-    }
-
     /** Devuelve una copia del registro actualizando sus datos editables. */
     public ReviewRecord withDetails(
             ReviewState newState,

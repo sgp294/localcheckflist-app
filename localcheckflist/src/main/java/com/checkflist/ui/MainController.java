@@ -11,14 +11,13 @@ import com.checkflist.model.ArtworkType;
 import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.CatalogEntry;
-import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.Tab;
-import javafx.scene.control.Toggle;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
@@ -146,15 +145,7 @@ public class MainController {
             }
         });
 
-        // Garantizar que siempre haya un botón activo entre Pendientes e Historial.
-        vista.getGrupoModo().selectedToggleProperty().addListener((obs, anterior, nuevo) -> {
-            if (nuevo == null) {
-                Toggle restaurar = anterior != null ? anterior : vista.getBotonPendientes();
-                vista.getGrupoModo().selectToggle(restaurar);
-                return;
-            }
-            recargar();
-        });
+        vista.getSelectorModo().setOnChange(this::recargar);
 
         vista.getPestanas().getSelectionModel().selectedItemProperty()
             .addListener((obs, anterior, nueva) -> {
@@ -254,66 +245,33 @@ public class MainController {
         actualizandoFiltros = true;
         try {
             ArtworkType tipo = obtenerTipoActivo();
-
-            String categoriaPrevia = vista.getFiltroCategoria().getValue();
-            List<String> opcionesCategoria = new ArrayList<>();
-            opcionesCategoria.add(TODAS_CATEGORIAS);
-            opcionesCategoria.addAll(artworkService.listCategories(tipo));
-            vista.getFiltroCategoria().getItems().setAll(opcionesCategoria);
-            if (categoriaPrevia != null && opcionesCategoria.contains(categoriaPrevia)) {
-                vista.getFiltroCategoria().setValue(categoriaPrevia);
-            } else {
-                vista.getFiltroCategoria().setValue(TODAS_CATEGORIAS);
-            }
-
-            String franquiciaPrevia = vista.getFiltroFranquicia().getValue();
-            List<String> opcionesFranquicia = new ArrayList<>();
-            opcionesFranquicia.add(TODAS_FRANQUICIAS);
-            opcionesFranquicia.addAll(artworkService.listFranchises(tipo));
-            vista.getFiltroFranquicia().getItems().setAll(opcionesFranquicia);
-            if (franquiciaPrevia != null && opcionesFranquicia.contains(franquiciaPrevia)) {
-                vista.getFiltroFranquicia().setValue(franquiciaPrevia);
-            } else {
-                vista.getFiltroFranquicia().setValue(TODAS_FRANQUICIAS);
-            }
+            recargarCombo(vista.getFiltroCategoria(), TODAS_CATEGORIAS, artworkService.listCategories(tipo));
+            recargarCombo(vista.getFiltroFranquicia(), TODAS_FRANQUICIAS, artworkService.listFranchises(tipo));
 
             vista.configurarFiltroPlataformaPorTipo(tipo);
-            String plataformaPrevia = vista.getFiltroPlataforma().getValue();
-            List<String> opcionesPlataforma = new ArrayList<>();
-            opcionesPlataforma.add(TODAS_PLATAFORMAS);
-            if (tipo != ArtworkType.BOOK) {
-                opcionesPlataforma.addAll(artworkService.listPlatforms(tipo));
-            }
-            vista.getFiltroPlataforma().getItems().setAll(opcionesPlataforma);
-            if (tipo != ArtworkType.BOOK
-                    && plataformaPrevia != null
-                    && opcionesPlataforma.contains(plataformaPrevia)) {
-                vista.getFiltroPlataforma().setValue(plataformaPrevia);
-            } else {
-                vista.getFiltroPlataforma().setValue(TODAS_PLATAFORMAS);
-            }
+            List<String> plataformas = tipo == ArtworkType.BOOK ? List.of() : artworkService.listPlatforms(tipo);
+            recargarCombo(vista.getFiltroPlataforma(), TODAS_PLATAFORMAS, plataformas);
 
-            String anioPrevio = vista.getFiltroAnio().getValue();
-            List<String> opcionesAnio = new ArrayList<>();
-            opcionesAnio.add(TODOS_ANIOS);
-            for (Integer anio : artworkService.listYears(tipo)) {
-                opcionesAnio.add(String.valueOf(anio));
-            }
-            vista.getFiltroAnio().getItems().setAll(opcionesAnio);
-            if (anioPrevio != null && opcionesAnio.contains(anioPrevio)) {
-                vista.getFiltroAnio().setValue(anioPrevio);
-            } else {
-                vista.getFiltroAnio().setValue(TODOS_ANIOS);
-            }
+            List<String> anios = artworkService.listYears(tipo).stream().map(String::valueOf).toList();
+            recargarCombo(vista.getFiltroAnio(), TODOS_ANIOS, anios);
         } finally {
             actualizandoFiltros = false;
         }
     }
 
+    private void recargarCombo(ComboBox<String> combo, String opcionTodas, List<String> opciones) {
+        String previo = combo.getValue();
+        List<String> todas = new ArrayList<>(opciones.size() + 1);
+        todas.add(opcionTodas);
+        todas.addAll(opciones);
+        combo.getItems().setAll(todas);
+        combo.setValue(previo != null && todas.contains(previo) ? previo : opcionTodas);
+    }
+
     /** Reconsulta el servicio con los filtros actuales y actualiza la cuadrícula. */
     public void recargar() {
         ArtworkType tipo = obtenerTipoActivo();
-        boolean enPendientes = vista.getBotonPendientes().isSelected();
+        boolean enPendientes = vista.isModoPendientes();
         String textoBusqueda = vista.getCampoBusqueda().getText();
         String categoria = vista.getFiltroCategoria().getValue();
         String franquicia = vista.getFiltroFranquicia().getValue();
@@ -511,7 +469,7 @@ public class MainController {
         if (!vista.puedeCerrarSubVistas()) {
             return;
         }
-        ReviewState estadoInicial = vista.getBotonPendientes().isSelected()
+        ReviewState estadoInicial = vista.isModoPendientes()
                 ? ReviewState.PENDING
                 : ReviewState.DONE;
 

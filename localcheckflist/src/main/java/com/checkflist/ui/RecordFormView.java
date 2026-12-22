@@ -1,9 +1,7 @@
 package com.checkflist.ui;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -12,35 +10,28 @@ import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
 import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
-import com.checkflist.service.RepeatAction;
 import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ListCell;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
-import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
-import javafx.util.StringConverter;
 
 /**
- * Vista integrada en la ventana principal para crear o editar un registro de
- * consumo. En modo catálogo muestra a la izquierda una lista filtrable de obras
- * (con «Añadir obra» arriba y «← Volver» abajo) y a la derecha la tarjeta del
+ * Vista integrada en la ventana principal para crear un registro de consumo.
+ * En modo catálogo muestra a la izquierda una lista filtrable de obras (con
+ * «+ Añadir obra» arriba y «← Volver» abajo) y a la derecha la tarjeta del
  * registro con sus acciones integradas.
  */
 public class RecordFormView extends BorderPane {
@@ -52,7 +43,6 @@ public class RecordFormView extends BorderPane {
     private final ReviewService reviewService;
     private final ReviewState defaultState;
     private final boolean modoCatalogo;
-    private final ReviewRecord registroExistente;
     private final Runnable alSolicitarNuevaObra;
     private final Consumer<Artwork> alSolicitarEditarObra;
     private final Consumer<ReviewRecord> alGuardar;
@@ -65,13 +55,7 @@ public class RecordFormView extends BorderPane {
 
     private Artwork obraSeleccionada;
     private final TextField campoObraElegida = new TextField();
-    private final StateSelector selectorEstado = new StateSelector();
-    private final PartialDateField campoInicio = new PartialDateField();
-    private final PartialDateField campoFin = new PartialDateField();
-    private final StarRatingControl selectorValoracion = new StarRatingControl();
-    private final TextArea areaResena = new TextArea();
-    private final Label etiquetaError = new Label();
-    private final Button botonGuardar = new Button("Guardar registro");
+    private final RecordEditorPane editor = new RecordEditorPane();
 
     private RecordFormView(
             ArtworkService artworkService,
@@ -79,7 +63,6 @@ public class RecordFormView extends BorderPane {
             Artwork artwork,
             ReviewState defaultState,
             boolean modoCatalogo,
-            ReviewRecord registroExistente,
             Runnable alSolicitarNuevaObra,
             Consumer<Artwork> alSolicitarEditarObra,
             Consumer<ReviewRecord> alGuardar,
@@ -89,7 +72,6 @@ public class RecordFormView extends BorderPane {
         this.obraSeleccionada = artwork;
         this.defaultState = defaultState == null ? ReviewState.DONE : defaultState;
         this.modoCatalogo = modoCatalogo;
-        this.registroExistente = registroExistente;
         this.alSolicitarNuevaObra = alSolicitarNuevaObra;
         this.alSolicitarEditarObra = alSolicitarEditarObra;
         this.alGuardar = Objects.requireNonNull(alGuardar, "El callback de guardado es obligatorio");
@@ -114,7 +96,6 @@ public class RecordFormView extends BorderPane {
                 null,
                 defaultState,
                 true,
-                null,
                 alSolicitarNuevaObra,
                 alSolicitarEditarObra,
                 alGuardar,
@@ -136,39 +117,15 @@ public class RecordFormView extends BorderPane {
                 false,
                 null,
                 null,
-                null,
-                alGuardar,
-                alVolver);
-    }
-
-    /** Crea la vista para editar un registro existente. */
-    public static RecordFormView forEdit(
-            ReviewService reviewService,
-            Artwork artwork,
-            ReviewRecord existing,
-            Consumer<ReviewRecord> alGuardar,
-            Runnable alVolver) {
-        Objects.requireNonNull(artwork, "La obra es obligatoria");
-        Objects.requireNonNull(existing, "El registro a editar es obligatorio");
-        return new RecordFormView(
-                null,
-                reviewService,
-                artwork,
-                existing.state(),
-                false,
-                existing,
-                null,
-                null,
                 alGuardar,
                 alVolver);
     }
 
     /** Recarga la lista de obras y selecciona la obra recién creada. */
     public void seleccionarObraCreada(Artwork obra) {
-        if (!modoCatalogo || obra == null) {
-            return;
+        if (modoCatalogo && obra != null) {
+            recargarObras(obra.getArtworkId());
         }
-        recargarObras(obra.getArtworkId());
     }
 
     /** Recarga la lista tras editar una obra preservando el filtro y la selección. */
@@ -185,20 +142,17 @@ public class RecordFormView extends BorderPane {
 
     private void construirEstructura() {
         VBox panelFormulario = construirPanelFormulario();
+        Label encabezado = new Label("Nuevo registro");
+        encabezado.getStyleClass().add("titulo-modal");
+        VBox.setVgrow(panelFormulario, Priority.ALWAYS);
 
         if (modoCatalogo) {
-            VBox columnaIzquierda = construirColumnaObras();
-
-            Label encabezado = new Label("Nuevo registro");
-            encabezado.getStyleClass().add("titulo-modal");
-
-            VBox.setVgrow(panelFormulario, Priority.ALWAYS);
             VBox columnaDerecha = new VBox(12, encabezado, panelFormulario);
             columnaDerecha.setMinWidth(0);
             columnaDerecha.setMinHeight(0);
             HBox.setHgrow(columnaDerecha, Priority.ALWAYS);
 
-            HBox maestroDetalle = new HBox(16, columnaIzquierda, columnaDerecha);
+            HBox maestroDetalle = new HBox(16, construirColumnaObras(), columnaDerecha);
             maestroDetalle.getStyleClass().add("ficha-maestro-detalle");
             maestroDetalle.setMinHeight(0);
 
@@ -212,10 +166,6 @@ public class RecordFormView extends BorderPane {
             HBox barraNavegacion = new HBox(botonVolver);
             barraNavegacion.setAlignment(Pos.CENTER_LEFT);
 
-            Label encabezado = new Label(registroExistente != null ? "Editar registro" : "Nuevo registro");
-            encabezado.getStyleClass().add("titulo-modal");
-
-            VBox.setVgrow(panelFormulario, Priority.ALWAYS);
             VBox cuerpo = new VBox(14, barraNavegacion, encabezado, panelFormulario);
             cuerpo.setMaxWidth(ANCHO_MAXIMO_SIMPLE);
             cuerpo.getStyleClass().add("ficha-cuerpo");
@@ -250,12 +200,7 @@ public class RecordFormView extends BorderPane {
         HBox filaFiltros = new HBox(8, campoBuscarObra, filtroTipoObra);
         filaFiltros.setAlignment(Pos.CENTER_LEFT);
 
-        ScrollPane scrollObras = new ScrollPane(listaObras);
-        scrollObras.setFitToWidth(true);
-        scrollObras.setFocusTraversable(false);
-        scrollObras.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scrollObras.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scrollObras.getStyleClass().add("zona-desplazamiento");
+        ScrollPane scrollObras = UiUtils.createVerticalScroll(listaObras, false);
         VBox.setVgrow(scrollObras, Priority.ALWAYS);
 
         Button botonVolver = new Button("← Volver");
@@ -279,31 +224,7 @@ public class RecordFormView extends BorderPane {
                 ArtworkType.SERIE,
                 ArtworkType.VIDEOGAME,
                 ArtworkType.BOOK);
-        filtroTipoObra.setConverter(new StringConverter<>() {
-            @Override
-            public String toString(ArtworkType tipo) {
-                return tipo == null ? "Todo" : Formats.formatArtworkType(tipo);
-            }
-
-            @Override
-            public ArtworkType fromString(String text) {
-                return null;
-            }
-        });
-        filtroTipoObra.setCellFactory(listView -> new ListCell<>() {
-            @Override
-            protected void updateItem(ArtworkType item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty ? null : (item == null ? "Todo" : Formats.formatArtworkType(item)));
-            }
-        });
-        filtroTipoObra.setButtonCell(new ListCell<>() {
-            @Override
-            protected void updateItem(ArtworkType item, boolean empty) {
-                super.updateItem(item, empty);
-                setText(empty ? null : (item == null ? "Todo" : Formats.formatArtworkType(item)));
-            }
-        });
+        UiUtils.configureComboBox(filtroTipoObra, tipo -> tipo == null ? "Todo" : Formats.formatArtworkType(tipo));
         filtroTipoObra.setValue(null);
         filtroTipoObra.setMinWidth(108);
         filtroTipoObra.setPrefWidth(120);
@@ -318,78 +239,13 @@ public class RecordFormView extends BorderPane {
         campoObraElegida.setAccessibleText("Obra seleccionada");
         actualizarCampoObraElegida();
 
-        selectorEstado.setFullWidth(true);
-        selectorEstado.setOnChange(() -> {
-            ocultarError();
-            ReviewState nuevoEstado = selectorEstado.getState();
-            String hoy = LocalDate.now().toString();
-            if (nuevoEstado == ReviewState.PENDING || nuevoEstado == ReviewState.WATCHING) {
-                campoFin.setDateValue("");
-                if (nuevoEstado == ReviewState.WATCHING && campoInicio.getDateValue().isEmpty()) {
-                    campoInicio.setDateValue(hoy);
-                }
-            } else if (campoFin.getDateValue().isEmpty()) {
-                campoFin.setDateValue(hoy);
-            }
-        });
-        campoInicio.setOnChange(() -> {
-            ocultarError();
-            if (!campoInicio.getDateValue().isEmpty() && campoFin.getDateValue().isEmpty()) {
-                selectorEstado.setState(ReviewState.WATCHING);
-            }
-        });
-        campoFin.setOnChange(() -> {
-            ocultarError();
-            if (!campoFin.getDateValue().isEmpty()) {
-                selectorEstado.setState(ReviewState.DONE);
-            }
-        });
-        selectorValoracion.setOnChange(this::ocultarError);
-
-        GridPane rejillaFechas = new GridPane();
-        rejillaFechas.setHgap(16);
-        ColumnConstraints col1 = new ColumnConstraints();
-        col1.setPercentWidth(50);
-        col1.setHgrow(Priority.ALWAYS);
-        ColumnConstraints col2 = new ColumnConstraints();
-        col2.setPercentWidth(50);
-        col2.setHgrow(Priority.ALWAYS);
-        rejillaFechas.getColumnConstraints().addAll(col1, col2);
-        rejillaFechas.add(crearGrupoCampo("Fecha de inicio", campoInicio, campoInicio.getFocusControl()), 0, 0);
-        rejillaFechas.add(crearGrupoCampo("Fecha de fin", campoFin, campoFin.getFocusControl()), 1, 0);
-
-        selectorValoracion.setAlignment(Pos.CENTER);
-        selectorValoracion.setMaxWidth(Double.MAX_VALUE);
-
-        areaResena.setPrefRowCount(3);
-        areaResena.setMinHeight(56);
-        areaResena.setWrapText(true);
-        areaResena.setPromptText("Escribe tu reseña o notas personales (opcional)");
-        VBox.setVgrow(areaResena, Priority.ALWAYS);
-
-        VBox grupoResena = crearGrupoCampo("Reseña privada", areaResena, areaResena);
-        VBox.setVgrow(grupoResena, Priority.ALWAYS);
-
-        if (registroExistente != null) {
-            selectorEstado.setState(registroExistente.state());
-            campoInicio.setDateValue(registroExistente.beginDate());
-            campoFin.setDateValue(registroExistente.endDate());
-            selectorValoracion.setRating(registroExistente.rating());
-            areaResena.setText(registroExistente.review());
-        } else {
-            selectorEstado.setState(defaultState);
-            inicializarFechasParaNuevo(defaultState);
-            selectorValoracion.setRating(null);
-            areaResena.clear();
-        }
-
-        etiquetaError.getStyleClass().add("mensaje-error");
-        etiquetaError.setWrapText(true);
-        ocultarError();
+        editor.setMinReviewHeight(56);
+        editor.initForNew(defaultState);
 
         Button botonCancelar = new Button("Cancelar");
         botonCancelar.setOnAction(evento -> alVolver.run());
 
+        Button botonGuardar = new Button("Guardar registro");
         botonGuardar.getStyleClass().add("boton-principal");
         botonGuardar.setOnAction(evento -> guardar());
 
@@ -397,12 +253,8 @@ public class RecordFormView extends BorderPane {
         filaBotones.setAlignment(Pos.CENTER_RIGHT);
 
         VBox panel = new VBox(12,
-                crearGrupoCampo("Obra", campoObraElegida, campoObraElegida),
-                crearGrupoCampo("Estado", selectorEstado, selectorEstado.getFocusControl()),
-                rejillaFechas,
-                crearGrupoCampo("Valoración", selectorValoracion, selectorValoracion.getFocusControl()),
-                grupoResena,
-                etiquetaError,
+                UiUtils.createFieldGroup("Obra", campoObraElegida),
+                editor,
                 filaBotones);
         panel.getStyleClass().add("formulario-panel");
         panel.setMinHeight(0);
@@ -418,28 +270,23 @@ public class RecordFormView extends BorderPane {
                 }
             }
         }
-        if (idASeleccionar != null) {
-            obraSeleccionada = todasLasObras.stream()
-                    .filter(o -> idASeleccionar.equals(o.getArtworkId()))
-                    .findFirst()
-                    .orElse(null);
-        } else if (obraSeleccionada != null) {
-            Integer actualId = obraSeleccionada.getArtworkId();
-            obraSeleccionada = todasLasObras.stream()
-                    .filter(o -> actualId.equals(o.getArtworkId()))
-                    .findFirst()
-                    .orElse(null);
-        }
+        Integer objetivo = idASeleccionar != null
+                ? idASeleccionar
+                : (obraSeleccionada != null ? obraSeleccionada.getArtworkId() : null);
+        obraSeleccionada = objetivo == null ? null : todasLasObras.stream()
+                .filter(o -> objetivo.equals(o.getArtworkId()))
+                .findFirst()
+                .orElse(null);
         actualizarCampoObraElegida();
         renderizarListaObras();
     }
 
     private void renderizarListaObras() {
-        String filtro = normalizarClave(campoBuscarObra.getText());
+        String filtro = UiUtils.normalizeKey(campoBuscarObra.getText());
         ArtworkType tipoFiltro = filtroTipoObra.getValue();
         List<Artwork> visibles = todasLasObras.stream()
                 .filter(o -> tipoFiltro == null || o.getType() == tipoFiltro)
-                .filter(o -> filtro.isEmpty() || normalizarClave(o.getTitle()).contains(filtro))
+                .filter(o -> filtro.isEmpty() || UiUtils.normalizeKey(o.getTitle()).contains(filtro))
                 .toList();
 
         listaObras.getChildren().clear();
@@ -466,7 +313,6 @@ public class RecordFormView extends BorderPane {
                 obra.getImage(),
                 CoverView.Size.COMPACT);
 
-        // Fila a: Título - Botón de editar obra pegado al borde derecho
         Label titulo = new Label(obra.getTitle());
         titulo.getStyleClass().add("registro-estado");
         titulo.setTextOverrun(OverrunStyle.ELLIPSIS);
@@ -490,7 +336,6 @@ public class RecordFormView extends BorderPane {
         filaTitulo.setAlignment(Pos.CENTER_LEFT);
         filaTitulo.setMaxWidth(Double.MAX_VALUE);
 
-        // Fila b: Tipo de obra - Franquicia
         Label chipTipo = new Label(Formats.formatArtworkType(obra.getType()));
         chipTipo.getStyleClass().addAll("chip-tipo", Formats.typeChipStyleClass(obra.getType()));
         chipTipo.setMinWidth(Region.USE_PREF_SIZE);
@@ -523,7 +368,7 @@ public class RecordFormView extends BorderPane {
             obraSeleccionada = obra;
             actualizarCampoObraElegida();
             renderizarListaObras();
-            ocultarError();
+            editor.hideError();
         };
 
         item.setOnMouseClicked(evento -> seleccionar.run());
@@ -545,104 +390,23 @@ public class RecordFormView extends BorderPane {
         }
     }
 
-    private void inicializarFechasParaNuevo(ReviewState estado) {
-        String hoy = LocalDate.now().toString();
-        switch (estado) {
-            case PENDING -> {
-                campoInicio.setDateValue("");
-                campoFin.setDateValue("");
-            }
-            case WATCHING -> {
-                campoInicio.setDateValue(hoy);
-                campoFin.setDateValue("");
-            }
-            case DONE -> {
-                campoInicio.setDateValue("");
-                campoFin.setDateValue(hoy);
-            }
-        }
-    }
-
-    private VBox crearGrupoCampo(String textoEtiqueta, Node contenido, Node nodoDestinoEtiqueta) {
-        Label etiqueta = new Label(textoEtiqueta);
-        etiqueta.getStyleClass().add("etiqueta-campo");
-        etiqueta.setLabelFor(nodoDestinoEtiqueta);
-        return new VBox(5, etiqueta, contenido);
-    }
-
     private void guardar() {
         if (obraSeleccionada == null) {
-            mostrarError("Elige una obra de la lista de la izquierda o pulsa «Añadir obra».", campoBuscarObra);
+            editor.showError("Elige una obra de la lista de la izquierda o pulsa «Añadir obra».", campoBuscarObra);
             return;
         }
-
-        ocultarError();
-
-        Optional<String> errorInicio = campoInicio.validate("la fecha de inicio");
-        if (errorInicio.isPresent()) {
-            mostrarError(errorInicio.get(), campoInicio.getFocusControl());
+        Optional<RecordEditorPane.Values> valoresOpt = editor.validateAndCollect();
+        if (valoresOpt.isEmpty()) {
             return;
         }
-        Optional<String> errorFin = campoFin.validate("la fecha de fin");
-        if (errorFin.isPresent()) {
-            mostrarError(errorFin.get(), campoFin.getFocusControl());
-            return;
-        }
-
-        Optional<LocalDate> inicioCompleto = campoInicio.getFullDate();
-        Optional<LocalDate> finCompleta = campoFin.getFullDate();
-        if (inicioCompleto.isPresent()
-                && finCompleta.isPresent()
-                && finCompleta.get().isBefore(inicioCompleto.get())) {
-            mostrarError("La fecha de fin no puede ser anterior a la de inicio.", campoFin.getFocusControl());
-            return;
-        }
-
-        ReviewState estado = selectorEstado.getState();
-        String inicio = campoInicio.getDateValue();
-        String fin = campoFin.getDateValue();
-        Integer valoracion = selectorValoracion.getRating();
-        String resena = areaResena.getText() == null ? "" : areaResena.getText().trim();
-
-        ReviewRecord guardado;
-        if (registroExistente != null) {
-            guardado = reviewService.update(
-                    registroExistente.id(),
-                    estado,
-                    inicio,
-                    fin,
-                    valoracion,
-                    resena);
-        } else {
-            guardado = reviewService.create(
-                    obraSeleccionada.getArtworkId(),
-                    estado,
-                    inicio,
-                    fin,
-                    valoracion,
-                    resena,
-                    RepeatAction.ADD);
-        }
-
+        RecordEditorPane.Values v = valoresOpt.get();
+        ReviewRecord guardado = reviewService.create(
+                obraSeleccionada.getArtworkId(),
+                v.state(),
+                v.beginDate(),
+                v.endDate(),
+                v.rating(),
+                v.review());
         alGuardar.accept(guardado);
-    }
-
-    private void mostrarError(String mensaje, Node enfocar) {
-        etiquetaError.setText(mensaje);
-        etiquetaError.setVisible(true);
-        etiquetaError.setManaged(true);
-        if (enfocar != null) {
-            enfocar.requestFocus();
-        }
-    }
-
-    private void ocultarError() {
-        etiquetaError.setText("");
-        etiquetaError.setVisible(false);
-        etiquetaError.setManaged(false);
-    }
-
-    private static String normalizarClave(String texto) {
-        return texto == null ? "" : texto.trim().toLowerCase(Locale.ROOT);
     }
 }

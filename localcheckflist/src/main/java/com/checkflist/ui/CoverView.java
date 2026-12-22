@@ -1,7 +1,5 @@
 package com.checkflist.ui;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Locale;
 
 import com.checkflist.model.ArtworkType;
@@ -63,7 +61,7 @@ public class CoverView extends StackPane {
         clip.setArcHeight(12);
         setClip(clip);
 
-        this.loadedImage = tryLoadImage(imagePath);
+        this.loadedImage = UiUtils.tryLoadImage(imagePath);
         if (this.loadedImage != null) {
             getChildren().add(createCroppedImageView(this.loadedImage, size));
         } else {
@@ -85,29 +83,6 @@ public class CoverView extends StackPane {
     /** Devuelve la imagen cargada sin recortar, o {@code null} si no hay imagen. */
     public Image getLoadedImage() {
         return loadedImage;
-    }
-
-    private Image tryLoadImage(String imagePath) {
-        if (imagePath == null || imagePath.isBlank()) {
-            return null;
-        }
-        String trimmed = imagePath.trim();
-        String uri;
-        if (trimmed.startsWith("file:") || trimmed.startsWith("http:") || trimmed.startsWith("https:")) {
-            uri = trimmed;
-        } else {
-            Path path = Path.of(trimmed);
-            if (!Files.isRegularFile(path)) {
-                return null;
-            }
-            uri = path.toUri().toString();
-        }
-        try {
-            Image image = new Image(uri, false);
-            return image.isError() || image.getWidth() <= 0 || image.getHeight() <= 0 ? null : image;
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
     }
 
     private ImageView createCroppedImageView(Image image, Size size) {

@@ -1,8 +1,8 @@
 package com.checkflist.ui;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
+import java.util.function.Predicate;
 
 import com.checkflist.model.BookFormat;
 
@@ -18,14 +18,17 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
 
 /**
- * Componente visual para representar una plataforma de streaming o de
- * videojuegos con su logotipo/imagen (si existe) o un emblema de color con
- * iniciales estilizado desde {@code estilos.css}.
+ * Componente visual para representar una plataforma de streaming, consola o
+ * formato de libro con logotipo/imagen (si existe) o emblema estilizado desde
+ * {@code estilos.css}.
  */
 public final class PlatformBadge {
 
     /** Entrada genérica de plataforma con nombre y ruta/URL de imagen opcional. */
     public record Item(String name, String image) {
+    }
+
+    private record BrandSpec(String cssClass, String label, Predicate<String> matcher) {
     }
 
     private static final int NUM_GENERIC_COLORS = 4;
@@ -36,29 +39,36 @@ public final class PlatformBadge {
     private static final String SVG_AUDIOLIBRO =
             "M 2 7 C 2 2.5 10 2.5 10 7 M 1.5 6.5 L 3.3 6.5 L 3.3 10.2 L 1.5 10.2 Z M 8.7 6.5 L 10.5 6.5 L 10.5 10.2 L 8.7 10.2 Z";
 
+    private static final List<BrandSpec> BRAND_SPECS = List.of(
+            new BrandSpec("plataforma-netflix", "N", k -> k.contains("netflix")),
+            new BrandSpec("plataforma-prime", "PV", k -> k.contains("prime")),
+            new BrandSpec("plataforma-disney", "D+", k -> k.contains("disney")),
+            new BrandSpec("plataforma-max", "MAX", k -> k.contains("hbo") || k.equals("max") || k.contains(" max")),
+            new BrandSpec("plataforma-appletv", "tv+", k -> k.contains("apple tv") || k.contains("appletv")),
+            new BrandSpec("plataforma-filmin", "F", k -> k.contains("filmin")),
+            new BrandSpec("plataforma-crunchyroll", "CR", k -> k.contains("crunchyroll")),
+            new BrandSpec("plataforma-movistar", "M+", k -> k.contains("movistar")),
+            new BrandSpec("plataforma-steam", "SD", k -> k.contains("steam deck")),
+            new BrandSpec("plataforma-steam", "ST", k -> k.contains("steam")),
+            new BrandSpec("plataforma-playstation", "PS5", k -> k.contains("playstation 5") || k.equals("ps5")),
+            new BrandSpec("plataforma-playstation", "PS4", k -> k.contains("playstation 4") || k.equals("ps4")),
+            new BrandSpec("plataforma-playstation", "PS", k -> k.contains("playstation") || k.equals("ps3")),
+            new BrandSpec("plataforma-switch", "SW", k -> k.contains("switch")),
+            new BrandSpec("plataforma-switch", null, k -> k.contains("nintendo")),
+            new BrandSpec("plataforma-xbox", "XB", k -> k.contains("xbox")),
+            new BrandSpec("plataforma-epic", "EG", k -> k.contains("epic")),
+            new BrandSpec("plataforma-gog", "GOG", k -> k.contains("gog")),
+            new BrandSpec("plataforma-pc", "PC", k -> k.equals("pc")),
+            new BrandSpec("plataforma-pc", null, k -> k.contains("windows")));
+
     private PlatformBadge() {
     }
 
-    /**
-     * Crea un icono cuadrado redondeado de tamaño {@code size × size} con
-     * {@link Tooltip} del nombre de la plataforma.
-     */
+    /** Crea un icono cuadrado redondeado de {@code size × size} con tooltip. */
     public static StackPane createIcon(String name, String imagePath, double size) {
         String safeName = (name == null || name.isBlank()) ? "Plataforma" : name.trim();
-        StackPane icon = new StackPane();
-        icon.setAlignment(Pos.CENTER);
-        icon.setMinSize(size, size);
-        icon.setPrefSize(size, size);
-        icon.setMaxSize(size, size);
-        icon.getStyleClass().add("plataforma-icono");
-
-        double arc = size >= 26 ? 10 : 8;
-        Rectangle clip = new Rectangle(size, size);
-        clip.setArcWidth(arc);
-        clip.setArcHeight(arc);
-        icon.setClip(clip);
-
-        Image image = tryLoadImage(imagePath);
+        StackPane icon = createIconBase(size);
+        Image image = UiUtils.tryLoadImage(imagePath);
         if (image != null) {
             icon.getStyleClass().add("plataforma-icono-imagen");
             ImageView imageView = new ImageView(image);
@@ -69,23 +79,57 @@ public final class PlatformBadge {
             imageView.setSmooth(true);
             icon.getChildren().add(imageView);
         } else {
-            icon.getStyleClass().add(resolveBrandClass(safeName));
-            Label badgeText = new Label(shortLabel(safeName));
+            String key = safeName.toLowerCase(Locale.ROOT);
+            BrandSpec spec = findBrand(key);
+            icon.getStyleClass().add(spec != null
+                    ? spec.cssClass()
+                    : "plataforma-generica-" + Math.floorMod(key.hashCode(), NUM_GENERIC_COLORS));
+            String text = (spec != null && spec.label() != null) ? spec.label() : fallbackInitials(safeName);
+            Label badgeText = new Label(text);
             badgeText.getStyleClass().add("plataforma-icono-texto");
             badgeText.getStyleClass().add(size <= 22 ? "plataforma-icono-pequeno" : "plataforma-icono-medio");
             icon.getChildren().add(badgeText);
         }
-
         Tooltip.install(icon, new Tooltip(safeName));
         return icon;
     }
 
-    /**
-     * Crea un icono cuadrado redondeado para representar el formato en que se
-     * ha leído un libro ({@code PAPER}, {@code DIGITAL} o {@code AUDIOBOOK}).
-     */
+    /** Crea un icono cuadrado redondeado para un formato de libro. */
     public static StackPane createBookFormatIcon(BookFormat format, double size) {
         String label = Formats.formatBookFormat(format);
+        StackPane icon = createIconBase(size);
+        icon.getStyleClass().add(switch (format) {
+            case PAPER -> "formato-papel";
+            case DIGITAL -> "formato-digital";
+            case AUDIOBOOK -> "formato-audiolibro";
+        });
+        SVGPath svg = new SVGPath();
+        svg.setContent(switch (format) {
+            case PAPER -> SVG_PAPEL;
+            case DIGITAL -> SVG_DIGITAL;
+            case AUDIOBOOK -> SVG_AUDIOLIBRO;
+        });
+        svg.getStyleClass().add("icono-formato-svg");
+        double scale = (size * 0.62) / 12.0;
+        svg.setScaleX(scale);
+        svg.setScaleY(scale);
+        icon.getChildren().add(new Group(svg));
+        Tooltip.install(icon, new Tooltip(label));
+        return icon;
+    }
+
+    /** Crea una cápsula compacta con icono + nombre para la ficha de detalle. */
+    public static HBox createPill(String name, String imagePath) {
+        String safeName = (name == null || name.isBlank()) ? "Plataforma" : name.trim();
+        return createPillBase(createIcon(safeName, imagePath, 20), safeName);
+    }
+
+    /** Crea una cápsula compacta con icono SVG + nombre para un formato de libro. */
+    public static HBox createBookFormatPill(BookFormat format) {
+        return createPillBase(createBookFormatIcon(format, 20), Formats.formatBookFormat(format));
+    }
+
+    private static StackPane createIconBase(double size) {
         StackPane icon = new StackPane();
         icon.setAlignment(Pos.CENTER);
         icon.setMinSize(size, size);
@@ -98,209 +142,37 @@ public final class PlatformBadge {
         clip.setArcWidth(arc);
         clip.setArcHeight(arc);
         icon.setClip(clip);
-
-        String colorClass = switch (format) {
-            case PAPER -> "formato-papel";
-            case DIGITAL -> "formato-digital";
-            case AUDIOBOOK -> "formato-audiolibro";
-        };
-        String pathData = switch (format) {
-            case PAPER -> SVG_PAPEL;
-            case DIGITAL -> SVG_DIGITAL;
-            case AUDIOBOOK -> SVG_AUDIOLIBRO;
-        };
-
-        icon.getStyleClass().add(colorClass);
-
-        SVGPath svg = new SVGPath();
-        svg.setContent(pathData);
-        svg.getStyleClass().add("icono-formato-svg");
-        double scale = (size * 0.62) / 12.0;
-        svg.setScaleX(scale);
-        svg.setScaleY(scale);
-
-        icon.getChildren().add(new Group(svg));
-        Tooltip.install(icon, new Tooltip(label));
         return icon;
     }
 
-    /**
-     * Crea una cápsula compacta con icono + nombre para la ficha de detalle de
-     * la obra.
-     */
-    public static HBox createPill(String name, String imagePath) {
-        String safeName = (name == null || name.isBlank()) ? "Plataforma" : name.trim();
-        StackPane icon = createIcon(safeName, imagePath, 20);
-        Label label = new Label(safeName);
+    private static HBox createPillBase(StackPane icon, String text) {
+        Label label = new Label(text);
         label.getStyleClass().add("chip-plataforma-texto");
-
         HBox pill = new HBox(7, icon, label);
         pill.setAlignment(Pos.CENTER_LEFT);
         pill.getStyleClass().add("chip-plataforma");
         return pill;
     }
 
-    /**
-     * Crea una cápsula compacta con icono SVG + nombre para un formato de
-     * libro ({@code PAPER}, {@code DIGITAL} o {@code AUDIOBOOK}).
-     */
-    public static HBox createBookFormatPill(BookFormat format) {
-        String labelText = Formats.formatBookFormat(format);
-        StackPane icon = createBookFormatIcon(format, 20);
-        Label label = new Label(labelText);
-        label.getStyleClass().add("chip-plataforma-texto");
-
-        HBox pill = new HBox(7, icon, label);
-        pill.setAlignment(Pos.CENTER_LEFT);
-        pill.getStyleClass().add("chip-plataforma");
-        return pill;
-    }
-
-    private static Image tryLoadImage(String imagePath) {
-        if (imagePath == null || imagePath.isBlank()) {
-            return null;
-        }
-        String trimmed = imagePath.trim();
-        String uri;
-        if (trimmed.startsWith("file:") || trimmed.startsWith("http:") || trimmed.startsWith("https:")) {
-            uri = trimmed;
-        } else {
-            Path path = Path.of(trimmed);
-            if (!Files.isRegularFile(path)) {
-                return null;
+    private static BrandSpec findBrand(String key) {
+        for (BrandSpec spec : BRAND_SPECS) {
+            if (spec.matcher().test(key)) {
+                return spec;
             }
-            uri = path.toUri().toString();
         }
-        try {
-            Image image = new Image(uri, false);
-            return image.isError() || image.getWidth() <= 0 || image.getHeight() <= 0 ? null : image;
-        } catch (IllegalArgumentException ex) {
-            return null;
-        }
+        return null;
     }
 
-    private static String resolveBrandClass(String name) {
-        String key = name.toLowerCase(Locale.ROOT);
-        if (key.contains("netflix")) {
-            return "plataforma-netflix";
-        }
-        if (key.contains("prime")) {
-            return "plataforma-prime";
-        }
-        if (key.contains("disney")) {
-            return "plataforma-disney";
-        }
-        if (key.contains("hbo") || key.equals("max") || key.contains(" max")) {
-            return "plataforma-max";
-        }
-        if (key.contains("apple tv") || key.contains("appletv")) {
-            return "plataforma-appletv";
-        }
-        if (key.contains("filmin")) {
-            return "plataforma-filmin";
-        }
-        if (key.contains("crunchyroll")) {
-            return "plataforma-crunchyroll";
-        }
-        if (key.contains("movistar")) {
-            return "plataforma-movistar";
-        }
-        if (key.contains("steam")) {
-            return "plataforma-steam";
-        }
-        if (key.contains("playstation") || key.equals("ps5") || key.equals("ps4") || key.equals("ps3")) {
-            return "plataforma-playstation";
-        }
-        if (key.contains("switch") || key.contains("nintendo")) {
-            return "plataforma-switch";
-        }
-        if (key.contains("xbox")) {
-            return "plataforma-xbox";
-        }
-        if (key.contains("epic")) {
-            return "plataforma-epic";
-        }
-        if (key.contains("gog")) {
-            return "plataforma-gog";
-        }
-        if (key.equals("pc") || key.contains("windows")) {
-            return "plataforma-pc";
-        }
-        int hash = Math.floorMod(key.hashCode(), NUM_GENERIC_COLORS);
-        return "plataforma-generica-" + hash;
-    }
-
-    private static String shortLabel(String name) {
-        String key = name.toLowerCase(Locale.ROOT);
-        if (key.contains("netflix")) {
-            return "N";
-        }
-        if (key.contains("prime")) {
-            return "PV";
-        }
-        if (key.contains("disney")) {
-            return "D+";
-        }
-        if (key.contains("hbo") || key.equals("max") || key.contains(" max")) {
-            return "MAX";
-        }
-        if (key.contains("apple tv") || key.contains("appletv")) {
-            return "tv+";
-        }
-        if (key.contains("filmin")) {
-            return "F";
-        }
-        if (key.contains("crunchyroll")) {
-            return "CR";
-        }
-        if (key.contains("movistar")) {
-            return "M+";
-        }
-        if (key.contains("steam deck")) {
-            return "SD";
-        }
-        if (key.contains("steam")) {
-            return "ST";
-        }
-        if (key.contains("playstation 5") || key.equals("ps5")) {
-            return "PS5";
-        }
-        if (key.contains("playstation 4") || key.equals("ps4")) {
-            return "PS4";
-        }
-        if (key.contains("playstation")) {
-            return "PS";
-        }
-        if (key.contains("switch")) {
-            return "SW";
-        }
-        if (key.contains("xbox")) {
-            return "XB";
-        }
-        if (key.contains("epic")) {
-            return "EG";
-        }
-        if (key.contains("gog")) {
-            return "GOG";
-        }
-        if (key.equals("pc")) {
-            return "PC";
-        }
-
+    private static String fallbackInitials(String name) {
         String[] words = name.trim().split("\\s+");
         if (words.length >= 2) {
-            return (firstChar(words[0]) + firstChar(words[1])).toUpperCase(Locale.ROOT);
+            String first = words[0].isEmpty() ? "" : words[0].substring(0, 1);
+            String second = words[1].isEmpty() ? "" : words[1].substring(0, 1);
+            return (first + second).toUpperCase(Locale.ROOT);
         }
         String single = words[0];
         return single.length() <= 2
                 ? single.toUpperCase(Locale.ROOT)
                 : single.substring(0, 2).toUpperCase(Locale.ROOT);
-    }
-
-    private static String firstChar(String word) {
-        if (word == null || word.isEmpty()) {
-            return "";
-        }
-        return word.substring(0, 1);
     }
 }
