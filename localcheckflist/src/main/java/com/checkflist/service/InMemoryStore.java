@@ -355,6 +355,46 @@ public final class InMemoryStore {
         return created;
     }
 
+    WhereToSee renameWhereToSee(String oldName, String newName) {
+        String oldKey = normalizeKey(oldName);
+        String cleanNew = newName == null ? "" : newName.trim();
+        String newKey = normalizeKey(cleanNew);
+        if (oldKey.isEmpty() || newKey.isEmpty()) {
+            throw new IllegalArgumentException("El nombre de la plataforma no puede estar vacío.");
+        }
+        WhereToSee existing = whereToSeeByKey.get(oldKey);
+        if (existing == null) {
+            throw new IllegalArgumentException("No existe la plataforma «" + oldName + "».");
+        }
+        if (!oldKey.equals(newKey) && whereToSeeByKey.containsKey(newKey)) {
+            throw new IllegalArgumentException("Ya existe una plataforma llamada «" + cleanNew + "».");
+        }
+        whereToSeeByKey.remove(oldKey);
+        existing.setWhereToSee(cleanNew);
+        whereToSeeByKey.put(newKey, existing);
+        return existing;
+    }
+
+    GamePlatform renameGamePlatform(String oldName, String newName) {
+        String oldKey = normalizeKey(oldName);
+        String cleanNew = newName == null ? "" : newName.trim();
+        String newKey = normalizeKey(cleanNew);
+        if (oldKey.isEmpty() || newKey.isEmpty()) {
+            throw new IllegalArgumentException("El nombre de la plataforma no puede estar vacío.");
+        }
+        GamePlatform existing = gamePlatformsByKey.get(oldKey);
+        if (existing == null) {
+            throw new IllegalArgumentException("No existe la plataforma «" + oldName + "».");
+        }
+        if (!oldKey.equals(newKey) && gamePlatformsByKey.containsKey(newKey)) {
+            throw new IllegalArgumentException("Ya existe una plataforma llamada «" + cleanNew + "».");
+        }
+        gamePlatformsByKey.remove(oldKey);
+        existing.setGameplatform(cleanNew);
+        gamePlatformsByKey.put(newKey, existing);
+        return existing;
+    }
+
     List<WhereToSee> normalizeWhereToSee(List<WhereToSee> raw) {
         if (raw == null || raw.isEmpty()) {
             return new ArrayList<>();

@@ -592,6 +592,16 @@ public class ArtworkService {
         return store.saveGamePlatform(name, imagePath);
     }
 
+    /** Renombra un servicio «Dónde ver» existente en el catálogo. */
+    public WhereToSee renameWhereToSee(String oldName, String newName) {
+        return store.renameWhereToSee(oldName, newName);
+    }
+
+    /** Renombra una plataforma de videojuegos existente en el catálogo. */
+    public GamePlatform renameGamePlatform(String oldName, String newName) {
+        return store.renameGamePlatform(oldName, newName);
+    }
+
     /** Elimina un servicio «Dónde ver» del catálogo y de las obras asociadas. */
     public boolean deleteWhereToSee(String name) {
         return store.deleteWhereToSee(name);

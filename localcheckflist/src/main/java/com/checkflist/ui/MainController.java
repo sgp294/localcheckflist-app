@@ -77,6 +77,10 @@ public class MainController {
                     evento.consume();
                     detalle.cerrarVisorPortada();
                 } else if (vista.getSubVistaActual() instanceof ArtworkFormView formulario
+                        && formulario.estaVisorPortadaAbierto()) {
+                    evento.consume();
+                    formulario.cerrarVisorPortada();
+                } else if (vista.getSubVistaActual() instanceof ArtworkFormView formulario
                         && formulario.estaBusquedaWebAbierta()) {
                     evento.consume();
                     formulario.cerrarBusquedaWeb();
