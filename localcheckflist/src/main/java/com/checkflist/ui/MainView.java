@@ -356,7 +356,7 @@ public class MainView extends BorderPane {
         if (mostrar) {
             cerrarPanelFiltros();
             pilaVistas.clear();
-            vistaAjustes.sincronizarConPreferencias();
+            vistaAjustes.abrir();
             setCenter(vistaAjustes);
             if (!pestanas.getStyleClass().contains("pestanas-inactivas")) {
                 pestanas.getStyleClass().add("pestanas-inactivas");

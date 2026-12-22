@@ -384,11 +384,6 @@
     -fx-background-color: -fx-fondo-color;
 }
 
-.ajustes-fondo {
-    -fx-background-color: -fx-fondo-color;
-    -fx-padding: 24 20 32 20;
-}
-
 .atajo-tecla {
     -fx-font-size: 12px;
     -fx-font-weight: bold;
@@ -530,7 +525,8 @@
     -fx-font-weight: bold;
 }
 
-.icono-filtro {
+.icono-filtro,
+.icono-ajustes {
     -fx-fill: transparent;
     -fx-stroke: -fx-texto-color;
     -fx-stroke-width: 1.5;
@@ -538,7 +534,8 @@
     -fx-stroke-line-cap: round;
 }
 
-.button.boton-filtros-activo .icono-filtro {
+.button.boton-filtros-activo .icono-filtro,
+.item-lista-lateral-seleccionado .icono-ajustes {
     -fx-stroke: -fx-acento-enlace-color;
 }
 
@@ -850,6 +847,10 @@
     -fx-background-color: -fx-superficie-suave-color;
     -fx-border-color: -fx-borde-color -fx-borde-color -fx-borde-color -fx-acento-color;
     -fx-border-width: 1 1 1 3;
+}
+
+.item-lista-lateral-seleccionado .opcion-ajustes-texto {
+    -fx-font-weight: bold;
 }
 
 .button.tarjeta-obra {
