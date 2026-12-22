@@ -1,10 +1,10 @@
 package com.checkflist.ui;
 
 import java.net.URL;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.prefs.Preferences;
 
 import javafx.application.ColorScheme;
@@ -90,7 +90,10 @@ public final class ThemeManager {
     private static final String CLAVE_OSCURO_PANEL = "color_oscuro_panel";
     private static final String CLAVE_OSCURO_ESTRELLAS = "color_oscuro_estrellas";
 
-    private static final Set<Scene> ESCENAS_ACTIVAS = new LinkedHashSet<>();
+    private record ResolvedTheme(boolean darkSurface, Color surface, Color text, String css) {
+    }
+
+    private static final Map<Scene, Stage> ESCENAS_ACTIVAS = new LinkedHashMap<>();
     private static ThemeMode modoActual = cargarModo();
     private static PaletteColors coloresClaros = cargarPaleta(
             CLAVE_CLARO_ACENTO, CLAVE_CLARO_FONDO, CLAVE_CLARO_PANEL, CLAVE_CLARO_ESTRELLAS,
@@ -212,10 +215,12 @@ public final class ThemeManager {
             scene.getStylesheets().add(hoja);
         }
 
-        ESCENAS_ACTIVAS.add(scene);
-        aplicarAEscena(scene);
+        ESCENAS_ACTIVAS.put(scene, stage);
+        aplicarAEscena(scene, stage);
 
         if (stage != null) {
+            stage.addEventHandler(WindowEvent.WINDOW_SHOWN,
+                    evento -> Platform.runLater(() -> aplicarAEscena(scene, stage)));
             stage.addEventHandler(WindowEvent.WINDOW_HIDDEN, evento -> ESCENAS_ACTIVAS.remove(scene));
         }
     }
@@ -228,12 +233,12 @@ public final class ThemeManager {
     }
 
     private static void aplicarATodas() {
-        for (Scene scene : ESCENAS_ACTIVAS) {
-            aplicarAEscena(scene);
+        for (Map.Entry<Scene, Stage> entry : ESCENAS_ACTIVAS.entrySet()) {
+            aplicarAEscena(entry.getKey(), entry.getValue());
         }
     }
 
-    private static void aplicarAEscena(Scene scene) {
+    private static void aplicarAEscena(Scene scene, Stage stage) {
         Parent root = scene.getRoot();
         if (root == null) {
             return;
@@ -253,10 +258,15 @@ public final class ThemeManager {
         }
 
         PaletteColors paleta = oscuro ? coloresOscuros : coloresClaros;
-        root.setStyle(construirVariablesCss(paleta, oscuro));
+        ResolvedTheme resolved = construirVariablesCss(paleta, oscuro);
+        root.setStyle(resolved.css());
+
+        if (stage != null && stage.isShowing()) {
+            WindowTitleBarTheme.apply(stage, resolved.darkSurface(), resolved.surface(), resolved.text());
+        }
     }
 
-    private static String construirVariablesCss(PaletteColors paleta, boolean modoOscuro) {
+    private static ResolvedTheme construirVariablesCss(PaletteColors paleta, boolean modoOscuro) {
         Color acento = parseColor(paleta.accent(), Color.web("#e5b324"));
         Color fondo = parseColor(paleta.background(), Color.web(modoOscuro ? "#141619" : "#f1f1f3"));
         Color panel = parseColor(paleta.surface(), Color.web(modoOscuro ? "#1d2025" : "#ffffff"));
@@ -289,7 +299,7 @@ public final class ThemeManager {
             acentoEnlace = acento.interpolate(Color.WHITE, 0.40);
         }
 
-        return "-fx-fondo-color: " + toHex(fondo) + "; "
+        String css = "-fx-fondo-color: " + toHex(fondo) + "; "
                 + "-fx-superficie-color: " + toHex(panel) + "; "
                 + "-fx-superficie-suave-color: " + toHex(superficieSuave) + "; "
                 + "-fx-texto-color: " + toHex(texto) + "; "
@@ -300,6 +310,7 @@ public final class ThemeManager {
                 + "-fx-acento-texto-color: " + toHex(acentoTexto) + "; "
                 + "-fx-acento-enlace-color: " + toHex(acentoEnlace) + "; "
                 + "-fx-estrellas-color: " + toHex(estrellas) + ";";
+        return new ResolvedTheme(panelOscuro, panel, texto, css);
     }
 
     private static double luminancia(Color color) {
