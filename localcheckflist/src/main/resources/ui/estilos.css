@@ -1519,6 +1519,48 @@
     -fx-stroke-line-join: round;
 }
 
+/* ==========================================================================
+   Vista maestro-detalle de ficha de obra
+   ========================================================================== */
+
+.ficha-maestro-detalle {
+    -fx-padding: 16 20 18 20;
+    -fx-background-color: -fx-fondo-color;
+}
+
+.ficha-columna-registros {
+    -fx-padding: 0;
+    -fx-background-color: transparent;
+}
+
+.button.registro-lista-item {
+    -fx-background-color: -fx-superficie-color;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-border-color: -fx-borde-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-padding: 10 12 10 12;
+    -fx-alignment: top-left;
+    -fx-cursor: hand;
+    -fx-effect: none;
+}
+
+.button.registro-lista-item:hover {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-acento-color;
+}
+
+.button.registro-lista-item.registro-lista-item-seleccionado {
+    -fx-background-color: -fx-superficie-suave-color;
+    -fx-border-color: -fx-borde-color -fx-borde-color -fx-borde-color -fx-acento-color;
+    -fx-border-width: 1 1 1 3;
+}
+
+.ficha-panel-vacio {
+    -fx-padding: 24;
+}
+
 
 
 

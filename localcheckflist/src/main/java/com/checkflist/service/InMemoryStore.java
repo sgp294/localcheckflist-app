@@ -1,10 +1,12 @@
 package com.checkflist.service;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.AudioVisual;
@@ -315,7 +317,11 @@ public final class InMemoryStore {
         String key = normalizeKey(trimmed);
         WhereToSee existing = whereToSeeByKey.get(key);
         if (existing != null) {
+            String oldImage = existing.getImage();
             existing.setImage(cleanImage);
+            if (oldImage != null && !Objects.equals(oldImage, cleanImage)) {
+                deleteImageIfUnused(oldImage);
+            }
             return existing;
         }
         WhereToSee created = new WhereToSee(nextWhereToSeeId++, trimmed, cleanImage);
@@ -329,7 +335,11 @@ public final class InMemoryStore {
         String key = normalizeKey(trimmed);
         GamePlatform existing = gamePlatformsByKey.get(key);
         if (existing != null) {
+            String oldImage = existing.getImage();
             existing.setImage(cleanImage);
+            if (oldImage != null && !Objects.equals(oldImage, cleanImage)) {
+                deleteImageIfUnused(oldImage);
+            }
             return existing;
         }
         GamePlatform created = new GamePlatform(nextGamePlatformId++, trimmed, cleanImage);
@@ -401,6 +411,9 @@ public final class InMemoryStore {
                 }
             }
         }
+        if (removed != null) {
+            deleteImageIfUnused(removed.getImage());
+        }
         return changed;
     }
 
@@ -420,7 +433,39 @@ public final class InMemoryStore {
                 }
             }
         }
+        if (removed != null) {
+            deleteImageIfUnused(removed.getImage());
+        }
         return changed;
+    }
+
+    boolean isImageInUse(String imagePath) {
+        Path target = LocalImageStorage.normalizeManagedPath(imagePath);
+        if (target == null) {
+            return false;
+        }
+        for (Artwork artwork : artworks.values()) {
+            if (target.equals(LocalImageStorage.normalizeManagedPath(artwork.getImage()))) {
+                return true;
+            }
+        }
+        for (WhereToSee service : whereToSeeByKey.values()) {
+            if (target.equals(LocalImageStorage.normalizeManagedPath(service.getImage()))) {
+                return true;
+            }
+        }
+        for (GamePlatform platform : gamePlatformsByKey.values()) {
+            if (target.equals(LocalImageStorage.normalizeManagedPath(platform.getImage()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    void deleteImageIfUnused(String imagePath) {
+        if (imagePath != null && !isImageInUse(imagePath)) {
+            LocalImageStorage.deleteIfManaged(imagePath);
+        }
     }
 
     static String normalizeKey(String value) {

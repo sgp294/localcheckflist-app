@@ -263,21 +263,34 @@ public class ArtworkService {
             videogame.setPlatform(store.normalizeGamePlatforms(videogame.getPlatform()));
         }
 
+        String oldImage = null;
         if (artwork.getArtworkId() == null) {
             artwork.setArtworkId(store.nextArtworkId());
+        } else {
+            Artwork previous = store.artworks().get(artwork.getArtworkId());
+            if (previous != null) {
+                oldImage = previous.getImage();
+            }
         }
         store.artworks().put(artwork.getArtworkId(), artwork);
+        if (oldImage != null && !Objects.equals(oldImage, artwork.getImage())) {
+            store.deleteImageIfUnused(oldImage);
+        }
         return artwork;
     }
 
     /**
-     * Borra una obra y todos sus registros asociados.
+     * Borra una obra, todos sus registros asociados y su imagen local si ya no
+     * la usa ningún otro elemento.
      *
      * @param artworkId identificador de la obra
      */
     public void delete(int artworkId) {
-        store.artworks().remove(artworkId);
+        Artwork removed = store.artworks().remove(artworkId);
         store.records().values().removeIf(r -> r.artworkId() == artworkId);
+        if (removed != null) {
+            store.deleteImageIfUnused(removed.getImage());
+        }
     }
 
     /**

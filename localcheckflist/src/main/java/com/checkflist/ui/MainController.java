@@ -435,8 +435,7 @@ public class MainController {
                 obra.getArtworkId(),
                 vista::popSubView,
                 obraAEditar -> abrirEditorObra(obraAEditar, ref[0]),
-                obraParaRegistro -> abrirNuevoRegistroDeObra(obraParaRegistro, ref[0]),
-                (obraDelRegistro, registro) -> abrirEditorRegistro(obraDelRegistro, registro, ref[0]));
+                obraParaRegistro -> abrirNuevoRegistroDeObra(obraParaRegistro, ref[0]));
         ref[0] = detalle;
 
         vista.pushSubView(detalle, () -> {
@@ -461,16 +460,6 @@ public class MainController {
         RecordFormView formulario = RecordFormView.forCreate(
                 reviewService,
                 obra,
-                guardado -> vista.popSubView(),
-                vista::popSubView);
-        vista.pushSubView(formulario, detalle::refrescar, () -> true);
-    }
-
-    private void abrirEditorRegistro(Artwork obra, ReviewRecord registro, DetailView detalle) {
-        RecordFormView formulario = RecordFormView.forEdit(
-                reviewService,
-                obra,
-                registro,
                 guardado -> vista.popSubView(),
                 vista::popSubView);
         vista.pushSubView(formulario, detalle::refrescar, () -> true);

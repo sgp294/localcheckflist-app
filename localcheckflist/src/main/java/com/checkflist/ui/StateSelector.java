@@ -56,6 +56,26 @@ public class StateSelector extends HBox {
         HBox.setHgrow(boton, Priority.NEVER);
     }
 
+    /**
+     * Cuando es {@code true}, los tres botones de estado se reparten todo el
+     * ancho disponible del contenedor por igual.
+     */
+    public void setFullWidth(boolean fullWidth) {
+        if (fullWidth) {
+            setMaxWidth(Double.MAX_VALUE);
+            for (ToggleButton boton : new ToggleButton[] { botonPendiente, botonEnCurso, botonTerminado }) {
+                boton.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(boton, Priority.ALWAYS);
+            }
+        } else {
+            setMaxWidth(Region.USE_PREF_SIZE);
+            for (ToggleButton boton : new ToggleButton[] { botonPendiente, botonEnCurso, botonTerminado }) {
+                boton.setMaxWidth(Region.USE_PREF_SIZE);
+                HBox.setHgrow(boton, Priority.NEVER);
+            }
+        }
+    }
+
     /** Devuelve el estado actualmente seleccionado. */
     public ReviewState getState() {
         Toggle seleccionado = grupo.getSelectedToggle();
