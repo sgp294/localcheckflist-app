@@ -163,7 +163,6 @@ public class ArtworkFormView extends StackPane {
         this.alVolver = Objects.requireNonNull(alVolver, "El callback de volver es obligatorio");
         this.panelBusquedaWeb = new CoverSearchPane(coverSearchService, this::alSeleccionarPortadaWeb);
 
-        getStyleClass().add("obra-form-tres-columnas");
         setMinHeight(0);
         sceneProperty().addListener((obs, anterior, nueva) -> {
             if (nueva == null) {
@@ -265,7 +264,7 @@ public class ArtworkFormView extends StackPane {
         HBox marcoPrevia = new HBox(botonPreviaAmpliable);
         marcoPrevia.setAlignment(Pos.CENTER);
 
-        etiquetaRutaImagen.getStyleClass().add("tarjeta-fecha");
+        etiquetaRutaImagen.getStyleClass().add("texto-secundario");
         etiquetaRutaImagen.setWrapText(true);
         etiquetaRutaImagen.setMaxWidth(Double.MAX_VALUE);
 
@@ -467,7 +466,7 @@ public class ArtworkFormView extends StackPane {
         filtroTercero.textProperty().addListener((obs, anterior, nuevo) -> refrescarListaTercera());
         filtroTercero.setOnAction(evento -> anadirNuevaPlataforma());
 
-        estadoIconoTercero.getStyleClass().add("tarjeta-fecha");
+        estadoIconoTercero.getStyleClass().add("texto-secundario");
         estadoIconoTercero.setWrapText(true);
         UiUtils.hideError(estadoIconoTercero);
 
@@ -696,7 +695,7 @@ public class ArtworkFormView extends StackPane {
 
     private static Label etiquetaVacia(String texto) {
         Label vacio = new Label(texto);
-        vacio.getStyleClass().add("tarjeta-fecha");
+        vacio.getStyleClass().add("texto-secundario");
         return vacio;
     }
 
@@ -1088,8 +1087,8 @@ public class ArtworkFormView extends StackPane {
 
     private void mostrarEstadoIcono(String msg, boolean esError) {
         estadoIconoTercero.setText(msg);
-        estadoIconoTercero.getStyleClass().removeAll("tarjeta-fecha", "mensaje-error");
-        estadoIconoTercero.getStyleClass().add(esError ? "mensaje-error" : "tarjeta-fecha");
+        estadoIconoTercero.getStyleClass().removeAll("texto-secundario", "mensaje-error");
+        estadoIconoTercero.getStyleClass().add(esError ? "mensaje-error" : "texto-secundario");
         estadoIconoTercero.setVisible(true);
         estadoIconoTercero.setManaged(true);
     }

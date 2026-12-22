@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import com.checkflist.model.ArtworkType;
 
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.control.Label;
@@ -83,6 +84,29 @@ public class CoverView extends StackPane {
     /** Devuelve la imagen cargada sin recortar, o {@code null} si no hay imagen. */
     public Image getLoadedImage() {
         return loadedImage;
+    }
+
+    /**
+     * Añade una insignia superpuesta sobre una esquina de la portada.
+     *
+     * @param text texto de la insignia
+     * @param position esquina donde se alinea la insignia
+     * @param margin margen respecto al borde de la portada ({@link Insets#EMPTY} para pegarla a la esquina)
+     * @param styleClasses clases CSS aplicadas a la etiqueta
+     * @return la etiqueta añadida
+     */
+    public Label addCornerBadge(String text, Pos position, Insets margin, String... styleClasses) {
+        Label badge = new Label(text);
+        if (styleClasses != null && styleClasses.length > 0) {
+            badge.getStyleClass().addAll(styleClasses);
+        }
+        badge.setMouseTransparent(true);
+        StackPane.setAlignment(badge, position);
+        if (margin != null && !Insets.EMPTY.equals(margin)) {
+            StackPane.setMargin(badge, margin);
+        }
+        getChildren().add(badge);
+        return badge;
     }
 
     private ImageView createCroppedImageView(Image image, Size size) {
