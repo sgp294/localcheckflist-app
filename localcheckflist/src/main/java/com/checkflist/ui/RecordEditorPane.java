@@ -16,13 +16,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * Conjunto reutilizable de campos de edición para un registro de consumo
- * (estado, fechas parciales sincronizadas, valoración por estrellas, reseña y
- * mensaje de error).
+ * Reusable set of editing fields for a consumption record (state, synchronized
+ * partial dates, star rating, private review, and error message).
  */
 public class RecordEditorPane extends VBox {
 
-    /** Valores validados listos para crear o actualizar un registro. */
+    /** Validated values ready to create or update a record. */
     public record Values(
             ReviewState state,
             String beginDate,
@@ -38,7 +37,7 @@ public class RecordEditorPane extends VBox {
     private final TextArea reviewArea = new TextArea();
     private final Label errorLabel = new Label();
 
-    /** Construye el bloque de campos con sincronización bidireccional estado ↔ fechas. */
+    /** Builds the field group with bidirectional state ↔ date synchronization. */
     public RecordEditorPane() {
         super(10);
         stateSelector.setFullWidth(true);
@@ -55,7 +54,7 @@ public class RecordEditorPane extends VBox {
         VBox reviewGroup = UiUtils.createFieldGroup("Reseña privada", reviewArea);
         VBox.setVgrow(reviewGroup, Priority.ALWAYS);
 
-        errorLabel.getStyleClass().add("mensaje-error");
+        errorLabel.getStyleClass().add("error-message");
         errorLabel.setWrapText(true);
         hideError();
 
@@ -106,7 +105,7 @@ public class RecordEditorPane extends VBox {
         VBox.setVgrow(this, Priority.ALWAYS);
     }
 
-    /** Carga los datos de un registro existente en los controles. */
+    /** Loads an existing record's data into the controls. */
     public void loadRecord(ReviewRecord record) {
         stateSelector.setValue(record.state());
         beginDateField.setDateValue(record.beginDate());
@@ -116,7 +115,7 @@ public class RecordEditorPane extends VBox {
         hideError();
     }
 
-    /** Inicializa los controles para crear un registro nuevo con el estado indicado. */
+    /** Initializes the controls for creating a new record with the given default state. */
     public void initForNew(ReviewState defaultState) {
         ReviewState effective = defaultState == null ? ReviewState.DONE : defaultState;
         String today = LocalDate.now().toString();
@@ -140,7 +139,7 @@ public class RecordEditorPane extends VBox {
         hideError();
     }
 
-    /** Activa o desactiva el modo de solo lectura manteniendo el scroll de la reseña. */
+    /** Enables or disables read-only mode while keeping the review area scrollable. */
     public void setReadOnly(boolean readOnly) {
         stateSelector.setDisable(readOnly);
         beginDateField.setDisable(readOnly);
@@ -150,14 +149,14 @@ public class RecordEditorPane extends VBox {
         reviewArea.setFocusTraversable(!readOnly);
     }
 
-    /** Ajusta la altura mínima del área de reseña. */
+    /** Adjusts the minimum height of the review text area. */
     public void setMinReviewHeight(double minHeight) {
         reviewArea.setMinHeight(minHeight);
     }
 
     /**
-     * Valida las fechas y devuelve los valores recogidos, o {@link Optional#empty()}
-     * tras mostrar el error correspondiente si alguna fecha no es válida.
+     * Validates dates and returns the collected values, or
+     * {@link Optional#empty()} after displaying the corresponding error.
      */
     public Optional<Values> validateAndCollect() {
         hideError();
@@ -186,17 +185,17 @@ public class RecordEditorPane extends VBox {
                 review));
     }
 
-    /** Muestra un mensaje de error en el bloque del editor. */
+    /** Displays an error message inside the editor block. */
     public void showError(String message, Node focusTarget) {
         UiUtils.showError(errorLabel, message, focusTarget);
     }
 
-    /** Oculta el mensaje de error del editor. */
+    /** Hides the editor's error message. */
     public void hideError() {
         UiUtils.hideError(errorLabel);
     }
 
-    /** Devuelve el primer botón del selector de estado para enfocar en errores. */
+    /** Returns the first button in the state selector for error focusing. */
     public Node getStateFocusControl() {
         return stateSelector.getFocusControl();
     }

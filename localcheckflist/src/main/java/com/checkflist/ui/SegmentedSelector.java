@@ -17,12 +17,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 
 /**
- * Selector segmentado genérico de botones intercambiables donde siempre hay una
- * opción seleccionada.
+ * Generic segmented control of toggle buttons where one option is always
+ * selected.
  */
 public class SegmentedSelector<T> extends HBox {
 
-    /** Opción seleccionable dentro del control segmentado. */
+    /** Selectable option inside the segmented control. */
     public record Option<T>(T value, String label, String accessibleText) {
         public Option(T value, String label) {
             this(value, label, label);
@@ -36,24 +36,24 @@ public class SegmentedSelector<T> extends HBox {
     private Consumer<T> onChange;
     private boolean updating;
 
-    /** Crea el selector con las opciones dadas y selecciona {@code initialValue}. */
+    /** Creates the selector with the given options and selects {@code initialValue}. */
     public SegmentedSelector(List<Option<T>> options, T initialValue) {
         if (options == null || options.isEmpty()) {
-            throw new IllegalArgumentException("Se requiere al menos una opción.");
+            throw new IllegalArgumentException("At least one option is required.");
         }
-        getStyleClass().add("selector-segmentado");
+        getStyleClass().add("segmented-selector");
         setMaxWidth(Region.USE_PREF_SIZE);
         this.defaultValue = initialValue != null ? initialValue : options.get(0).value();
 
         for (int i = 0; i < options.size(); i++) {
             Option<T> opt = options.get(i);
             String positionClass = i == 0
-                    ? "segmento-izquierdo"
-                    : (i == options.size() - 1 ? "segmento-derecho" : "segmento-medio");
+                    ? "segment-left"
+                    : (i == options.size() - 1 ? "segment-right" : "segment-middle");
             ToggleButton button = new ToggleButton(opt.label());
             button.setToggleGroup(group);
             button.setUserData(opt.value());
-            button.getStyleClass().addAll("boton-segmento", positionClass);
+            button.getStyleClass().addAll("segment-button", positionClass);
             if (opt.accessibleText() != null && !opt.accessibleText().isBlank()) {
                 button.setAccessibleText(opt.accessibleText());
             }
@@ -76,7 +76,7 @@ public class SegmentedSelector<T> extends HBox {
         });
     }
 
-    /** Crea un selector segmentado para los cuatro tipos de obra. */
+    /** Creates a segmented selector for the four artwork types. */
     public static SegmentedSelector<ArtworkType> forArtworkType(ArtworkType initial) {
         List<Option<ArtworkType>> opts = new ArrayList<>();
         for (ArtworkType type : ArtworkType.values()) {
@@ -86,7 +86,7 @@ public class SegmentedSelector<T> extends HBox {
         return new SegmentedSelector<>(opts, initial != null ? initial : ArtworkType.FILM);
     }
 
-    /** Crea un selector segmentado para los tres estados de registro. */
+    /** Creates a segmented selector for the three review states. */
     public static SegmentedSelector<ReviewState> forReviewState(ReviewState initial) {
         return new SegmentedSelector<>(List.of(
                 new Option<>(ReviewState.PENDING, "Pendiente", "Estado: Pendiente"),
@@ -95,7 +95,7 @@ public class SegmentedSelector<T> extends HBox {
                 initial != null ? initial : ReviewState.DONE);
     }
 
-    /** Cuando es {@code true}, reparte el ancho disponible por igual entre los botones. */
+    /** When {@code true}, distributes available width evenly across all buttons. */
     public void setFullWidth(boolean fullWidth) {
         setMaxWidth(fullWidth ? Double.MAX_VALUE : Region.USE_PREF_SIZE);
         for (ToggleButton button : buttons) {
@@ -104,14 +104,14 @@ public class SegmentedSelector<T> extends HBox {
         }
     }
 
-    /** Devuelve el valor de la opción actualmente seleccionada. */
+    /** Returns the currently selected option's value. */
     @SuppressWarnings("unchecked")
     public T getValue() {
         Toggle selected = group.getSelectedToggle();
         return selected != null ? (T) selected.getUserData() : defaultValue;
     }
 
-    /** Selecciona la opción con el valor indicado sin disparar {@code onChange}. */
+    /** Selects the option matching {@code value} without firing {@code onChange}. */
     public void setValue(T value) {
         updating = true;
         try {
@@ -127,17 +127,17 @@ public class SegmentedSelector<T> extends HBox {
         }
     }
 
-    /** Registra un callback que recibe el nuevo valor seleccionado. */
+    /** Registers a callback receiving the newly selected value. */
     public void setOnChange(Consumer<T> onChange) {
         this.onChange = onChange;
     }
 
-    /** Registra un callback sin argumentos cuando cambia la opción seleccionada. */
+    /** Registers a no-arg callback invoked when the selected option changes. */
     public void setOnChange(Runnable onChange) {
         this.onChange = onChange == null ? null : ignored -> onChange.run();
     }
 
-    /** Devuelve el primer botón para asociar con {@code Label.setLabelFor}. */
+    /** Returns the first button for pairing with {@code Label.setLabelFor}. */
     public Node getFocusControl() {
         return buttons.get(0);
     }

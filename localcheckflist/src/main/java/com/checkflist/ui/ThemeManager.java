@@ -18,24 +18,24 @@ import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
 
 /**
- * Gestiona la carga centralizada de {@code estilos.css}, la selección de tema
- * (automático, claro u oscuro) y la personalización persistente de colores para
- * ambos modos en todas las ventanas y diálogos abiertos.
+ * Manages centralized loading of {@code styles.css}, application icon wiring,
+ * theme selection (system, light, or dark), and persistent color customization
+ * for both modes across all open windows and dialogs.
  */
 public final class ThemeManager {
 
-    /** Modo de apariencia elegido por la persona usuaria. */
+    /** Appearance mode chosen by the user. */
     public enum ThemeMode {
         SYSTEM,
         LIGHT,
         DARK
     }
 
-    /** Colores principales editables para un modo (claro u oscuro). */
+    /** Primary editable colors for a theme mode (light or dark). */
     public record PaletteColors(String accent, String background, String surface, String stars) {
     }
 
-    /** Paletas rápidas predefinidas con sus versiones de modo claro y oscuro. */
+    /** Built-in quick color presets with light and dark variants. */
     public enum ColorPreset {
         YELLOW(
                 "Amarillo",
@@ -77,110 +77,110 @@ public final class ThemeManager {
         }
     }
 
-    private static final String RUTA_ESTILOS = "/ui/estilos.css";
-    private static final String RUTA_ICONO_APP = "/ui/app-icon.png";
-    private static final String CLASE_OSCURO = "tema-oscuro";
-    private static final String CLAVE_MODO = "tema_modo";
+    private static final String STYLESHEET_PATH = "/ui/styles.css";
+    private static final String APP_ICON_PATH = "/ui/app-icon.png";
+    private static final String DARK_THEME_CLASS = "dark-theme";
+    private static final String KEY_MODE = "theme_mode";
 
-    private static final String CLAVE_CLARO_ACENTO = "color_claro_acento";
-    private static final String CLAVE_CLARO_FONDO = "color_claro_fondo";
-    private static final String CLAVE_CLARO_PANEL = "color_claro_panel";
-    private static final String CLAVE_CLARO_ESTRELLAS = "color_claro_estrellas";
+    private static final String KEY_LIGHT_ACCENT = "light_accent_color";
+    private static final String KEY_LIGHT_BG = "light_background_color";
+    private static final String KEY_LIGHT_SURFACE = "light_surface_color";
+    private static final String KEY_LIGHT_STARS = "light_stars_color";
 
-    private static final String CLAVE_OSCURO_ACENTO = "color_oscuro_acento";
-    private static final String CLAVE_OSCURO_FONDO = "color_oscuro_fondo";
-    private static final String CLAVE_OSCURO_PANEL = "color_oscuro_panel";
-    private static final String CLAVE_OSCURO_ESTRELLAS = "color_oscuro_estrellas";
+    private static final String KEY_DARK_ACCENT = "dark_accent_color";
+    private static final String KEY_DARK_BG = "dark_background_color";
+    private static final String KEY_DARK_SURFACE = "dark_surface_color";
+    private static final String KEY_DARK_STARS = "dark_stars_color";
 
     private record ResolvedTheme(boolean darkSurface, Color surface, Color text, String css) {
     }
 
-    private static final Map<Scene, Stage> ESCENAS_ACTIVAS = new LinkedHashMap<>();
-    private static ThemeMode modoActual = cargarModo();
-    private static PaletteColors coloresClaros = cargarPaleta(
-            CLAVE_CLARO_ACENTO, CLAVE_CLARO_FONDO, CLAVE_CLARO_PANEL, CLAVE_CLARO_ESTRELLAS,
+    private static final Map<Scene, Stage> ACTIVE_SCENES = new LinkedHashMap<>();
+    private static ThemeMode currentMode = loadMode();
+    private static PaletteColors lightColors = loadPalette(
+            KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS,
             ColorPreset.YELLOW.getLight(),
             new PaletteColors("#f5c518", "#ececef", "#ffffff", "#c99700"));
-    private static PaletteColors coloresOscuros = cargarPaleta(
-            CLAVE_OSCURO_ACENTO, CLAVE_OSCURO_FONDO, CLAVE_OSCURO_PANEL, CLAVE_OSCURO_ESTRELLAS,
+    private static PaletteColors darkColors = loadPalette(
+            KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
             ColorPreset.YELLOW.getDark(),
             new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518"));
-    private static boolean listenerSistemaRegistrado;
-    private static Image iconoApp;
-    private static boolean iconoAppCargado;
+    private static boolean systemListenerRegistered;
+    private static Image appIcon;
+    private static boolean appIconLoaded;
 
-    private static final ChangeListener<ColorScheme> LISTENER_SISTEMA = (obs, anterior, nuevo) -> {
-        if (modoActual == ThemeMode.SYSTEM) {
-            aplicarATodas();
+    private static final ChangeListener<ColorScheme> SYSTEM_LISTENER = (obs, previous, current) -> {
+        if (currentMode == ThemeMode.SYSTEM) {
+            applyToAll();
         }
     };
 
     private ThemeManager() {
     }
 
-    /** Devuelve el modo de tema actualmente activo. */
+    /** Returns the currently active theme mode. */
     public static ThemeMode getMode() {
-        return modoActual;
+        return currentMode;
     }
 
     /**
-     * Cambia el modo de tema, lo persiste y lo aplica al instante a todas las
-     * ventanas y diálogos abiertos.
+     * Changes the theme mode, persists it, and applies it immediately to all
+     * open windows and dialogs.
      */
     public static void setMode(ThemeMode mode) {
-        modoActual = mode == null ? ThemeMode.SYSTEM : mode;
-        guardarClave(CLAVE_MODO, modoActual.name());
-        aplicarATodas();
+        currentMode = mode == null ? ThemeMode.SYSTEM : mode;
+        saveKey(KEY_MODE, currentMode.name());
+        applyToAll();
     }
 
-    /** Devuelve la paleta configurada para el modo claro. */
+    /** Returns the configured light mode palette. */
     public static PaletteColors getLightColors() {
-        return coloresClaros;
+        return lightColors;
     }
 
-    /** Actualiza y persiste la paleta del modo claro, refrescando todas las escenas. */
+    /** Updates and persists the light mode palette, refreshing all active scenes. */
     public static void setLightColors(PaletteColors colors) {
-        coloresClaros = normalizarPaleta(colors, ColorPreset.YELLOW.getLight());
-        guardarPaleta(
-                CLAVE_CLARO_ACENTO, CLAVE_CLARO_FONDO, CLAVE_CLARO_PANEL, CLAVE_CLARO_ESTRELLAS,
-                coloresClaros);
-        aplicarATodas();
+        lightColors = normalizePalette(colors, ColorPreset.YELLOW.getLight());
+        savePalette(
+                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS,
+                lightColors);
+        applyToAll();
     }
 
-    /** Devuelve la paleta configurada para el modo oscuro. */
+    /** Returns the configured dark mode palette. */
     public static PaletteColors getDarkColors() {
-        return coloresOscuros;
+        return darkColors;
     }
 
-    /** Actualiza y persiste la paleta del modo oscuro, refrescando todas las escenas. */
+    /** Updates and persists the dark mode palette, refreshing all active scenes. */
     public static void setDarkColors(PaletteColors colors) {
-        coloresOscuros = normalizarPaleta(colors, ColorPreset.YELLOW.getDark());
-        guardarPaleta(
-                CLAVE_OSCURO_ACENTO, CLAVE_OSCURO_FONDO, CLAVE_OSCURO_PANEL, CLAVE_OSCURO_ESTRELLAS,
-                coloresOscuros);
-        aplicarATodas();
+        darkColors = normalizePalette(colors, ColorPreset.YELLOW.getDark());
+        savePalette(
+                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
+                darkColors);
+        applyToAll();
     }
 
-    /** Aplica una de las paletas predefinidas tanto al modo claro como al oscuro. */
+    /** Applies one of the built-in presets to both light and dark modes. */
     public static void applyPreset(ColorPreset preset) {
-        Objects.requireNonNull(preset, "La paleta es obligatoria");
-        coloresClaros = preset.getLight();
-        coloresOscuros = preset.getDark();
-        guardarPaleta(
-                CLAVE_CLARO_ACENTO, CLAVE_CLARO_FONDO, CLAVE_CLARO_PANEL, CLAVE_CLARO_ESTRELLAS,
-                coloresClaros);
-        guardarPaleta(
-                CLAVE_OSCURO_ACENTO, CLAVE_OSCURO_FONDO, CLAVE_OSCURO_PANEL, CLAVE_OSCURO_ESTRELLAS,
-                coloresOscuros);
-        aplicarATodas();
+        Objects.requireNonNull(preset, "Color preset is required");
+        lightColors = preset.getLight();
+        darkColors = preset.getDark();
+        savePalette(
+                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS,
+                lightColors);
+        savePalette(
+                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
+                darkColors);
+        applyToAll();
     }
 
-    /** Restablece los colores de ambos modos a la paleta inicial (IMDb). */
+    /** Resets both modes to the default palette (IMDb yellow). */
     public static void resetColors() {
         applyPreset(ColorPreset.YELLOW);
     }
 
-    /** Convierte un {@link Color} de JavaFX a formato hexadecimal {@code #rrggbb}. */
+    /** Converts a JavaFX {@link Color} into {@code #rrggbb} hexadecimal format. */
     public static String toHex(Color color) {
         if (color == null) {
             return "#000000";
@@ -191,7 +191,7 @@ public final class ThemeManager {
         return String.format(Locale.ROOT, "#%02x%02x%02x", r, g, b);
     }
 
-    /** Parsea un color hexadecimal devolviendo {@code fallback} si no es válido. */
+    /** Parses a hexadecimal color string, returning {@code fallback} if invalid. */
     public static Color parseColor(String hex, Color fallback) {
         if (hex == null || hex.isBlank()) {
             return fallback;
@@ -204,87 +204,87 @@ public final class ThemeManager {
     }
 
     /**
-     * Aplica la hoja de estilos, el tema y los colores personalizados a la
-     * escena indicada.
+     * Applies the stylesheet, app icon, theme class, and custom color variables
+     * to the given scene and stage.
      */
     public static void apply(Scene scene, Stage stage) {
-        asegurarListenerSistema();
+        ensureSystemListener();
 
-        URL urlEstilos = ThemeManager.class.getResource(RUTA_ESTILOS);
-        if (urlEstilos == null) {
-            throw new IllegalStateException("No se encuentra la hoja de estilos: " + RUTA_ESTILOS);
+        URL stylesheetUrl = ThemeManager.class.getResource(STYLESHEET_PATH);
+        if (stylesheetUrl == null) {
+            throw new IllegalStateException("Stylesheet not found: " + STYLESHEET_PATH);
         }
-        String hoja = urlEstilos.toExternalForm();
-        if (!scene.getStylesheets().contains(hoja)) {
-            scene.getStylesheets().add(hoja);
+        String stylesheet = stylesheetUrl.toExternalForm();
+        if (!scene.getStylesheets().contains(stylesheet)) {
+            scene.getStylesheets().add(stylesheet);
         }
 
-        ESCENAS_ACTIVAS.put(scene, stage);
-        aplicarAEscena(scene, stage);
+        ACTIVE_SCENES.put(scene, stage);
+        applyToScene(scene, stage);
 
         if (stage != null) {
-            aplicarIcono(stage);
+            applyIcon(stage);
             stage.addEventHandler(WindowEvent.WINDOW_SHOWN,
-                    evento -> Platform.runLater(() -> aplicarAEscena(scene, stage)));
-            stage.addEventHandler(WindowEvent.WINDOW_HIDDEN, evento -> ESCENAS_ACTIVAS.remove(scene));
+                    event -> Platform.runLater(() -> applyToScene(scene, stage)));
+            stage.addEventHandler(WindowEvent.WINDOW_HIDDEN, event -> ACTIVE_SCENES.remove(scene));
         }
     }
 
-    private static void aplicarIcono(Stage stage) {
-        Image icono = obtenerIconoApp();
-        if (icono != null && !stage.getIcons().contains(icono)) {
-            stage.getIcons().add(icono);
+    private static void applyIcon(Stage stage) {
+        Image icon = getAppIcon();
+        if (icon != null && !stage.getIcons().contains(icon)) {
+            stage.getIcons().add(icon);
         }
     }
 
-    private static Image obtenerIconoApp() {
-        if (!iconoAppCargado) {
-            iconoAppCargado = true;
-            URL urlIcono = ThemeManager.class.getResource(RUTA_ICONO_APP);
-            if (urlIcono != null) {
-                Image imagen = new Image(urlIcono.toExternalForm());
-                if (!imagen.isError()) {
-                    iconoApp = imagen;
+    private static Image getAppIcon() {
+        if (!appIconLoaded) {
+            appIconLoaded = true;
+            URL iconUrl = ThemeManager.class.getResource(APP_ICON_PATH);
+            if (iconUrl != null) {
+                Image image = new Image(iconUrl.toExternalForm());
+                if (!image.isError()) {
+                    appIcon = image;
                 }
             }
         }
-        return iconoApp;
+        return appIcon;
     }
 
-    private static void asegurarListenerSistema() {
-        if (!listenerSistemaRegistrado) {
-            Platform.getPreferences().colorSchemeProperty().addListener(LISTENER_SISTEMA);
-            listenerSistemaRegistrado = true;
+    private static void ensureSystemListener() {
+        if (!systemListenerRegistered) {
+            Platform.getPreferences().colorSchemeProperty().addListener(SYSTEM_LISTENER);
+            systemListenerRegistered = true;
         }
     }
 
-    private static void aplicarATodas() {
-        for (Map.Entry<Scene, Stage> entry : ESCENAS_ACTIVAS.entrySet()) {
-            aplicarAEscena(entry.getKey(), entry.getValue());
+    private static void applyToAll() {
+        for (Map.Entry<Scene, Stage> entry : ACTIVE_SCENES.entrySet()) {
+            applyToScene(entry.getKey(), entry.getValue());
         }
     }
 
-    private static void aplicarAEscena(Scene scene, Stage stage) {
+    private static void applyToScene(Scene scene, Stage stage) {
         Parent root = scene.getRoot();
         if (root == null) {
             return;
         }
-        boolean oscuro = switch (modoActual) {
+        boolean dark = switch (currentMode) {
             case DARK -> true;
             case LIGHT -> false;
             case SYSTEM -> Platform.getPreferences().getColorScheme() == ColorScheme.DARK;
         };
 
-        if (oscuro) {
-            if (!root.getStyleClass().contains(CLASE_OSCURO)) {
-                root.getStyleClass().add(CLASE_OSCURO);
+        if (dark) {
+            if (!root.getStyleClass().contains(DARK_THEME_CLASS)) {
+                root.getStyleClass().add(DARK_THEME_CLASS);
             }
         } else {
-            root.getStyleClass().remove(CLASE_OSCURO);
+            root.getStyleClass().remove(DARK_THEME_CLASS);
         }
 
-        PaletteColors paleta = oscuro ? coloresOscuros : coloresClaros;
-        ResolvedTheme resolved = construirVariablesCss(paleta, oscuro);
+        PaletteColors palette = dark ? darkColors : lightColors;
+        ResolvedTheme resolved = buildCssVariables(palette, dark);
         root.setStyle(resolved.css());
 
         if (stage != null && stage.isShowing()) {
@@ -292,54 +292,54 @@ public final class ThemeManager {
         }
     }
 
-    private static ResolvedTheme construirVariablesCss(PaletteColors paleta, boolean modoOscuro) {
-        Color acento = parseColor(paleta.accent(), Color.web("#e5b324"));
-        Color fondo = parseColor(paleta.background(), Color.web(modoOscuro ? "#141619" : "#f1f1f3"));
-        Color panel = parseColor(paleta.surface(), Color.web(modoOscuro ? "#1d2025" : "#ffffff"));
-        Color estrellas = parseColor(paleta.stars(), Color.web(modoOscuro ? "#f0be35" : "#c79200"));
+    private static ResolvedTheme buildCssVariables(PaletteColors palette, boolean darkMode) {
+        Color accent = parseColor(palette.accent(), Color.web("#e5b324"));
+        Color background = parseColor(palette.background(), Color.web(darkMode ? "#141619" : "#f1f1f3"));
+        Color surface = parseColor(palette.surface(), Color.web(darkMode ? "#1d2025" : "#ffffff"));
+        Color stars = parseColor(palette.stars(), Color.web(darkMode ? "#f0be35" : "#c79200"));
 
-        boolean panelOscuro = luminancia(panel) < 0.5;
-        Color texto = panelOscuro ? Color.web("#eef0f3") : Color.web("#1a1c20");
-        Color textoAtenuado = panelOscuro
-                ? panel.interpolate(Color.web("#e5e8ed"), 0.56)
-                : panel.interpolate(Color.web("#1a1c20"), 0.58);
-        Color superficieSuave = panelOscuro
-                ? panel.interpolate(Color.WHITE, 0.045)
-                : panel.interpolate(Color.BLACK, 0.04);
-        Color borde = panelOscuro
-                ? panel.interpolate(Color.WHITE, 0.11)
-                : panel.interpolate(Color.BLACK, 0.13);
+        boolean darkSurface = luminance(surface) < 0.5;
+        Color text = darkSurface ? Color.web("#eef0f3") : Color.web("#1a1c20");
+        Color mutedText = darkSurface
+                ? surface.interpolate(Color.web("#e5e8ed"), 0.56)
+                : surface.interpolate(Color.web("#1a1c20"), 0.58);
+        Color subtleSurface = darkSurface
+                ? surface.interpolate(Color.WHITE, 0.045)
+                : surface.interpolate(Color.BLACK, 0.04);
+        Color border = darkSurface
+                ? surface.interpolate(Color.WHITE, 0.11)
+                : surface.interpolate(Color.BLACK, 0.13);
 
-        Color acentoHover = modoOscuro
-                ? acento.interpolate(Color.WHITE, 0.16)
-                : acento.interpolate(Color.BLACK, 0.10);
-        Color acentoTexto = luminancia(acento) > 0.42
+        Color accentHover = darkMode
+                ? accent.interpolate(Color.WHITE, 0.16)
+                : accent.interpolate(Color.BLACK, 0.10);
+        Color accentText = luminance(accent) > 0.42
                 ? Color.web("#141619")
                 : Color.web("#ffffff");
 
-        // Asegurar legibilidad del acento usado como texto/borde sobre la superficie.
-        Color acentoEnlace = acento;
-        if (!panelOscuro && luminancia(acento) > 0.52) {
-            acentoEnlace = acento.interpolate(Color.BLACK, 0.42);
-        } else if (panelOscuro && luminancia(acento) < 0.25) {
-            acentoEnlace = acento.interpolate(Color.WHITE, 0.40);
+        // Ensure readable contrast when the accent color is used as text or border on surface.
+        Color accentLink = accent;
+        if (!darkSurface && luminance(accent) > 0.52) {
+            accentLink = accent.interpolate(Color.BLACK, 0.42);
+        } else if (darkSurface && luminance(accent) < 0.25) {
+            accentLink = accent.interpolate(Color.WHITE, 0.40);
         }
 
-        String css = "-fx-fondo-color: " + toHex(fondo) + "; "
-                + "-fx-superficie-color: " + toHex(panel) + "; "
-                + "-fx-superficie-suave-color: " + toHex(superficieSuave) + "; "
-                + "-fx-texto-color: " + toHex(texto) + "; "
-                + "-fx-texto-atenuado-color: " + toHex(textoAtenuado) + "; "
-                + "-fx-borde-color: " + toHex(borde) + "; "
-                + "-fx-acento-color: " + toHex(acento) + "; "
-                + "-fx-acento-hover-color: " + toHex(acentoHover) + "; "
-                + "-fx-acento-texto-color: " + toHex(acentoTexto) + "; "
-                + "-fx-acento-enlace-color: " + toHex(acentoEnlace) + "; "
-                + "-fx-estrellas-color: " + toHex(estrellas) + ";";
-        return new ResolvedTheme(panelOscuro, panel, texto, css);
+        String css = "-fx-bg-color: " + toHex(background) + "; "
+                + "-fx-surface-color: " + toHex(surface) + "; "
+                + "-fx-surface-subtle-color: " + toHex(subtleSurface) + "; "
+                + "-fx-text-color: " + toHex(text) + "; "
+                + "-fx-text-muted-color: " + toHex(mutedText) + "; "
+                + "-fx-border-line-color: " + toHex(border) + "; "
+                + "-fx-accent-color: " + toHex(accent) + "; "
+                + "-fx-accent-hover-color: " + toHex(accentHover) + "; "
+                + "-fx-accent-text-color: " + toHex(accentText) + "; "
+                + "-fx-accent-link-color: " + toHex(accentLink) + "; "
+                + "-fx-stars-color: " + toHex(stars) + ";";
+        return new ResolvedTheme(darkSurface, surface, text, css);
     }
 
-    private static double luminancia(Color color) {
+    private static double luminance(Color color) {
         return 0.299 * color.getRed() + 0.587 * color.getGreen() + 0.114 * color.getBlue();
     }
 
@@ -347,7 +347,7 @@ public final class ThemeManager {
         return Math.max(0.0, Math.min(1.0, value));
     }
 
-    private static PaletteColors normalizarPaleta(PaletteColors colors, PaletteColors fallback) {
+    private static PaletteColors normalizePalette(PaletteColors colors, PaletteColors fallback) {
         if (colors == null) {
             return fallback;
         }
@@ -358,52 +358,52 @@ public final class ThemeManager {
                 toHex(parseColor(colors.stars(), Color.web(fallback.stars()))));
     }
 
-    private static ThemeMode cargarModo() {
+    private static ThemeMode loadMode() {
         try {
             Preferences prefs = Preferences.userNodeForPackage(ThemeManager.class);
-            return ThemeMode.valueOf(prefs.get(CLAVE_MODO, ThemeMode.SYSTEM.name()));
+            return ThemeMode.valueOf(prefs.get(KEY_MODE, ThemeMode.SYSTEM.name()));
         } catch (RuntimeException ex) {
             return ThemeMode.SYSTEM;
         }
     }
 
-    private static PaletteColors cargarPaleta(
-            String kAcento,
-            String kFondo,
-            String kPanel,
-            String kEstrellas,
+    private static PaletteColors loadPalette(
+            String accentKey,
+            String bgKey,
+            String surfaceKey,
+            String starsKey,
             PaletteColors fallback,
-            PaletteColors paletaAnterior) {
+            PaletteColors legacyPalette) {
         try {
             Preferences prefs = Preferences.userNodeForPackage(ThemeManager.class);
-            PaletteColors cargada = new PaletteColors(
-                    prefs.get(kAcento, fallback.accent()),
-                    prefs.get(kFondo, fallback.background()),
-                    prefs.get(kPanel, fallback.surface()),
-                    prefs.get(kEstrellas, fallback.stars()));
-            if (cargada.equals(paletaAnterior)) {
-                guardarPaleta(kAcento, kFondo, kPanel, kEstrellas, fallback);
+            PaletteColors loaded = new PaletteColors(
+                    prefs.get(accentKey, fallback.accent()),
+                    prefs.get(bgKey, fallback.background()),
+                    prefs.get(surfaceKey, fallback.surface()),
+                    prefs.get(starsKey, fallback.stars()));
+            if (loaded.equals(legacyPalette)) {
+                savePalette(accentKey, bgKey, surfaceKey, starsKey, fallback);
                 return fallback;
             }
-            return cargada;
+            return loaded;
         } catch (RuntimeException ex) {
             return fallback;
         }
     }
 
-    private static void guardarPaleta(
-            String kAcento, String kFondo, String kPanel, String kEstrellas, PaletteColors colors) {
-        guardarClave(kAcento, colors.accent());
-        guardarClave(kFondo, colors.background());
-        guardarClave(kPanel, colors.surface());
-        guardarClave(kEstrellas, colors.stars());
+    private static void savePalette(
+            String accentKey, String bgKey, String surfaceKey, String starsKey, PaletteColors colors) {
+        saveKey(accentKey, colors.accent());
+        saveKey(bgKey, colors.background());
+        saveKey(surfaceKey, colors.surface());
+        saveKey(starsKey, colors.stars());
     }
 
-    private static void guardarClave(String clave, String valor) {
+    private static void saveKey(String key, String value) {
         try {
-            Preferences.userNodeForPackage(ThemeManager.class).put(clave, valor);
+            Preferences.userNodeForPackage(ThemeManager.class).put(key, value);
         } catch (RuntimeException ignored) {
-            // Si el entorno no permite persistir preferencias, el cambio sigue activo en memoria.
+            // If the environment blocks persisting preferences, the change stays active in memory.
         }
     }
 }

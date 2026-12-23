@@ -32,270 +32,270 @@ import javafx.scene.layout.VBox;
 import javafx.scene.shape.Rectangle;
 
 /**
- * Panel integrado en la columna izquierda del formulario de obra para buscar
- * portadas en internet (o pegar una URL directa) y previsualizar miniaturas de
- * forma asíncrona sin abrir una ventana modal.
+ * Panel embedded in the artwork form's left column to search for covers on the
+ * web (or paste a direct URL) and preview thumbnails asynchronously without
+ * opening a modal dialog.
  */
 public class CoverSearchPane extends VBox {
 
-    private static final double ANCHO_MINIATURA = 98;
-    private static final double ALTO_MINIATURA = 142;
-    private static final int HILOS_MINIATURAS = 4;
-    private static final String FUENTE_URL_DIRECTA = "URL directa";
+    private static final double THUMBNAIL_WIDTH = 98;
+    private static final double THUMBNAIL_HEIGHT = 142;
+    private static final int THUMBNAIL_THREADS = 4;
+    private static final String DIRECT_URL_SOURCE = "URL directa";
 
     private final CoverSearchService searchService;
-    private final BiConsumer<WebCoverResult, Image> alSeleccionar;
+    private final BiConsumer<WebCoverResult, Image> onSelect;
 
-    private final TextField campoBusqueda = new TextField();
-    private final Button botonBuscar = new Button("Buscar");
-    private final Label etiquetaEstado = new Label();
-    private final FlowPane cuadriculaResultados = new FlowPane(8, 8);
+    private final TextField searchField = new TextField();
+    private final Button searchButton = new Button("Buscar");
+    private final Label statusLabel = new Label();
+    private final FlowPane resultsGrid = new FlowPane(8, 8);
 
     private ArtworkType artworkType = ArtworkType.FILM;
-    private Task<List<WebCoverResult>> tareaActual;
-    private ExecutorService executorMiniaturas;
-    private int generacionBusqueda;
-    private String ultimaConsulta = "";
-    private Button tarjetaSeleccionada;
+    private Task<List<WebCoverResult>> currentTask;
+    private ExecutorService thumbnailExecutor;
+    private int searchGeneration;
+    private String lastQuery = "";
+    private Button selectedCard;
 
     /**
-     * Crea el panel de búsqueda integrada, inicialmente oculto.
+     * Creates the embedded cover search pane, initially hidden.
      *
-     * @param searchService servicio público de búsqueda de portadas
-     * @param alSeleccionar callback invocado al elegir una miniatura
+     * @param searchService public cover search service
+     * @param onSelect callback invoked when a thumbnail is chosen
      */
     public CoverSearchPane(
             CoverSearchService searchService,
-            BiConsumer<WebCoverResult, Image> alSeleccionar) {
+            BiConsumer<WebCoverResult, Image> onSelect) {
         super(8);
-        this.searchService = Objects.requireNonNull(searchService, "El servicio de búsqueda es obligatorio");
-        this.alSeleccionar = Objects.requireNonNull(alSeleccionar, "El callback de selección es obligatorio");
+        this.searchService = Objects.requireNonNull(searchService, "Cover search service is required");
+        this.onSelect = Objects.requireNonNull(onSelect, "Selection callback is required");
 
-        getStyleClass().addAll("formulario-panel", "panel-busqueda-web-integrado");
+        getStyleClass().addAll("form-panel", "embedded-web-search-pane");
         setVisible(false);
         setManaged(false);
         setMinHeight(0);
 
-        construirEstructura();
+        buildLayout();
     }
 
-    private void construirEstructura() {
-        Label titulo = new Label("Buscar en internet");
-        titulo.getStyleClass().add("subtitulo-seccion");
-        titulo.setMinWidth(0);
+    private void buildLayout() {
+        Label title = new Label("Buscar en internet");
+        title.getStyleClass().add("section-subtitle");
+        title.setMinWidth(0);
 
-        Region espaciador = new Region();
-        HBox.setHgrow(espaciador, Priority.ALWAYS);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button botonCerrar = new Button("Cerrar");
-        botonCerrar.getStyleClass().add("boton-item-editar");
-        botonCerrar.setMinWidth(Region.USE_PREF_SIZE);
-        botonCerrar.setAccessibleText("Cerrar búsqueda de portadas");
-        botonCerrar.setOnAction(evento -> cerrar());
+        Button closeButton = new Button("Cerrar");
+        closeButton.getStyleClass().add("item-edit-button");
+        closeButton.setMinWidth(Region.USE_PREF_SIZE);
+        closeButton.setAccessibleText("Cerrar búsqueda de portadas");
+        closeButton.setOnAction(event -> close());
 
-        HBox cabecera = new HBox(8, titulo, espaciador, botonCerrar);
-        cabecera.setAlignment(Pos.CENTER_LEFT);
+        HBox header = new HBox(8, title, spacer, closeButton);
+        header.setAlignment(Pos.CENTER_LEFT);
 
-        campoBusqueda.setPromptText("Título o URL de imagen");
-        campoBusqueda.setAccessibleText("Buscar portada por título o URL");
-        campoBusqueda.setOnAction(evento -> ejecutarBusqueda());
-        HBox.setHgrow(campoBusqueda, Priority.ALWAYS);
+        searchField.setPromptText("Título o URL de imagen");
+        searchField.setAccessibleText("Buscar portada por título o URL");
+        searchField.setOnAction(event -> executeSearch());
+        HBox.setHgrow(searchField, Priority.ALWAYS);
 
-        botonBuscar.getStyleClass().add("boton-principal");
-        botonBuscar.setMinWidth(Region.USE_PREF_SIZE);
-        botonBuscar.setOnAction(evento -> ejecutarBusqueda());
+        searchButton.getStyleClass().add("primary-button");
+        searchButton.setMinWidth(Region.USE_PREF_SIZE);
+        searchButton.setOnAction(event -> executeSearch());
 
-        HBox filaBusqueda = new HBox(6, campoBusqueda, botonBuscar);
-        filaBusqueda.setAlignment(Pos.CENTER_LEFT);
+        HBox searchRow = new HBox(6, searchField, searchButton);
+        searchRow.setAlignment(Pos.CENTER_LEFT);
 
-        etiquetaEstado.setWrapText(true);
-        etiquetaEstado.getStyleClass().add("texto-atenuado");
+        statusLabel.setWrapText(true);
+        statusLabel.getStyleClass().add("muted-text");
 
-        cuadriculaResultados.setAlignment(Pos.TOP_CENTER);
-        cuadriculaResultados.getStyleClass().add("cuadricula-portadas-integrada");
+        resultsGrid.setAlignment(Pos.TOP_CENTER);
+        resultsGrid.getStyleClass().add("embedded-covers-grid");
 
-        ScrollPane scroll = new ScrollPane(cuadriculaResultados);
+        ScrollPane scroll = new ScrollPane(resultsGrid);
         scroll.setFitToWidth(true);
         scroll.setFocusTraversable(false);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.getStyleClass().add("zona-desplazamiento");
+        scroll.getStyleClass().add("scroll-area");
         scroll.setMinHeight(120);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        getChildren().addAll(cabecera, filaBusqueda, etiquetaEstado, scroll);
+        getChildren().addAll(header, searchRow, statusLabel, scroll);
     }
 
-    /** Abre el panel y lanza automáticamente la búsqueda si hay texto inicial. */
-    public void abrir(ArtworkType tipo, String consultaInicial) {
-        this.artworkType = tipo == null ? ArtworkType.FILM : tipo;
-        String texto = consultaInicial == null ? "" : consultaInicial.trim();
-        campoBusqueda.setText(texto);
+    /** Opens the pane and automatically runs a search when initial text is provided. */
+    public void open(ArtworkType type, String initialQuery) {
+        this.artworkType = type == null ? ArtworkType.FILM : type;
+        String text = initialQuery == null ? "" : initialQuery.trim();
+        searchField.setText(text);
 
         setVisible(true);
         setManaged(true);
 
-        if (!texto.isEmpty()) {
-            ejecutarBusqueda();
+        if (!text.isEmpty()) {
+            executeSearch();
         } else {
-            cancelar();
-            limpiarResultados();
-            mostrarEstado("Escribe un título o pega una URL de imagen.", false);
-            campoBusqueda.requestFocus();
+            cancel();
+            clearResults();
+            showStatus("Escribe un título o pega una URL de imagen.", false);
+            searchField.requestFocus();
         }
     }
 
-    /** Actualiza el tipo de obra usado en futuras búsquedas sin cerrar el panel. */
-    public void setArtworkType(ArtworkType tipo) {
-        this.artworkType = tipo == null ? ArtworkType.FILM : tipo;
+    /** Updates the artwork type used in future searches without closing the pane. */
+    public void setArtworkType(ArtworkType type) {
+        this.artworkType = type == null ? ArtworkType.FILM : type;
     }
 
-    /** Cierra el panel y detiene cualquier petición de red o carga de miniaturas. */
-    public void cerrar() {
-        cancelar();
+    /** Closes the pane and stops any active network requests or thumbnail downloads. */
+    public void close() {
+        cancel();
         setVisible(false);
         setManaged(false);
     }
 
-    /** Indica si el panel integrado de búsqueda está visible. */
-    public boolean estaAbierto() {
+    /** Indicates whether the embedded search pane is currently visible. */
+    public boolean isOpen() {
         return isVisible();
     }
 
-    /** Cancela tareas de búsqueda y descargas de miniaturas en curso. */
-    public void cancelar() {
-        generacionBusqueda++;
-        if (tareaActual != null) {
-            tareaActual.cancel(true);
-            tareaActual = null;
+    /** Cancels ongoing search tasks and thumbnail downloads. */
+    public void cancel() {
+        searchGeneration++;
+        if (currentTask != null) {
+            currentTask.cancel(true);
+            currentTask = null;
         }
-        if (executorMiniaturas != null) {
-            executorMiniaturas.shutdownNow();
-            executorMiniaturas = null;
+        if (thumbnailExecutor != null) {
+            thumbnailExecutor.shutdownNow();
+            thumbnailExecutor = null;
         }
-        botonBuscar.setDisable(false);
+        searchButton.setDisable(false);
     }
 
-    private void ejecutarBusqueda() {
-        String consulta = campoBusqueda.getText();
-        if (consulta == null || consulta.isBlank()) {
-            mostrarEstado("Escribe un título o pega una URL de imagen.", true);
-            campoBusqueda.requestFocus();
+    private void executeSearch() {
+        String query = searchField.getText();
+        if (query == null || query.isBlank()) {
+            showStatus("Escribe un título o pega una URL de imagen.", true);
+            searchField.requestFocus();
             return;
         }
 
-        ultimaConsulta = consulta.trim();
-        cancelar();
-        limpiarResultados();
-        int generacion = ++generacionBusqueda;
+        lastQuery = query.trim();
+        cancel();
+        clearResults();
+        int generation = ++searchGeneration;
 
-        mostrarEstado("Buscando portadas…", false);
-        botonBuscar.setDisable(true);
+        showStatus("Buscando portadas…", false);
+        searchButton.setDisable(true);
 
-        Task<List<WebCoverResult>> tarea = new Task<>() {
+        Task<List<WebCoverResult>> task = new Task<>() {
             @Override
             protected List<WebCoverResult> call() throws Exception {
-                return searchService.search(ultimaConsulta, artworkType);
+                return searchService.search(lastQuery, artworkType);
             }
         };
-        tareaActual = tarea;
+        currentTask = task;
 
-        tarea.setOnSucceeded(evento -> {
-            if (tareaActual != tarea || generacion != generacionBusqueda) {
+        task.setOnSucceeded(event -> {
+            if (currentTask != task || generation != searchGeneration) {
                 return;
             }
-            botonBuscar.setDisable(false);
-            List<WebCoverResult> resultados = tarea.getValue();
-            if (resultados == null || resultados.isEmpty()) {
-                mostrarMensajeSinResultados();
+            searchButton.setDisable(false);
+            List<WebCoverResult> results = task.getValue();
+            if (results == null || results.isEmpty()) {
+                showNoResultsMessage();
                 return;
             }
-            mostrarResultados(resultados, generacion);
-            actualizarEstadoResultados();
+            showResults(results, generation);
+            updateResultsStatus();
         });
 
-        tarea.setOnFailed(evento -> {
-            if (tareaActual != tarea || generacion != generacionBusqueda) {
+        task.setOnFailed(event -> {
+            if (currentTask != task || generation != searchGeneration) {
                 return;
             }
-            botonBuscar.setDisable(false);
-            mostrarEstado("No se pudo conectar. Revisa tu conexión o pega una URL directa.", true);
+            searchButton.setDisable(false);
+            showStatus("No se pudo conectar. Revisa tu conexión o pega una URL directa.", true);
         });
 
-        Thread hilo = new Thread(tarea, "busqueda-portadas-panel");
-        hilo.setDaemon(true);
-        hilo.start();
+        Thread thread = new Thread(task, "cover-search-pane");
+        thread.setDaemon(true);
+        thread.start();
     }
 
-    private void mostrarResultados(List<WebCoverResult> resultados, int generacion) {
-        ExecutorService executor = crearExecutorMiniaturas();
-        executorMiniaturas = executor;
-        for (WebCoverResult resultado : resultados) {
-            Button tarjeta = crearTarjetaResultado(resultado, executor, generacion);
-            cuadriculaResultados.getChildren().add(tarjeta);
+    private void showResults(List<WebCoverResult> results, int generation) {
+        ExecutorService executor = createThumbnailExecutor();
+        thumbnailExecutor = executor;
+        for (WebCoverResult result : results) {
+            Button card = createResultCard(result, executor, generation);
+            resultsGrid.getChildren().add(card);
         }
     }
 
-    private Button crearTarjetaResultado(WebCoverResult resultado, ExecutorService executor, int generacion) {
-        StackPane contenedorImg = new StackPane();
-        contenedorImg.setMinSize(ANCHO_MINIATURA, ALTO_MINIATURA);
-        contenedorImg.setPrefSize(ANCHO_MINIATURA, ALTO_MINIATURA);
-        contenedorImg.setMaxSize(ANCHO_MINIATURA, ALTO_MINIATURA);
-        contenedorImg.getStyleClass().add("portada-obra");
+    private Button createResultCard(WebCoverResult result, ExecutorService executor, int generation) {
+        StackPane imageContainer = new StackPane();
+        imageContainer.setMinSize(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+        imageContainer.setPrefSize(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+        imageContainer.setMaxSize(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
+        imageContainer.getStyleClass().add("artwork-cover");
 
-        Rectangle clip = new Rectangle(ANCHO_MINIATURA, ALTO_MINIATURA);
+        Rectangle clip = new Rectangle(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         clip.setArcWidth(8);
         clip.setArcHeight(8);
-        contenedorImg.setClip(clip);
+        imageContainer.setClip(clip);
 
         Label placeholder = new Label("Cargando…");
-        placeholder.getStyleClass().add("texto-atenuado");
-        contenedorImg.getChildren().add(placeholder);
+        placeholder.getStyleClass().add("muted-text");
+        imageContainer.getChildren().add(placeholder);
 
-        Label titulo = new Label(resultado.title());
-        titulo.getStyleClass().add("tarjeta-portada-titulo");
-        titulo.setWrapText(true);
-        titulo.setTextOverrun(OverrunStyle.ELLIPSIS);
-        titulo.setMaxHeight(32);
-        titulo.setMaxWidth(ANCHO_MINIATURA);
+        Label title = new Label(result.title());
+        title.getStyleClass().add("cover-card-title");
+        title.setWrapText(true);
+        title.setTextOverrun(OverrunStyle.ELLIPSIS);
+        title.setMaxHeight(32);
+        title.setMaxWidth(THUMBNAIL_WIDTH);
 
-        Label fuente = new Label(resultado.source());
-        fuente.getStyleClass().add("texto-secundario");
-        fuente.setTextOverrun(OverrunStyle.ELLIPSIS);
-        fuente.setMaxWidth(ANCHO_MINIATURA);
+        Label source = new Label(result.source());
+        source.getStyleClass().add("secondary-text");
+        source.setTextOverrun(OverrunStyle.ELLIPSIS);
+        source.setMaxWidth(THUMBNAIL_WIDTH);
 
-        VBox contenido = new VBox(4, contenedorImg, titulo, fuente);
-        contenido.setAlignment(Pos.TOP_LEFT);
+        VBox content = new VBox(4, imageContainer, title, source);
+        content.setAlignment(Pos.TOP_LEFT);
 
-        Button tarjeta = new Button();
-        tarjeta.setGraphic(contenido);
-        tarjeta.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-        tarjeta.getStyleClass().add("tarjeta-portada-web");
-        tarjeta.setAccessibleText(resultado.title() + ", fuente " + resultado.source());
+        Button card = new Button();
+        card.setGraphic(content);
+        card.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        card.getStyleClass().add("web-cover-card");
+        card.setAccessibleText(result.title() + ", fuente " + result.source());
 
-        Image[] imagenCargada = new Image[1];
-        tarjeta.setOnAction(evento -> {
-            seleccionarTarjeta(tarjeta);
-            alSeleccionar.accept(resultado, imagenCargada[0]);
+        Image[] loadedImage = new Image[1];
+        card.setOnAction(event -> {
+            selectCard(card);
+            onSelect.accept(result, loadedImage[0]);
         });
 
-        cargarMiniaturaAsync(tarjeta, contenedorImg, placeholder, resultado, executor, generacion, imagenCargada);
-        return tarjeta;
+        loadThumbnailAsync(card, imageContainer, placeholder, result, executor, generation, loadedImage);
+        return card;
     }
 
-    private void cargarMiniaturaAsync(
-            Button tarjeta,
-            StackPane contenedor,
+    private void loadThumbnailAsync(
+            Button card,
+            StackPane container,
             Label placeholder,
-            WebCoverResult resultado,
+            WebCoverResult result,
             ExecutorService executor,
-            int generacion,
-            Image[] imagenCargada) {
-        boolean esUrlDirecta = FUENTE_URL_DIRECTA.equals(resultado.source());
-        String thumbUrl = resultado.thumbnailUrl();
-        String fallbackUrl = resultado.fallbackUrl();
+            int generation,
+            Image[] loadedImage) {
+        boolean isDirectUrl = DIRECT_URL_SOURCE.equals(result.source());
+        String thumbUrl = result.thumbnailUrl();
+        String fallbackUrl = result.fallbackUrl();
         if ((thumbUrl == null || thumbUrl.isBlank()) && (fallbackUrl == null || fallbackUrl.isBlank())) {
-            manejarMiniaturaFallida(tarjeta, placeholder, esUrlDirecta);
+            handleFailedThumbnail(card, placeholder, isDirectUrl);
             return;
         }
 
@@ -318,88 +318,88 @@ public class CoverSearchPane extends VBox {
             }
             byte[] finalBytes = bytes;
             Platform.runLater(() -> {
-                if (generacion != generacionBusqueda) {
+                if (generation != searchGeneration) {
                     return;
                 }
                 if (finalBytes == null || finalBytes.length == 0) {
-                    manejarMiniaturaFallida(tarjeta, placeholder, esUrlDirecta);
+                    handleFailedThumbnail(card, placeholder, isDirectUrl);
                     return;
                 }
-                Image imagen = new Image(
+                Image image = new Image(
                         new ByteArrayInputStream(finalBytes),
-                        ANCHO_MINIATURA * 2,
-                        ALTO_MINIATURA * 2,
+                        THUMBNAIL_WIDTH * 2,
+                        THUMBNAIL_HEIGHT * 2,
                         true,
                         true);
-                if (imagen.isError() || imagen.getWidth() <= 0) {
-                    manejarMiniaturaFallida(tarjeta, placeholder, esUrlDirecta);
+                if (image.isError() || image.getWidth() <= 0) {
+                    handleFailedThumbnail(card, placeholder, isDirectUrl);
                     return;
                 }
-                imagenCargada[0] = imagen;
-                ImageView vista = new ImageView(imagen);
-                vista.setFitWidth(ANCHO_MINIATURA);
-                vista.setFitHeight(ALTO_MINIATURA);
-                vista.setPreserveRatio(true);
-                vista.setSmooth(true);
-                contenedor.getChildren().setAll(vista);
+                loadedImage[0] = image;
+                ImageView view = new ImageView(image);
+                view.setFitWidth(THUMBNAIL_WIDTH);
+                view.setFitHeight(THUMBNAIL_HEIGHT);
+                view.setPreserveRatio(true);
+                view.setSmooth(true);
+                container.getChildren().setAll(view);
             });
         });
     }
 
-    private void manejarMiniaturaFallida(Button tarjeta, Label placeholder, boolean esUrlDirecta) {
-        if (esUrlDirecta) {
+    private void handleFailedThumbnail(Button card, Label placeholder, boolean isDirectUrl) {
+        if (isDirectUrl) {
             placeholder.setText("Sin vista previa");
             return;
         }
-        cuadriculaResultados.getChildren().remove(tarjeta);
-        if (tarjetaSeleccionada == tarjeta) {
-            tarjetaSeleccionada = null;
+        resultsGrid.getChildren().remove(card);
+        if (selectedCard == card) {
+            selectedCard = null;
         }
-        actualizarEstadoResultados();
+        updateResultsStatus();
     }
 
-    private void actualizarEstadoResultados() {
-        int total = cuadriculaResultados.getChildren().size();
+    private void updateResultsStatus() {
+        int total = resultsGrid.getChildren().size();
         if (total == 0) {
-            mostrarMensajeSinResultados();
+            showNoResultsMessage();
         } else if (total == 1) {
-            mostrarEstado("1 resultado. Pulsa la portada para seleccionarla.", false);
+            showStatus("1 resultado. Pulsa la portada para seleccionarla.", false);
         } else {
-            mostrarEstado(total + " resultados. Pulsa una portada para seleccionarla.", false);
+            showStatus(total + " resultados. Pulsa una portada para seleccionarla.", false);
         }
     }
 
-    private void mostrarMensajeSinResultados() {
-        mostrarEstado("No se encontraron portadas para «" + ultimaConsulta + "». Prueba otro título o una URL.", false);
+    private void showNoResultsMessage() {
+        showStatus("No se encontraron portadas para «" + lastQuery + "». Prueba otro título o una URL.", false);
     }
 
-    private void seleccionarTarjeta(Button tarjeta) {
-        if (tarjetaSeleccionada != null) {
-            tarjetaSeleccionada.getStyleClass().remove("tarjeta-portada-web-seleccionada");
+    private void selectCard(Button card) {
+        if (selectedCard != null) {
+            selectedCard.getStyleClass().remove("web-cover-card-selected");
         }
-        tarjetaSeleccionada = tarjeta;
-        if (!tarjeta.getStyleClass().contains("tarjeta-portada-web-seleccionada")) {
-            tarjeta.getStyleClass().add("tarjeta-portada-web-seleccionada");
+        selectedCard = card;
+        if (!card.getStyleClass().contains("web-cover-card-selected")) {
+            card.getStyleClass().add("web-cover-card-selected");
         }
     }
 
-    private void limpiarResultados() {
-        cuadriculaResultados.getChildren().clear();
-        tarjetaSeleccionada = null;
+    private void clearResults() {
+        resultsGrid.getChildren().clear();
+        selectedCard = null;
     }
 
-    private void mostrarEstado(String mensaje, boolean esError) {
-        etiquetaEstado.setText(mensaje);
-        etiquetaEstado.getStyleClass().removeAll("texto-atenuado", "mensaje-error");
-        etiquetaEstado.getStyleClass().add(esError ? "mensaje-error" : "texto-atenuado");
+    private void showStatus(String message, boolean isError) {
+        statusLabel.setText(message);
+        statusLabel.getStyleClass().removeAll("muted-text", "error-message");
+        statusLabel.getStyleClass().add(isError ? "error-message" : "muted-text");
     }
 
-    private ExecutorService crearExecutorMiniaturas() {
-        AtomicInteger contador = new AtomicInteger(1);
-        return Executors.newFixedThreadPool(HILOS_MINIATURAS, runnable -> {
-            Thread hilo = new Thread(runnable, "miniatura-portada-panel-" + contador.getAndIncrement());
-            hilo.setDaemon(true);
-            return hilo;
+    private ExecutorService createThumbnailExecutor() {
+        AtomicInteger counter = new AtomicInteger(1);
+        return Executors.newFixedThreadPool(THUMBNAIL_THREADS, runnable -> {
+            Thread thread = new Thread(runnable, "cover-thumbnail-pane-" + counter.getAndIncrement());
+            thread.setDaemon(true);
+            return thread;
         });
     }
 }

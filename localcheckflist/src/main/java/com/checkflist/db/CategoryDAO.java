@@ -19,7 +19,7 @@ import com.checkflist.model.Category;
  */
 public class CategoryDAO {
 
-    private static final String COLUMNAS = "category_id, name";
+    private static final String COLUMNS = "category_id, name";
 
     // ---------------------------------------------------------------
     // Read operations
@@ -32,16 +32,16 @@ public class CategoryDAO {
      * @throws SQLException if a database error occurs
      */
     public List<Category> findAll() throws SQLException {
-        String sql = "SELECT " + COLUMNAS + " FROM category ORDER BY name";
+        String sql = "SELECT " + COLUMNS + " FROM category ORDER BY name";
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
 
-            List<Category> lista = new ArrayList<>();
+            List<Category> list = new ArrayList<>();
             while (rs.next()) {
-                lista.add(deFila(rs));
+                list.add(fromRow(rs));
             }
-            return lista;
+            return list;
         }
     }
 
@@ -67,11 +67,11 @@ public class CategoryDAO {
      * @throws SQLException if a database error occurs
      */
     public Category findById(Connection conn, int id) throws SQLException {
-        String sql = "SELECT " + COLUMNAS + " FROM category WHERE category_id = ?";
+        String sql = "SELECT " + COLUMNS + " FROM category WHERE category_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? deFila(rs) : null;
+                return rs.next() ? fromRow(rs) : null;
             }
         }
     }
@@ -101,11 +101,11 @@ public class CategoryDAO {
         if (name == null) {
             return null;
         }
-        String sql = "SELECT " + COLUMNAS + " FROM category WHERE name = ? COLLATE NOCASE";
+        String sql = "SELECT " + COLUMNS + " FROM category WHERE name = ? COLLATE NOCASE";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, name.trim());
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? deFila(rs) : null;
+                return rs.next() ? fromRow(rs) : null;
             }
         }
     }
@@ -140,19 +140,19 @@ public class CategoryDAO {
      */
     public Category insert(Connection conn, String name) throws SQLException {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("El nombre de la categoría no puede estar vacío");
+            throw new IllegalArgumentException("The category name cannot be null or blank");
         }
 
-        String limpio = name.trim();
+        String trimmed = name.trim();
         String sql = "INSERT INTO category (name) VALUES (?)";
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setString(1, limpio);
+            ps.setString(1, trimmed);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (!keys.next()) {
-                    throw new SQLException("No se obtuvo el id de la categoría insertada");
+                    throw new SQLException("Could not retrieve the generated category ID");
                 }
-                return new Category(keys.getInt(1), limpio);
+                return new Category(keys.getInt(1), trimmed);
             }
         }
     }
@@ -184,11 +184,11 @@ public class CategoryDAO {
      */
     public Category findOrCreate(Connection conn, String name) throws SQLException {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("El nombre de la categoría no puede estar vacío");
+            throw new IllegalArgumentException("The category name cannot be null or blank");
         }
-        String limpio = name.trim();
-        Category existente = findByName(conn, limpio);
-        return existente != null ? existente : insert(conn, limpio);
+        String trimmed = name.trim();
+        Category existing = findByName(conn, trimmed);
+        return existing != null ? existing : insert(conn, trimmed);
     }
 
     /**
@@ -201,10 +201,10 @@ public class CategoryDAO {
      */
     public boolean update(Category category) throws SQLException {
         if (category == null) {
-            throw new IllegalArgumentException("La categoría no puede ser null");
+            throw new IllegalArgumentException("The category cannot be null");
         }
         if (category.getCategory() == null || category.getCategory().isBlank()) {
-            throw new IllegalArgumentException("El nombre de la categoría no puede estar vacío");
+            throw new IllegalArgumentException("The category name cannot be null or blank");
         }
 
         String sql = "UPDATE category SET name = ? WHERE category_id = ?";
@@ -238,7 +238,7 @@ public class CategoryDAO {
     // ---------------------------------------------------------------
 
     /** Maps the current result-set row to a category. */
-    private Category deFila(ResultSet rs) throws SQLException {
+    private Category fromRow(ResultSet rs) throws SQLException {
         return new Category(rs.getInt("category_id"), rs.getString("name"));
     }
 }

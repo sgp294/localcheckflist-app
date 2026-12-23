@@ -14,12 +14,12 @@ import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 
 /**
- * Adapta la barra de título nativa de Windows (modo oscuro/claro y colores de
- * cabecera en Windows 11) al tema activo mediante la API estándar
- * {@code java.lang.foreign} del JDK, sin dependencias externas.
+ * Adapts the native Windows title bar (dark/light mode and caption colors on
+ * Windows 11) to the active theme using the standard JDK
+ * {@code java.lang.foreign} API, with no external dependencies.
  *
- * <p>En sistemas distintos de Windows o si alguna API nativa no está
- * disponible, no realiza ninguna acción.</p>
+ * <p>On non-Windows platforms or when a native API is unavailable, this class
+ * is a no-op.</p>
  */
 final class WindowTitleBarTheme {
 
@@ -111,8 +111,8 @@ final class WindowTitleBarTheme {
     }
 
     /**
-     * Actualiza la barra de título nativa de la ventana indicada para que
-     * coincida con el modo oscuro/claro y colores activos de la interfaz.
+     * Updates the native title bar of the given window to match the active
+     * dark/light mode and UI colors.
      */
     static void apply(Stage stage, boolean darkMode, Color captionColor, Color textColor) {
         if (!NATIVE_AVAILABLE || stage == null || !stage.isShowing()) {
@@ -144,7 +144,7 @@ final class WindowTitleBarTheme {
 
             int ignoredPos = (int) SET_WINDOW_POS.invokeExact(hwnd, MemorySegment.NULL, 0, 0, 0, 0, SWP_FLAGS);
         } catch (Throwable ignored) {
-            // Degradar silenciosamente si la versión de Windows no admite el atributo.
+            // Degrade silently if this Windows version does not support the attribute.
         }
     }
 

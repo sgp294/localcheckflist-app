@@ -34,374 +34,374 @@ import javafx.scene.text.TextAlignment;
 import javafx.util.Duration;
 
 /**
- * Vista principal de LocalCheckflist con barra de pestañas superior, botón de
- * ajustes, barra de herramientas limpia, panel lateral desplegable de filtros y
- * pila de vistas integradas (ficha de obra, registro y formulario de obra).
+ * Main view of LocalCheckflist featuring a top tab bar, settings toggle,
+ * toolbar, slide-over filter drawer, and a stack of embedded subviews (detail,
+ * record form, and artwork form).
  */
 public class MainView extends BorderPane {
 
     private record SubViewEntry(Node node, Runnable onReturn, BooleanSupplier canClose) {
     }
 
-    private static final double ANCHO_PANEL_FILTROS = 310;
-    private static final Duration DURACION_PANEL = Duration.millis(180);
-    private static final String ICONO_FILTRO_SVG =
+    private static final double FILTER_DRAWER_WIDTH = 310;
+    private static final Duration DRAWER_ANIMATION_DURATION = Duration.millis(180);
+    private static final String FILTER_ICON_SVG =
             "M 1.5 2.5 L 14.5 2.5 L 9.5 8.2 L 9.5 13.5 L 6.5 12 L 6.5 8.2 Z";
-    private static final String[] NOMBRES_MESES = {
+    private static final String[] MONTH_NAMES = {
         "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
         "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
     };
 
-    private final TabPane pestanas = new TabPane();
-    private final ToggleButton botonAjustes = new ToggleButton("⚙ Ajustes");
+    private final TabPane tabs = new TabPane();
+    private final ToggleButton settingsButton = new ToggleButton("⚙ Ajustes");
 
-    private final SegmentedSelector<Boolean> selectorModo = new SegmentedSelector<>(
+    private final SegmentedSelector<Boolean> modeSelector = new SegmentedSelector<>(
             List.of(
                     new SegmentedSelector.Option<>(true, "Pendientes", "Mostrar obras pendientes o en curso"),
                     new SegmentedSelector.Option<>(false, "Historial", "Mostrar historial de registros")),
             AppPreferences.isDefaultPending());
-    private final TextField campoBusqueda = new TextField();
-    private final Button botonFiltros = new Button("Filtros");
-    private final Button botonNuevoRegistro = new Button("Nuevo registro");
+    private final TextField searchField = new TextField();
+    private final Button filtersButton = new Button("Filtros");
+    private final Button newRecordButton = new Button("Nuevo registro");
 
-    // Controles dentro del panel lateral desplegable de filtros
-    private final ComboBox<String> filtroCategoria = new ComboBox<>();
-    private final ComboBox<String> filtroFranquicia = new ComboBox<>();
-    private final ComboBox<String> filtroPlataforma = new ComboBox<>();
-    private final Label etiquetaFiltroPlataforma = new Label("Plataforma / Dónde ver");
-    private VBox grupoFiltroPlataforma;
-    private final ComboBox<String> filtroAnio = new ComboBox<>();
-    private final ComboBox<Integer> filtroMes = new ComboBox<>();
-    private final Button botonLimpiarFiltros = new Button("Limpiar filtros");
-    private final Button botonCerrarFiltros = new Button("Cerrar");
-    private final Region capaFondoFiltros = new Region();
-    private final VBox panelFiltros = new VBox(16);
+    // Controls inside the slide-over filter drawer
+    private final ComboBox<String> categoryFilter = new ComboBox<>();
+    private final ComboBox<String> franchiseFilter = new ComboBox<>();
+    private final ComboBox<String> platformFilter = new ComboBox<>();
+    private final Label platformFilterLabel = new Label("Plataforma / Dónde ver");
+    private VBox platformFilterGroup;
+    private final ComboBox<String> yearFilter = new ComboBox<>();
+    private final ComboBox<Integer> monthFilter = new ComboBox<>();
+    private final Button clearFiltersButton = new Button("Limpiar filtros");
+    private final Button closeFiltersButton = new Button("Cerrar");
+    private final Region filterBackdrop = new Region();
+    private final VBox filterDrawer = new VBox(16);
 
-    private final VBox contenedorLista = new VBox(22);
-    private final FlowPane cuadriculaObras = new FlowPane(14, 14);
-    private final ScrollPane zonaDesplazamiento = new ScrollPane();
-    private final VBox estadoVacio = new VBox(6);
-    private final Label etiquetaVacioTitulo = new Label();
-    private final Label etiquetaVacioSubtitulo = new Label();
+    private final VBox listContainer = new VBox(22);
+    private final FlowPane artworksGrid = new FlowPane(14, 14);
+    private final ScrollPane scrollArea = new ScrollPane();
+    private final VBox emptyState = new VBox(6);
+    private final Label emptyTitleLabel = new Label();
+    private final Label emptySubtitleLabel = new Label();
 
-    private final BorderPane vistaObras = new BorderPane();
-    private final SettingsView vistaAjustes = new SettingsView();
-    private final Deque<SubViewEntry> pilaVistas = new ArrayDeque<>();
+    private final BorderPane artworksView = new BorderPane();
+    private final SettingsView settingsView = new SettingsView();
+    private final Deque<SubViewEntry> subViewStack = new ArrayDeque<>();
 
-    private TranslateTransition animacionPanel;
-    private boolean panelFiltrosAbierto;
+    private TranslateTransition drawerAnimation;
+    private boolean filterDrawerOpen;
 
-    /** Construye la estructura visual principal. */
+    /** Builds the primary visual layout. */
     public MainView() {
-        setTop(construirBarraSuperior());
+        setTop(buildTopBar());
 
-        vistaObras.setTop(construirBarraHerramientas());
-        vistaObras.setCenter(construirCentroConPanel());
-        setCenter(vistaObras);
+        artworksView.setTop(buildToolbar());
+        artworksView.setCenter(buildCenterWithDrawer());
+        setCenter(artworksView);
     }
 
-    private HBox construirBarraSuperior() {
-        pestanas.getStyleClass().add("pestanas-principales");
-        pestanas.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        pestanas.setAccessibleText("Tipos de obra");
-        pestanas.getTabs().addAll(
-            crearPestana("Todo", null),
-            crearPestana("Películas", ArtworkType.FILM),
-            crearPestana("Series", ArtworkType.SERIE),
-            crearPestana("Videojuegos", ArtworkType.VIDEOGAME),
-            crearPestana("Libros", ArtworkType.BOOK)
+    private HBox buildTopBar() {
+        tabs.getStyleClass().add("main-tabs");
+        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        tabs.setAccessibleText("Tipos de obra");
+        tabs.getTabs().addAll(
+            createTab("Todo", null),
+            createTab("Películas", ArtworkType.FILM),
+            createTab("Series", ArtworkType.SERIE),
+            createTab("Videojuegos", ArtworkType.VIDEOGAME),
+            createTab("Libros", ArtworkType.BOOK)
         );
-        seleccionarPestanaPorTipo(AppPreferences.getDefaultTab());
-        HBox.setHgrow(pestanas, Priority.ALWAYS);
+        selectTabByType(AppPreferences.getDefaultTab());
+        HBox.setHgrow(tabs, Priority.ALWAYS);
 
-        botonAjustes.getStyleClass().add("boton-ajustes-cabecera");
-        botonAjustes.setAccessibleText("Abrir ajustes");
-        botonAjustes.setMinWidth(Region.USE_PREF_SIZE);
-        botonAjustes.setMaxHeight(Double.MAX_VALUE);
+        settingsButton.getStyleClass().add("header-settings-button");
+        settingsButton.setAccessibleText("Abrir ajustes");
+        settingsButton.setMinWidth(Region.USE_PREF_SIZE);
+        settingsButton.setMaxHeight(Double.MAX_VALUE);
 
-        HBox barraSuperior = new HBox(pestanas, botonAjustes);
-        barraSuperior.setAlignment(Pos.CENTER_LEFT);
-        barraSuperior.setFillHeight(true);
-        barraSuperior.getStyleClass().add("barra-superior");
-        return barraSuperior;
+        HBox topBar = new HBox(tabs, settingsButton);
+        topBar.setAlignment(Pos.CENTER_LEFT);
+        topBar.setFillHeight(true);
+        topBar.getStyleClass().add("top-bar");
+        return topBar;
     }
 
-    private Tab crearPestana(String titulo, ArtworkType tipo) {
-        Tab tab = new Tab(titulo);
+    private Tab createTab(String title, ArtworkType type) {
+        Tab tab = new Tab(title);
         tab.setClosable(false);
-        tab.setUserData(tipo);
+        tab.setUserData(type);
         return tab;
     }
 
-    private HBox construirBarraHerramientas() {
-        selectorModo.setMinWidth(Region.USE_PREF_SIZE);
+    private HBox buildToolbar() {
+        modeSelector.setMinWidth(Region.USE_PREF_SIZE);
 
-        campoBusqueda.setPromptText("Buscar por título");
-        campoBusqueda.setAccessibleText("Buscar por título");
-        campoBusqueda.setPrefWidth(260);
+        searchField.setPromptText("Buscar por título");
+        searchField.setAccessibleText("Buscar por título");
+        searchField.setPrefWidth(260);
 
-        SVGPath iconoFiltro = new SVGPath();
-        iconoFiltro.setContent(ICONO_FILTRO_SVG);
-        iconoFiltro.getStyleClass().add("icono-filtro");
-        botonFiltros.setGraphic(iconoFiltro);
-        botonFiltros.setGraphicTextGap(7);
-        botonFiltros.setAccessibleText("Abrir panel de filtros");
-        botonFiltros.setMinWidth(Region.USE_PREF_SIZE);
+        SVGPath filterIcon = new SVGPath();
+        filterIcon.setContent(FILTER_ICON_SVG);
+        filterIcon.getStyleClass().add("filter-icon");
+        filtersButton.setGraphic(filterIcon);
+        filtersButton.setGraphicTextGap(7);
+        filtersButton.setAccessibleText("Abrir panel de filtros");
+        filtersButton.setMinWidth(Region.USE_PREF_SIZE);
 
-        FlowPane barraFiltros = new FlowPane(8, 8,
-            selectorModo,
-            campoBusqueda,
-            botonFiltros
+        FlowPane filterControls = new FlowPane(8, 8,
+            modeSelector,
+            searchField,
+            filtersButton
         );
-        barraFiltros.setAlignment(Pos.CENTER_LEFT);
-        barraFiltros.setMinWidth(0);
-        HBox.setHgrow(barraFiltros, Priority.ALWAYS);
+        filterControls.setAlignment(Pos.CENTER_LEFT);
+        filterControls.setMinWidth(0);
+        HBox.setHgrow(filterControls, Priority.ALWAYS);
 
-        botonNuevoRegistro.getStyleClass().add("boton-principal");
-        botonNuevoRegistro.setMinWidth(Region.USE_PREF_SIZE);
-        botonNuevoRegistro.setAccessibleText("Crear nuevo registro (Ctrl+N)");
+        newRecordButton.getStyleClass().add("primary-button");
+        newRecordButton.setMinWidth(Region.USE_PREF_SIZE);
+        newRecordButton.setAccessibleText("Crear nuevo registro (Ctrl+N)");
 
-        HBox barraHerramientas = new HBox(12, barraFiltros, botonNuevoRegistro);
-        barraHerramientas.setAlignment(Pos.CENTER_LEFT);
-        barraHerramientas.getStyleClass().add("barra-herramientas");
-        return barraHerramientas;
+        HBox toolbar = new HBox(12, filterControls, newRecordButton);
+        toolbar.setAlignment(Pos.CENTER_LEFT);
+        toolbar.getStyleClass().add("toolbar");
+        return toolbar;
     }
 
-    private StackPane construirCentroConPanel() {
-        cuadriculaObras.setAlignment(Pos.TOP_LEFT);
+    private StackPane buildCenterWithDrawer() {
+        artworksGrid.setAlignment(Pos.TOP_LEFT);
 
-        contenedorLista.getStyleClass().add("cuadricula-obras");
-        contenedorLista.getChildren().setAll(cuadriculaObras);
+        listContainer.getStyleClass().add("artworks-grid");
+        listContainer.getChildren().setAll(artworksGrid);
 
-        zonaDesplazamiento.setContent(contenedorLista);
-        zonaDesplazamiento.setFitToWidth(true);
-        zonaDesplazamiento.setFocusTraversable(false);
-        zonaDesplazamiento.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        zonaDesplazamiento.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        zonaDesplazamiento.getStyleClass().add("zona-desplazamiento");
+        scrollArea.setContent(listContainer);
+        scrollArea.setFitToWidth(true);
+        scrollArea.setFocusTraversable(false);
+        scrollArea.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollArea.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+        scrollArea.getStyleClass().add("scroll-area");
 
-        etiquetaVacioTitulo.getStyleClass().add("estado-vacio-titulo");
-        etiquetaVacioTitulo.setWrapText(true);
-        etiquetaVacioTitulo.setTextAlignment(TextAlignment.CENTER);
+        emptyTitleLabel.getStyleClass().add("empty-state-title");
+        emptyTitleLabel.setWrapText(true);
+        emptyTitleLabel.setTextAlignment(TextAlignment.CENTER);
 
-        etiquetaVacioSubtitulo.getStyleClass().add("texto-atenuado");
-        etiquetaVacioSubtitulo.setWrapText(true);
-        etiquetaVacioSubtitulo.setTextAlignment(TextAlignment.CENTER);
+        emptySubtitleLabel.getStyleClass().add("muted-text");
+        emptySubtitleLabel.setWrapText(true);
+        emptySubtitleLabel.setTextAlignment(TextAlignment.CENTER);
 
-        estadoVacio.setAlignment(Pos.CENTER);
-        estadoVacio.getStyleClass().add("estado-vacio");
-        estadoVacio.getChildren().addAll(etiquetaVacioTitulo, etiquetaVacioSubtitulo);
+        emptyState.setAlignment(Pos.CENTER);
+        emptyState.getStyleClass().add("empty-state");
+        emptyState.getChildren().addAll(emptyTitleLabel, emptySubtitleLabel);
 
-        construirPanelFiltros();
+        buildFilterDrawer();
 
-        StackPane centro = new StackPane(zonaDesplazamiento, estadoVacio, capaFondoFiltros, panelFiltros);
-        centro.getStyleClass().add("contenedor-central");
-        StackPane.setAlignment(panelFiltros, Pos.CENTER_RIGHT);
+        StackPane center = new StackPane(scrollArea, emptyState, filterBackdrop, filterDrawer);
+        center.getStyleClass().add("center-container");
+        StackPane.setAlignment(filterDrawer, Pos.CENTER_RIGHT);
 
-        Rectangle recorte = new Rectangle();
-        recorte.widthProperty().bind(centro.widthProperty());
-        recorte.heightProperty().bind(centro.heightProperty());
-        centro.setClip(recorte);
+        Rectangle clip = new Rectangle();
+        clip.widthProperty().bind(center.widthProperty());
+        clip.heightProperty().bind(center.heightProperty());
+        center.setClip(clip);
 
-        return centro;
+        return center;
     }
 
-    private void construirPanelFiltros() {
-        capaFondoFiltros.getStyleClass().add("fondo-panel-filtros");
-        capaFondoFiltros.setVisible(false);
-        capaFondoFiltros.setManaged(false);
-        capaFondoFiltros.setOnMouseClicked(evento -> cerrarPanelFiltros());
+    private void buildFilterDrawer() {
+        filterBackdrop.getStyleClass().add("filter-drawer-backdrop");
+        filterBackdrop.setVisible(false);
+        filterBackdrop.setManaged(false);
+        filterBackdrop.setOnMouseClicked(event -> closeFilterDrawer());
 
-        Label tituloPanel = new Label("Filtros");
-        tituloPanel.getStyleClass().add("subtitulo-seccion");
+        Label drawerTitle = new Label("Filtros");
+        drawerTitle.getStyleClass().add("section-subtitle");
 
-        Region espaciadorCabecera = new Region();
-        HBox.setHgrow(espaciadorCabecera, Priority.ALWAYS);
+        Region headerSpacer = new Region();
+        HBox.setHgrow(headerSpacer, Priority.ALWAYS);
 
-        botonCerrarFiltros.setAccessibleText("Cerrar panel de filtros");
-        botonCerrarFiltros.setOnAction(evento -> cerrarPanelFiltros());
+        closeFiltersButton.setAccessibleText("Cerrar panel de filtros");
+        closeFiltersButton.setOnAction(event -> closeFilterDrawer());
 
-        HBox cabeceraPanel = new HBox(8, tituloPanel, espaciadorCabecera, botonCerrarFiltros);
-        cabeceraPanel.setAlignment(Pos.CENTER_LEFT);
+        HBox drawerHeader = new HBox(8, drawerTitle, headerSpacer, closeFiltersButton);
+        drawerHeader.setAlignment(Pos.CENTER_LEFT);
 
-        filtroCategoria.setMaxWidth(Double.MAX_VALUE);
-        filtroCategoria.setAccessibleText("Filtrar por categoría");
+        categoryFilter.setMaxWidth(Double.MAX_VALUE);
+        categoryFilter.setAccessibleText("Filtrar por categoría");
 
-        filtroFranquicia.setMaxWidth(Double.MAX_VALUE);
-        filtroFranquicia.setAccessibleText("Filtrar por franquicia");
+        franchiseFilter.setMaxWidth(Double.MAX_VALUE);
+        franchiseFilter.setAccessibleText("Filtrar por franquicia");
 
-        filtroPlataforma.setMaxWidth(Double.MAX_VALUE);
-        filtroPlataforma.setAccessibleText("Filtrar por plataforma o dónde ver");
-        etiquetaFiltroPlataforma.getStyleClass().add("etiqueta-campo");
-        etiquetaFiltroPlataforma.setLabelFor(filtroPlataforma);
-        grupoFiltroPlataforma = new VBox(5, etiquetaFiltroPlataforma, filtroPlataforma);
+        platformFilter.setMaxWidth(Double.MAX_VALUE);
+        platformFilter.setAccessibleText("Filtrar por plataforma o dónde ver");
+        platformFilterLabel.getStyleClass().add("field-label");
+        platformFilterLabel.setLabelFor(platformFilter);
+        platformFilterGroup = new VBox(5, platformFilterLabel, platformFilter);
 
-        Label tituloTiempo = new Label("Tiempo");
-        tituloTiempo.getStyleClass().add("subtitulo-seccion");
+        Label timeTitle = new Label("Tiempo");
+        timeTitle.getStyleClass().add("section-subtitle");
 
-        filtroAnio.setMaxWidth(Double.MAX_VALUE);
-        filtroAnio.setAccessibleText("Filtrar por año");
+        yearFilter.setMaxWidth(Double.MAX_VALUE);
+        yearFilter.setAccessibleText("Filtrar por año");
 
-        configurarFiltroMes();
+        configureMonthFilter();
 
-        VBox camposScroll = new VBox(14,
-            UiUtils.createFieldGroup("Categoría", filtroCategoria),
-            UiUtils.createFieldGroup("Franquicia", filtroFranquicia),
-            grupoFiltroPlataforma,
-            tituloTiempo,
-            UiUtils.createFieldGroup("Año", filtroAnio),
-            UiUtils.createFieldGroup("Mes", filtroMes)
+        VBox scrollFields = new VBox(14,
+            UiUtils.createFieldGroup("Categoría", categoryFilter),
+            UiUtils.createFieldGroup("Franquicia", franchiseFilter),
+            platformFilterGroup,
+            timeTitle,
+            UiUtils.createFieldGroup("Año", yearFilter),
+            UiUtils.createFieldGroup("Mes", monthFilter)
         );
-        camposScroll.getStyleClass().add("panel-filtros-campos");
+        scrollFields.getStyleClass().add("filter-drawer-fields");
 
-        ScrollPane scrollFiltros = UiUtils.createVerticalScroll(camposScroll, false);
-        scrollFiltros.getStyleClass().add("scroll-panel-filtros");
-        VBox.setVgrow(scrollFiltros, Priority.ALWAYS);
+        ScrollPane drawerScroll = UiUtils.createVerticalScroll(scrollFields, false);
+        drawerScroll.getStyleClass().add("filter-drawer-scroll");
+        VBox.setVgrow(drawerScroll, Priority.ALWAYS);
 
-        botonLimpiarFiltros.setMaxWidth(Double.MAX_VALUE);
-        botonLimpiarFiltros.setAccessibleText("Limpiar todos los filtros");
+        clearFiltersButton.setMaxWidth(Double.MAX_VALUE);
+        clearFiltersButton.setAccessibleText("Limpiar todos los filtros");
 
-        panelFiltros.getStyleClass().add("panel-filtros-lateral");
-        panelFiltros.setMinWidth(ANCHO_PANEL_FILTROS);
-        panelFiltros.setPrefWidth(ANCHO_PANEL_FILTROS);
-        panelFiltros.setMaxWidth(ANCHO_PANEL_FILTROS);
-        panelFiltros.setTranslateX(ANCHO_PANEL_FILTROS);
-        panelFiltros.setVisible(false);
-        panelFiltros.setManaged(false);
-        panelFiltros.getChildren().addAll(cabeceraPanel, scrollFiltros, botonLimpiarFiltros);
+        filterDrawer.getStyleClass().add("filter-drawer");
+        filterDrawer.setMinWidth(FILTER_DRAWER_WIDTH);
+        filterDrawer.setPrefWidth(FILTER_DRAWER_WIDTH);
+        filterDrawer.setMaxWidth(FILTER_DRAWER_WIDTH);
+        filterDrawer.setTranslateX(FILTER_DRAWER_WIDTH);
+        filterDrawer.setVisible(false);
+        filterDrawer.setManaged(false);
+        filterDrawer.getChildren().addAll(drawerHeader, drawerScroll, clearFiltersButton);
     }
 
-    private void configurarFiltroMes() {
-        filtroMes.setMaxWidth(Double.MAX_VALUE);
-        filtroMes.setAccessibleText("Filtrar por mes");
-        filtroMes.getItems().add(null);
-        for (int mes = 1; mes <= 12; mes++) {
-            filtroMes.getItems().add(mes);
+    private void configureMonthFilter() {
+        monthFilter.setMaxWidth(Double.MAX_VALUE);
+        monthFilter.setAccessibleText("Filtrar por mes");
+        monthFilter.getItems().add(null);
+        for (int month = 1; month <= 12; month++) {
+            monthFilter.getItems().add(month);
         }
-        UiUtils.configureComboBox(filtroMes, this::formatearMes);
-        filtroMes.setValue(null);
+        UiUtils.configureComboBox(monthFilter, this::formatMonth);
+        monthFilter.setValue(null);
     }
 
-    private String formatearMes(Integer mes) {
-        if (mes == null || mes < 1 || mes > 12) {
+    private String formatMonth(Integer month) {
+        if (month == null || month < 1 || month > 12) {
             return "Todos los meses";
         }
-        return NOMBRES_MESES[mes - 1];
+        return MONTH_NAMES[month - 1];
     }
 
-    /** Despliega el panel lateral de filtros de derecha a izquierda. */
-    public void abrirPanelFiltros() {
-        if (panelFiltrosAbierto) {
+    /** Slides the filter drawer open from the right edge. */
+    public void openFilterDrawer() {
+        if (filterDrawerOpen) {
             return;
         }
-        detenerAnimacionPanel();
-        panelFiltrosAbierto = true;
+        stopDrawerAnimation();
+        filterDrawerOpen = true;
 
-        capaFondoFiltros.setVisible(true);
-        capaFondoFiltros.setManaged(true);
-        panelFiltros.setVisible(true);
-        panelFiltros.setManaged(true);
+        filterBackdrop.setVisible(true);
+        filterBackdrop.setManaged(true);
+        filterDrawer.setVisible(true);
+        filterDrawer.setManaged(true);
 
-        animacionPanel = new TranslateTransition(DURACION_PANEL, panelFiltros);
-        animacionPanel.setFromX(panelFiltros.getTranslateX());
-        animacionPanel.setToX(0);
-        animacionPanel.setInterpolator(Interpolator.EASE_OUT);
-        animacionPanel.setOnFinished(evento -> filtroCategoria.requestFocus());
-        animacionPanel.play();
+        drawerAnimation = new TranslateTransition(DRAWER_ANIMATION_DURATION, filterDrawer);
+        drawerAnimation.setFromX(filterDrawer.getTranslateX());
+        drawerAnimation.setToX(0);
+        drawerAnimation.setInterpolator(Interpolator.EASE_OUT);
+        drawerAnimation.setOnFinished(event -> categoryFilter.requestFocus());
+        drawerAnimation.play();
     }
 
-    /** Oculta el panel lateral de filtros deslizándolo hacia la derecha. */
-    public void cerrarPanelFiltros() {
-        if (!panelFiltrosAbierto && !panelFiltros.isVisible()) {
+    /** Slides the filter drawer closed to the right edge. */
+    public void closeFilterDrawer() {
+        if (!filterDrawerOpen && !filterDrawer.isVisible()) {
             return;
         }
-        detenerAnimacionPanel();
-        panelFiltrosAbierto = false;
+        stopDrawerAnimation();
+        filterDrawerOpen = false;
 
-        animacionPanel = new TranslateTransition(DURACION_PANEL, panelFiltros);
-        animacionPanel.setFromX(panelFiltros.getTranslateX());
-        animacionPanel.setToX(ANCHO_PANEL_FILTROS);
-        animacionPanel.setInterpolator(Interpolator.EASE_IN);
-        animacionPanel.setOnFinished(evento -> {
-            panelFiltros.setVisible(false);
-            panelFiltros.setManaged(false);
-            capaFondoFiltros.setVisible(false);
-            capaFondoFiltros.setManaged(false);
+        drawerAnimation = new TranslateTransition(DRAWER_ANIMATION_DURATION, filterDrawer);
+        drawerAnimation.setFromX(filterDrawer.getTranslateX());
+        drawerAnimation.setToX(FILTER_DRAWER_WIDTH);
+        drawerAnimation.setInterpolator(Interpolator.EASE_IN);
+        drawerAnimation.setOnFinished(event -> {
+            filterDrawer.setVisible(false);
+            filterDrawer.setManaged(false);
+            filterBackdrop.setVisible(false);
+            filterBackdrop.setManaged(false);
         });
-        animacionPanel.play();
+        drawerAnimation.play();
     }
 
-    /** Indica si el panel lateral de filtros está abierto actualmente. */
-    public boolean estaPanelFiltrosAbierto() {
-        return panelFiltrosAbierto;
+    /** Indicates whether the filter drawer is currently open. */
+    public boolean isFilterDrawerOpen() {
+        return filterDrawerOpen;
     }
 
-    /** Actualiza la etiqueta y el resaltado del botón «Filtros». */
-    public void actualizarIndicadorFiltros(int activos) {
-        if (activos > 0) {
-            botonFiltros.setText("Filtros (" + activos + ")");
-            if (!botonFiltros.getStyleClass().contains("boton-filtros-activo")) {
-                botonFiltros.getStyleClass().add("boton-filtros-activo");
+    /** Updates the "Filtros" button label, active highlight, and clear button state. */
+    public void updateFilterIndicator(int activeCount) {
+        if (activeCount > 0) {
+            filtersButton.setText("Filtros (" + activeCount + ")");
+            if (!filtersButton.getStyleClass().contains("filters-button-active")) {
+                filtersButton.getStyleClass().add("filters-button-active");
             }
-            botonLimpiarFiltros.setDisable(false);
+            clearFiltersButton.setDisable(false);
         } else {
-            botonFiltros.setText("Filtros");
-            botonFiltros.getStyleClass().remove("boton-filtros-activo");
-            botonLimpiarFiltros.setDisable(true);
+            filtersButton.setText("Filtros");
+            filtersButton.getStyleClass().remove("filters-button-active");
+            clearFiltersButton.setDisable(true);
         }
     }
 
-    /** Alterna el área inferior entre la vista de obras y el menú de ajustes. */
-    public void mostrarAjustes(boolean mostrar) {
-        if (mostrar) {
-            cerrarPanelFiltros();
-            pilaVistas.clear();
-            vistaAjustes.abrir();
-            setCenter(vistaAjustes);
-            if (!pestanas.getStyleClass().contains("pestanas-inactivas")) {
-                pestanas.getStyleClass().add("pestanas-inactivas");
+    /** Toggles the main workspace between the artworks view and the settings view. */
+    public void showSettings(boolean show) {
+        if (show) {
+            closeFilterDrawer();
+            subViewStack.clear();
+            settingsView.open();
+            setCenter(settingsView);
+            if (!tabs.getStyleClass().contains("inactive-tabs")) {
+                tabs.getStyleClass().add("inactive-tabs");
             }
         } else {
-            pestanas.getStyleClass().remove("pestanas-inactivas");
-            setCenter(pilaVistas.isEmpty() ? vistaObras : pilaVistas.peek().node());
+            tabs.getStyleClass().remove("inactive-tabs");
+            setCenter(subViewStack.isEmpty() ? artworksView : subViewStack.peek().node());
         }
     }
 
-    /** Apila y muestra una vista integrada en el lugar de las listas. */
-    public void pushSubView(Node vista, Runnable onReturn, BooleanSupplier canClose) {
-        cerrarPanelFiltros();
-        if (botonAjustes.isSelected()) {
-            botonAjustes.setSelected(false);
+    /** Pushes and displays an embedded subview in place of the artworks list. */
+    public void pushSubView(Node view, Runnable onReturn, BooleanSupplier canClose) {
+        closeFilterDrawer();
+        if (settingsButton.isSelected()) {
+            settingsButton.setSelected(false);
         }
-        pilaVistas.push(new SubViewEntry(vista, onReturn, canClose != null ? canClose : () -> true));
-        pestanas.getStyleClass().remove("pestanas-inactivas");
-        setCenter(vista);
+        subViewStack.push(new SubViewEntry(view, onReturn, canClose != null ? canClose : () -> true));
+        tabs.getStyleClass().remove("inactive-tabs");
+        setCenter(view);
     }
 
-    /** Cierra la subvista superior si lo permite y regresa a la anterior. */
+    /** Closes the top subview if allowed and returns to the previous one. */
     public boolean popSubView() {
-        if (pilaVistas.isEmpty()) {
+        if (subViewStack.isEmpty()) {
             return false;
         }
-        SubViewEntry actual = pilaVistas.peek();
-        if (!actual.canClose().getAsBoolean()) {
+        SubViewEntry current = subViewStack.peek();
+        if (!current.canClose().getAsBoolean()) {
             return false;
         }
-        pilaVistas.pop();
-        if (pilaVistas.isEmpty()) {
-            setCenter(vistaObras);
+        subViewStack.pop();
+        if (subViewStack.isEmpty()) {
+            setCenter(artworksView);
         } else {
-            setCenter(pilaVistas.peek().node());
+            setCenter(subViewStack.peek().node());
         }
-        if (actual.onReturn() != null) {
-            actual.onReturn().run();
+        if (current.onReturn() != null) {
+            current.onReturn().run();
         }
         return true;
     }
 
-    /** Comprueba si todas las subvistas apiladas permiten cerrarse. */
-    public boolean puedeCerrarSubVistas() {
-        for (SubViewEntry entry : pilaVistas) {
+    /** Checks whether all stacked subviews currently allow closing. */
+    public boolean canCloseSubViews() {
+        for (SubViewEntry entry : subViewStack) {
             if (!entry.canClose().getAsBoolean()) {
                 return false;
             }
@@ -409,202 +409,202 @@ public class MainView extends BorderPane {
         return true;
     }
 
-    /** Cierra todas las subvistas apiladas si todas lo permiten. */
+    /** Closes all stacked subviews if all of them allow closing. */
     public boolean clearSubViews() {
-        if (!puedeCerrarSubVistas()) {
+        if (!canCloseSubViews()) {
             return false;
         }
-        boolean habia = !pilaVistas.isEmpty();
-        pilaVistas.clear();
-        if (!botonAjustes.isSelected()) {
-            setCenter(vistaObras);
-            pestanas.getStyleClass().remove("pestanas-inactivas");
+        boolean hadAny = !subViewStack.isEmpty();
+        subViewStack.clear();
+        if (!settingsButton.isSelected()) {
+            setCenter(artworksView);
+            tabs.getStyleClass().remove("inactive-tabs");
         }
-        return habia;
+        return hadAny;
     }
 
-    /** Indica si hay alguna subvista integrada abierta (ficha, registro u obra). */
-    public boolean tieneSubVistasAbiertas() {
-        return !pilaVistas.isEmpty();
+    /** Indicates whether any embedded subview (detail, record form, or artwork form) is open. */
+    public boolean hasOpenSubViews() {
+        return !subViewStack.isEmpty();
     }
 
-    /** Devuelve la subvista integrada que se muestra en la parte superior de la pila, o {@code null}. */
-    public Node getSubVistaActual() {
-        return pilaVistas.isEmpty() ? null : pilaVistas.peek().node();
+    /** Returns the embedded subview currently on top of the stack, or {@code null}. */
+    public Node getCurrentSubView() {
+        return subViewStack.isEmpty() ? null : subViewStack.peek().node();
     }
 
-    private void detenerAnimacionPanel() {
-        if (animacionPanel != null) {
-            animacionPanel.stop();
-            animacionPanel = null;
+    private void stopDrawerAnimation() {
+        if (drawerAnimation != null) {
+            drawerAnimation.stop();
+            drawerAnimation = null;
         }
     }
 
-    /** Muestra el mensaje de estado vacío y oculta la cuadrícula. */
-    public void mostrarEstadoVacio(String titulo, String subtitulo) {
-        etiquetaVacioTitulo.setText(titulo);
-        etiquetaVacioSubtitulo.setText(subtitulo);
-        estadoVacio.setVisible(true);
-        estadoVacio.setManaged(true);
-        zonaDesplazamiento.setVisible(false);
-        zonaDesplazamiento.setManaged(false);
+    /** Shows the empty-state message and hides the artworks grid. */
+    public void showEmptyState(String title, String subtitle) {
+        emptyTitleLabel.setText(title);
+        emptySubtitleLabel.setText(subtitle);
+        emptyState.setVisible(true);
+        emptyState.setManaged(true);
+        scrollArea.setVisible(false);
+        scrollArea.setManaged(false);
     }
 
-    /** Muestra la cuadrícula simple de tarjetas (vista Historial). */
-    public void mostrarTarjetas(List<ArtworkCard> tarjetas) {
-        cuadriculaObras.getChildren().setAll(tarjetas);
-        contenedorLista.getChildren().setAll(cuadriculaObras);
-        mostrarCuadricula();
+    /** Displays a flat grid of cards (ungrouped history view). */
+    public void showCards(List<ArtworkCard> cards) {
+        artworksGrid.getChildren().setAll(cards);
+        listContainer.getChildren().setAll(artworksGrid);
+        showGrid();
     }
 
-    /** Muestra las obras en curso primero y las pendientes debajo en bloques separados. */
-    public void mostrarSeccionesPendientes(List<ArtworkCard> enCurso, List<ArtworkCard> pendientes) {
-        Map<String, List<ArtworkCard>> secciones = new LinkedHashMap<>();
-        secciones.put("En curso", enCurso);
-        secciones.put("Pendientes", pendientes);
-        mostrarSecciones(secciones);
+    /** Displays in-progress artworks first and pending ones below in separate sections. */
+    public void showPendingSections(List<ArtworkCard> inProgress, List<ArtworkCard> pending) {
+        Map<String, List<ArtworkCard>> sections = new LinkedHashMap<>();
+        sections.put("En curso", inProgress);
+        sections.put("Pendientes", pending);
+        showSections(sections);
     }
 
-    /** Muestra las tarjetas agrupadas bajo encabezados con contador y separador. */
-    public void mostrarSecciones(Map<String, List<ArtworkCard>> secciones) {
-        contenedorLista.getChildren().clear();
-        for (Map.Entry<String, List<ArtworkCard>> entrada : secciones.entrySet()) {
-            if (!entrada.getValue().isEmpty()) {
-                contenedorLista.getChildren().add(
-                        crearSeccionTarjetas(entrada.getKey(), entrada.getValue()));
+    /** Displays cards grouped under section headers with counters and dividers. */
+    public void showSections(Map<String, List<ArtworkCard>> sections) {
+        listContainer.getChildren().clear();
+        for (Map.Entry<String, List<ArtworkCard>> entry : sections.entrySet()) {
+            if (!entry.getValue().isEmpty()) {
+                listContainer.getChildren().add(
+                        createCardSection(entry.getKey(), entry.getValue()));
             }
         }
-        mostrarCuadricula();
+        showGrid();
     }
 
-    private VBox crearSeccionTarjetas(String titulo, List<ArtworkCard> tarjetas) {
-        Label encabezado = new Label(titulo);
-        encabezado.getStyleClass().add("subtitulo-seccion");
+    private VBox createCardSection(String title, List<ArtworkCard> cards) {
+        Label header = new Label(title);
+        header.getStyleClass().add("section-subtitle");
 
-        Label contador = new Label(String.valueOf(tarjetas.size()));
-        contador.getStyleClass().add("contador-seccion");
+        Label counter = new Label(String.valueOf(cards.size()));
+        counter.getStyleClass().add("section-counter");
 
-        HBox filaTitulo = new HBox(8, encabezado, contador);
-        filaTitulo.setAlignment(Pos.CENTER_LEFT);
-        filaTitulo.getStyleClass().add("encabezado-seccion");
+        HBox titleRow = new HBox(8, header, counter);
+        titleRow.setAlignment(Pos.CENTER_LEFT);
+        titleRow.getStyleClass().add("section-header");
 
-        FlowPane rejilla = new FlowPane(14, 14);
-        rejilla.setAlignment(Pos.TOP_LEFT);
-        rejilla.getChildren().setAll(tarjetas);
+        FlowPane grid = new FlowPane(14, 14);
+        grid.setAlignment(Pos.TOP_LEFT);
+        grid.getChildren().setAll(cards);
 
-        return new VBox(12, filaTitulo, rejilla);
+        return new VBox(12, titleRow, grid);
     }
 
-    /** Muestra la cuadrícula de obras y oculta el mensaje de estado vacío. */
-    public void mostrarCuadricula() {
-        estadoVacio.setVisible(false);
-        estadoVacio.setManaged(false);
-        zonaDesplazamiento.setVisible(true);
-        zonaDesplazamiento.setManaged(true);
+    /** Shows the artworks grid and hides the empty-state message. */
+    public void showGrid() {
+        emptyState.setVisible(false);
+        emptyState.setManaged(false);
+        scrollArea.setVisible(true);
+        scrollArea.setManaged(true);
     }
 
-    private void seleccionarPestanaPorTipo(ArtworkType tipoInicial) {
-        for (Tab tab : pestanas.getTabs()) {
-            if (tab.getUserData() == tipoInicial) {
-                pestanas.getSelectionModel().select(tab);
+    private void selectTabByType(ArtworkType initialType) {
+        for (Tab tab : tabs.getTabs()) {
+            if (tab.getUserData() == initialType) {
+                tabs.getSelectionModel().select(tab);
                 return;
             }
         }
-        if (!pestanas.getTabs().isEmpty()) {
-            pestanas.getSelectionModel().select(0);
+        if (!tabs.getTabs().isEmpty()) {
+            tabs.getSelectionModel().select(0);
         }
     }
 
-    /** @return la vista de ajustes integrada */
-    public SettingsView getVistaAjustes() {
-        return vistaAjustes;
+    /** @return the embedded settings view */
+    public SettingsView getSettingsView() {
+        return settingsView;
     }
 
-    /** @return el panel de pestañas de tipos de obra */
-    public TabPane getPestanas() {
-        return pestanas;
+    /** @return the artwork-type tab pane */
+    public TabPane getTabs() {
+        return tabs;
     }
 
-    /** @return el botón de ajustes situado a la derecha de la barra superior */
-    public ToggleButton getBotonAjustes() {
-        return botonAjustes;
+    /** @return the settings toggle button on the right side of the top bar */
+    public ToggleButton getSettingsButton() {
+        return settingsButton;
     }
 
-    /** @return el selector segmentado Pendientes / Historial */
-    public SegmentedSelector<Boolean> getSelectorModo() {
-        return selectorModo;
+    /** @return the Pendientes / Historial segmented selector */
+    public SegmentedSelector<Boolean> getModeSelector() {
+        return modeSelector;
     }
 
-    /** @return {@code true} si el modo activo es Pendientes */
-    public boolean isModoPendientes() {
-        return Boolean.TRUE.equals(selectorModo.getValue());
+    /** @return {@code true} when the active mode is Pendientes */
+    public boolean isPendingMode() {
+        return Boolean.TRUE.equals(modeSelector.getValue());
     }
 
-    /** @return el campo de búsqueda por título */
-    public TextField getCampoBusqueda() {
-        return campoBusqueda;
+    /** @return the title search text field */
+    public TextField getSearchField() {
+        return searchField;
     }
 
-    /** @return el botón que abre o cierra el panel lateral de filtros */
-    public Button getBotonFiltros() {
-        return botonFiltros;
+    /** @return the button that opens or closes the filter drawer */
+    public Button getFiltersButton() {
+        return filtersButton;
     }
 
-    /** @return el desplegable de categorías del panel lateral */
-    public ComboBox<String> getFiltroCategoria() {
-        return filtroCategoria;
+    /** @return the category combo box inside the filter drawer */
+    public ComboBox<String> getCategoryFilter() {
+        return categoryFilter;
     }
 
-    /** @return el desplegable de franquicias del panel lateral */
-    public ComboBox<String> getFiltroFranquicia() {
-        return filtroFranquicia;
+    /** @return the franchise combo box inside the filter drawer */
+    public ComboBox<String> getFranchiseFilter() {
+        return franchiseFilter;
     }
 
-    /** @return el desplegable de plataformas o dónde ver del panel lateral */
-    public ComboBox<String> getFiltroPlataforma() {
-        return filtroPlataforma;
+    /** @return the platform / streaming service combo box inside the filter drawer */
+    public ComboBox<String> getPlatformFilter() {
+        return platformFilter;
     }
 
-    /** Ajusta la etiqueta y visibilidad del filtro de plataformas según la pestaña activa. */
-    public void configurarFiltroPlataformaPorTipo(ArtworkType tipo) {
-        if (tipo == ArtworkType.BOOK) {
-            grupoFiltroPlataforma.setVisible(false);
-            grupoFiltroPlataforma.setManaged(false);
+    /** Adjusts the platform filter's label and visibility for the active tab. */
+    public void configurePlatformFilterForType(ArtworkType type) {
+        if (type == ArtworkType.BOOK) {
+            platformFilterGroup.setVisible(false);
+            platformFilterGroup.setManaged(false);
             return;
         }
-        grupoFiltroPlataforma.setVisible(true);
-        grupoFiltroPlataforma.setManaged(true);
-        if (tipo == ArtworkType.FILM || tipo == ArtworkType.SERIE) {
-            etiquetaFiltroPlataforma.setText("Dónde ver");
-        } else if (tipo == ArtworkType.VIDEOGAME) {
-            etiquetaFiltroPlataforma.setText("Plataforma");
+        platformFilterGroup.setVisible(true);
+        platformFilterGroup.setManaged(true);
+        if (type == ArtworkType.FILM || type == ArtworkType.SERIE) {
+            platformFilterLabel.setText("Dónde ver");
+        } else if (type == ArtworkType.VIDEOGAME) {
+            platformFilterLabel.setText("Plataforma");
         } else {
-            etiquetaFiltroPlataforma.setText("Plataforma / Dónde ver");
+            platformFilterLabel.setText("Plataforma / Dónde ver");
         }
     }
 
-    /** @return el desplegable de años del panel lateral */
-    public ComboBox<String> getFiltroAnio() {
-        return filtroAnio;
+    /** @return the year combo box inside the filter drawer */
+    public ComboBox<String> getYearFilter() {
+        return yearFilter;
     }
 
-    /** @return el desplegable de meses del panel lateral */
-    public ComboBox<Integer> getFiltroMes() {
-        return filtroMes;
+    /** @return the month combo box inside the filter drawer */
+    public ComboBox<Integer> getMonthFilter() {
+        return monthFilter;
     }
 
-    /** @return el botón para limpiar todos los filtros del panel lateral */
-    public Button getBotonLimpiarFiltros() {
-        return botonLimpiarFiltros;
+    /** @return the button that clears all filter drawer selections */
+    public Button getClearFiltersButton() {
+        return clearFiltersButton;
     }
 
-    /** @return el botón principal para crear un nuevo registro */
-    public Button getBotonNuevoRegistro() {
-        return botonNuevoRegistro;
+    /** @return the primary button for creating a new record */
+    public Button getNewRecordButton() {
+        return newRecordButton;
     }
 
-    /** @return el panel de flujo que alojará las tarjetas de obras */
-    public FlowPane getCuadriculaObras() {
-        return cuadriculaObras;
+    /** @return the flow pane holding artwork cards */
+    public FlowPane getArtworksGrid() {
+        return artworksGrid;
     }
 }

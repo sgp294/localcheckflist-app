@@ -14,12 +14,12 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.shape.Rectangle;
 
 /**
- * Componente visual de portada con recorte centrado cuando hay imagen, o
- * degradado diagonal determinista con la inicial del título cuando falta.
+ * Visual cover component displaying a center-cropped image when available, or
+ * a deterministic diagonal gradient with the title's initial as fallback.
  */
 public class CoverView extends StackPane {
 
-    /** Tamaños estándar de portada en tarjeta y en ficha. */
+    /** Standard cover sizes used across cards and detail views. */
     public enum Size {
         COMPACT(46, 66),
         CARD(64, 92),
@@ -42,15 +42,15 @@ public class CoverView extends StackPane {
     private final Image loadedImage;
 
     /**
-     * Crea una vista de portada del tamaño indicado.
+     * Creates a cover view with the specified size.
      *
-     * @param title título de la obra (para inicial y color determinista)
-     * @param type tipo de obra (define el color final del degradado)
-     * @param imagePath ruta de imagen local o URL, o {@code null}
-     * @param size tamaño predefinido ({@link Size#CARD} o {@link Size#DETAIL})
+     * @param title artwork title (used for the initial and deterministic gradient)
+     * @param type artwork type (determines the gradient end color)
+     * @param imagePath local image path or URL, or {@code null}
+     * @param size preset size ({@link Size#CARD} or {@link Size#DETAIL})
      */
     public CoverView(String title, ArtworkType type, String imagePath, Size size) {
-        getStyleClass().add("portada-obra");
+        getStyleClass().add("artwork-cover");
         setAlignment(Pos.CENTER);
 
         setMinSize(size.width, size.height);
@@ -68,32 +68,32 @@ public class CoverView extends StackPane {
         } else {
             applyFallbackGradient(title, type);
             Label initial = new Label(extractInitial(title));
-            initial.getStyleClass().add("portada-inicial");
+            initial.getStyleClass().add("cover-initial");
             if (size == Size.COMPACT) {
-                initial.getStyleClass().add("portada-inicial-pequena");
+                initial.getStyleClass().add("cover-initial-small");
             }
             getChildren().add(initial);
         }
     }
 
-    /** Indica si la portada cargó una imagen real (y no el degradado de reserva). */
+    /** Indicates whether the cover loaded a real image rather than the fallback gradient. */
     public boolean hasImage() {
         return loadedImage != null;
     }
 
-    /** Devuelve la imagen cargada sin recortar, o {@code null} si no hay imagen. */
+    /** Returns the uncropped loaded image, or {@code null} if none is loaded. */
     public Image getLoadedImage() {
         return loadedImage;
     }
 
     /**
-     * Añade una insignia superpuesta sobre una esquina de la portada.
+     * Adds an overlaid badge anchored to a corner of the cover.
      *
-     * @param text texto de la insignia
-     * @param position esquina donde se alinea la insignia
-     * @param margin margen respecto al borde de la portada ({@link Insets#EMPTY} para pegarla a la esquina)
-     * @param styleClasses clases CSS aplicadas a la etiqueta
-     * @return la etiqueta añadida
+     * @param text badge text
+     * @param position corner alignment
+     * @param margin margin from the cover edge ({@link Insets#EMPTY} to pin flush)
+     * @param styleClasses CSS classes applied to the badge label
+     * @return the added label
      */
     public Label addCornerBadge(String text, Pos position, Insets margin, String... styleClasses) {
         Label badge = new Label(text);
@@ -138,7 +138,7 @@ public class CoverView extends StackPane {
         int index = Math.floorMod(key.hashCode(), START_PALETTE.length);
         String startHex = START_PALETTE[index];
         String endHex = Formats.typeColorHex(type);
-        // Única excepción de estilo en línea permitida: degradado dinámico por obra.
+        // Only permitted inline style exception: dynamic per-artwork gradient.
         setStyle("-fx-background-color: linear-gradient(from 0% 0% to 100% 100%, "
                 + startHex + ", " + endHex + ");");
     }

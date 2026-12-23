@@ -29,10 +29,9 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Tarjeta clicable de obra que muestra portada (con etiqueta de tipo abajo a la
- * izquierda en la pestaña {@code Todo}), título, valoración y fecha (en
- * historial), plataformas/formatos a la izquierda de la franquicia y categorías
- * ocupando todo el ancho debajo.
+ * Clickable artwork card displaying a cover (with a bottom-left type badge on
+ * the "Todo" tab), title, rating and date (in history), platforms/formats next
+ * to the franchise, and full-width category chips underneath.
  */
 public class ArtworkCard extends Button {
 
@@ -42,14 +41,14 @@ public class ArtworkCard extends Button {
     private static final int MAX_VISIBLE_ICONS = 4;
 
     /**
-     * Crea una tarjeta visual para una obra.
+     * Creates a visual card for an artwork.
      *
-     * @param artwork obra a representar
-     * @param displayedRating valoración calculada por el servicio
-     * @param latestRecord registro más representativo para el modo activo
-     * @param pendingOnly {@code true} si se muestra en la vista de pendientes
-     * @param showTypeBadge {@code true} en la pestaña {@code Todo}
-     * @param onOpen acción al pulsar la tarjeta
+     * @param artwork artwork to render
+     * @param displayedRating rating computed by the service
+     * @param latestRecord most representative record for the active mode
+     * @param pendingOnly {@code true} when rendered inside the pending view
+     * @param showTypeBadge {@code true} on the "Todo" tab
+     * @param onOpen callback invoked when the card is activated
      */
     public ArtworkCard(
             Artwork artwork,
@@ -58,9 +57,9 @@ public class ArtworkCard extends Button {
             boolean pendingOnly,
             boolean showTypeBadge,
             Consumer<Artwork> onOpen) {
-        getStyleClass().add("tarjeta-obra");
+        getStyleClass().add("artwork-card");
         if (pendingOnly && latestRecord.isPresent() && latestRecord.get().state() == ReviewState.WATCHING) {
-            getStyleClass().add("tarjeta-en-curso");
+            getStyleClass().add("card-in-progress");
         }
         setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         setAlignment(Pos.TOP_LEFT);
@@ -79,8 +78,8 @@ public class ArtworkCard extends Button {
                     Formats.formatArtworkType(artwork.getType()),
                     Pos.BOTTOM_LEFT,
                     new Insets(0, 0, 4, 4),
-                    "chip-tipo",
-                    "chip-tipo-portada",
+                    "type-chip",
+                    "cover-type-chip",
                     Formats.typeChipStyleClass(artwork.getType()));
         }
 
@@ -90,7 +89,7 @@ public class ArtworkCard extends Button {
         HBox.setHgrow(details, Priority.ALWAYS);
 
         Label titleLabel = new Label(artwork.getTitle());
-        titleLabel.getStyleClass().add("subtitulo-seccion");
+        titleLabel.getStyleClass().add("section-subtitle");
         titleLabel.setWrapText(true);
         titleLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         titleLabel.setMaxHeight(42);
@@ -101,15 +100,15 @@ public class ArtworkCard extends Button {
             Node ratingNode;
             if (displayedRating.isPresent()) {
                 Label star = new Label("★ " + displayedRating.get());
-                star.getStyleClass().add("tarjeta-valoracion");
+                star.getStyleClass().add("card-rating");
                 Label base = new Label("/10");
-                base.getStyleClass().add("texto-secundario");
+                base.getStyleClass().add("secondary-text");
                 HBox ratingBox = new HBox(2, star, base);
                 ratingBox.setAlignment(Pos.BASELINE_LEFT);
                 ratingNode = ratingBox;
             } else {
                 Label unrated = new Label("Sin valorar");
-                unrated.getStyleClass().add("texto-secundario");
+                unrated.getStyleClass().add("secondary-text");
                 ratingNode = unrated;
             }
 
@@ -117,7 +116,7 @@ public class ArtworkCard extends Button {
             HBox.setHgrow(spacer, Priority.ALWAYS);
 
             Label dateLabel = new Label(dateText);
-            dateLabel.getStyleClass().add("texto-secundario");
+            dateLabel.getStyleClass().add("secondary-text");
             dateLabel.setMinWidth(Region.USE_PREF_SIZE);
 
             HBox ratingDateRow = new HBox(8, ratingNode, spacer, dateLabel);
@@ -125,7 +124,7 @@ public class ArtworkCard extends Button {
             details.getChildren().add(ratingDateRow);
         } else if (!dateText.isEmpty()) {
             Label dateLabel = new Label(dateText);
-            dateLabel.getStyleClass().add("texto-secundario");
+            dateLabel.getStyleClass().add("secondary-text");
             dateLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
             details.getChildren().add(dateLabel);
         }
@@ -139,7 +138,7 @@ public class ArtworkCard extends Button {
         if (!badgeIcons.isEmpty() || !franchiseName.isEmpty()) {
             HBox metaRow = new HBox(6);
             metaRow.setAlignment(Pos.CENTER_LEFT);
-            metaRow.getStyleClass().add("fila-plataforma-franquicia");
+            metaRow.getStyleClass().add("platform-franchise-row");
 
             if (!badgeIcons.isEmpty()) {
                 HBox iconsBox = new HBox(4);
@@ -151,7 +150,7 @@ public class ArtworkCard extends Button {
 
             if (!franchiseName.isEmpty()) {
                 Label franchiseLabel = new Label(franchiseName);
-                franchiseLabel.getStyleClass().add("texto-secundario");
+                franchiseLabel.getStyleClass().add("secondary-text");
                 franchiseLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
                 franchiseLabel.setMinWidth(0);
                 HBox.setHgrow(franchiseLabel, Priority.ALWAYS);
@@ -172,12 +171,12 @@ public class ArtworkCard extends Button {
             FlowPane categoriesRow = new FlowPane(5, 5);
             categoriesRow.setAlignment(Pos.CENTER_LEFT);
             categoriesRow.setMaxWidth(Double.MAX_VALUE);
-            categoriesRow.getStyleClass().add("fila-categorias-tarjeta");
+            categoriesRow.getStyleClass().add("card-categories-row");
             artwork.getCategories().stream()
                     .limit(MAX_VISIBLE_CATEGORIES)
                     .forEach(category -> {
                         Label chip = new Label(category.getCategory());
-                        chip.getStyleClass().add("chip-categoria");
+                        chip.getStyleClass().add("category-chip");
                         categoriesRow.getChildren().add(chip);
                     });
             content.getChildren().add(categoriesRow);
@@ -207,7 +206,7 @@ public class ArtworkCard extends Button {
             }
             if (services.size() > MAX_VISIBLE_ICONS) {
                 Label extra = new Label("+" + (services.size() - MAX_VISIBLE_ICONS));
-                extra.getStyleClass().add("contador-plataformas-extra");
+                extra.getStyleClass().add("extra-platforms-counter");
                 nodes.add(extra);
             }
         } else if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
@@ -224,7 +223,7 @@ public class ArtworkCard extends Button {
             }
             if (platforms.size() > MAX_VISIBLE_ICONS) {
                 Label extra = new Label("+" + (platforms.size() - MAX_VISIBLE_ICONS));
-                extra.getStyleClass().add("contador-plataformas-extra");
+                extra.getStyleClass().add("extra-platforms-counter");
                 nodes.add(extra);
             }
         } else if (artwork instanceof Book book && book.getFormats() != null) {
@@ -240,7 +239,7 @@ public class ArtworkCard extends Button {
             }
             if (formats.size() > MAX_VISIBLE_ICONS) {
                 Label extra = new Label("+" + (formats.size() - MAX_VISIBLE_ICONS));
-                extra.getStyleClass().add("contador-plataformas-extra");
+                extra.getStyleClass().add("extra-platforms-counter");
                 nodes.add(extra);
             }
         }

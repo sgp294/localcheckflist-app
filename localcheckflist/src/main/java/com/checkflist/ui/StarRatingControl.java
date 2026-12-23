@@ -13,9 +13,8 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
 
 /**
- * Selector interactivo de valoración con 5 estrellas rellenables por mitades,
- * donde cada media estrella equivale a 1 punto (escala de 1 a 10, o sin
- * valorar).
+ * Interactive 5-star rating control fillable by halves, where each half star
+ * equals 1 point (1–10 scale, or unrated).
  */
 public class StarRatingControl extends HBox {
 
@@ -25,240 +24,240 @@ public class StarRatingControl extends HBox {
             "M 12 1.5 L 15.09 7.76 L 22 8.77 L 17 13.64 L 18.18 20.52 "
             + "L 12 17.27 L 5.82 20.52 L 7 13.64 L 2 8.77 L 8.91 7.76 Z";
 
-    private final HBox filaEstrellas = new HBox(4);
-    private final StackPane[] contenedoresRelleno = new StackPane[NUM_STARS];
-    private final Rectangle[] recortesRelleno = new Rectangle[NUM_STARS];
-    private final Label etiquetaLectura = new Label();
-    private final Button botonQuitar = new Button("Quitar");
+    private final HBox starsRow = new HBox(4);
+    private final StackPane[] fillContainers = new StackPane[NUM_STARS];
+    private final Rectangle[] fillClips = new Rectangle[NUM_STARS];
+    private final Label readoutLabel = new Label();
+    private final Button clearButton = new Button("Quitar");
 
     private Integer rating;
     private Integer previewRating;
     private boolean readOnly;
     private Runnable onChange;
 
-    /** Crea un control de valoración sin puntuación inicial. */
+    /** Creates a rating control with no initial score. */
     public StarRatingControl() {
         super(12);
         setAlignment(Pos.CENTER_LEFT);
 
-        filaEstrellas.getStyleClass().add("selector-estrellas");
-        filaEstrellas.setAlignment(Pos.CENTER_LEFT);
-        filaEstrellas.setFocusTraversable(true);
+        starsRow.getStyleClass().add("star-selector");
+        starsRow.setAlignment(Pos.CENTER_LEFT);
+        starsRow.setFocusTraversable(true);
 
         for (int i = 0; i < NUM_STARS; i++) {
-            final int indice = i;
-            StackPane ranura = crearRanuraEstrella(indice);
-            filaEstrellas.getChildren().add(ranura);
+            final int index = i;
+            StackPane slot = createStarSlot(index);
+            starsRow.getChildren().add(slot);
         }
 
-        filaEstrellas.setOnMouseExited(evento -> {
+        starsRow.setOnMouseExited(event -> {
             if (readOnly) {
                 return;
             }
             previewRating = null;
-            actualizarVista();
+            updateView();
         });
-        filaEstrellas.setOnKeyPressed(this::manejarTeclado);
+        starsRow.setOnKeyPressed(this::handleKeyPressed);
 
-        etiquetaLectura.setMinWidth(72);
+        readoutLabel.setMinWidth(72);
 
-        botonQuitar.getStyleClass().add("boton-quitar-valoracion");
-        botonQuitar.setAccessibleText("Quitar valoración");
-        botonQuitar.setOnAction(evento -> {
+        clearButton.getStyleClass().add("clear-rating-button");
+        clearButton.setAccessibleText("Quitar valoración");
+        clearButton.setOnAction(event -> {
             setRating(null);
-            notificarCambio();
+            notifyChange();
         });
 
-        getChildren().addAll(filaEstrellas, etiquetaLectura, botonQuitar);
-        actualizarVista();
+        getChildren().addAll(starsRow, readoutLabel, clearButton);
+        updateView();
     }
 
-    private StackPane crearRanuraEstrella(int indice) {
-        SVGPath estrellaVacia = new SVGPath();
-        estrellaVacia.setContent(STAR_SVG);
-        estrellaVacia.getStyleClass().add("estrella-vacia");
+    private StackPane createStarSlot(int index) {
+        SVGPath emptyStar = new SVGPath();
+        emptyStar.setContent(STAR_SVG);
+        emptyStar.getStyleClass().add("star-empty");
 
-        SVGPath estrellaRellena = new SVGPath();
-        estrellaRellena.setContent(STAR_SVG);
-        estrellaRellena.getStyleClass().add("estrella-rellena");
+        SVGPath filledStar = new SVGPath();
+        filledStar.setContent(STAR_SVG);
+        filledStar.getStyleClass().add("star-filled");
 
-        // Envolver el relleno en una caja fija de 26×26 para que el recorte al 50% corte exactamente por el eje central.
-        Rectangle recorte = new Rectangle(0, 0, STAR_BOX_SIZE, STAR_BOX_SIZE);
-        StackPane capaRellena = new StackPane(estrellaRellena);
-        capaRellena.setAlignment(Pos.CENTER);
-        capaRellena.setMinSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
-        capaRellena.setPrefSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
-        capaRellena.setMaxSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
-        capaRellena.setClip(recorte);
-        capaRellena.setMouseTransparent(true);
+        // Wrap the filled star in a fixed 26×26 box so a 50% clip cuts cleanly down the center axis.
+        Rectangle clip = new Rectangle(0, 0, STAR_BOX_SIZE, STAR_BOX_SIZE);
+        StackPane filledLayer = new StackPane(filledStar);
+        filledLayer.setAlignment(Pos.CENTER);
+        filledLayer.setMinSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
+        filledLayer.setPrefSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
+        filledLayer.setMaxSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
+        filledLayer.setClip(clip);
+        filledLayer.setMouseTransparent(true);
 
-        contenedoresRelleno[indice] = capaRellena;
-        recortesRelleno[indice] = recorte;
+        fillContainers[index] = filledLayer;
+        fillClips[index] = clip;
 
-        StackPane ranura = new StackPane(estrellaVacia, capaRellena);
-        ranura.getStyleClass().add("estrella-ranura");
-        ranura.setAlignment(Pos.CENTER);
-        ranura.setMinSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
-        ranura.setPrefSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
-        ranura.setMaxSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
+        StackPane slot = new StackPane(emptyStar, filledLayer);
+        slot.getStyleClass().add("star-slot");
+        slot.setAlignment(Pos.CENTER);
+        slot.setMinSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
+        slot.setPrefSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
+        slot.setMaxSize(STAR_BOX_SIZE, STAR_BOX_SIZE);
 
-        ranura.setOnMouseMoved((MouseEvent evento) -> {
+        slot.setOnMouseMoved((MouseEvent event) -> {
             if (readOnly) {
                 return;
             }
-            previewRating = calcularPuntuacion(indice, evento.getX(), ranura.getWidth());
-            actualizarVista();
+            previewRating = computeScore(index, event.getX(), slot.getWidth());
+            updateView();
         });
 
-        ranura.setOnMouseClicked((MouseEvent evento) -> {
+        slot.setOnMouseClicked((MouseEvent event) -> {
             if (readOnly) {
                 return;
             }
-            filaEstrellas.requestFocus();
-            int seleccionada = calcularPuntuacion(indice, evento.getX(), ranura.getWidth());
-            if (rating != null && rating == seleccionada) {
+            starsRow.requestFocus();
+            int selected = computeScore(index, event.getX(), slot.getWidth());
+            if (rating != null && rating == selected) {
                 rating = null;
             } else {
-                rating = seleccionada;
+                rating = selected;
             }
             previewRating = null;
-            actualizarVista();
-            notificarCambio();
+            updateView();
+            notifyChange();
         });
 
-        return ranura;
+        return slot;
     }
 
-    private int calcularPuntuacion(int indiceEstrella, double x, double ancho) {
-        double mitad = ancho > 0 ? ancho / 2.0 : STAR_BOX_SIZE / 2.0;
-        return x < mitad ? indiceEstrella * 2 + 1 : indiceEstrella * 2 + 2;
+    private int computeScore(int starIndex, double x, double width) {
+        double half = width > 0 ? width / 2.0 : STAR_BOX_SIZE / 2.0;
+        return x < half ? starIndex * 2 + 1 : starIndex * 2 + 2;
     }
 
-    private void manejarTeclado(KeyEvent evento) {
+    private void handleKeyPressed(KeyEvent event) {
         if (readOnly) {
             return;
         }
-        KeyCode codigo = evento.getCode();
-        switch (codigo) {
+        KeyCode code = event.getCode();
+        switch (code) {
             case RIGHT, UP -> {
-                evento.consume();
-                int nueva = rating == null ? 1 : Math.min(10, rating + 1);
-                cambiarValorPorTeclado(nueva);
+                event.consume();
+                int next = rating == null ? 1 : Math.min(10, rating + 1);
+                setValueFromKeyboard(next);
             }
             case LEFT, DOWN -> {
-                evento.consume();
-                Integer nueva = (rating == null || rating <= 1) ? null : rating - 1;
-                cambiarValorPorTeclado(nueva);
+                event.consume();
+                Integer next = (rating == null || rating <= 1) ? null : rating - 1;
+                setValueFromKeyboard(next);
             }
             case BACK_SPACE, DELETE, DIGIT0, NUMPAD0 -> {
-                evento.consume();
-                cambiarValorPorTeclado(null);
+                event.consume();
+                setValueFromKeyboard(null);
             }
-            case DIGIT1, NUMPAD1 -> asignarTeclaDigito(evento, 1);
-            case DIGIT2, NUMPAD2 -> asignarTeclaDigito(evento, 2);
-            case DIGIT3, NUMPAD3 -> asignarTeclaDigito(evento, 3);
-            case DIGIT4, NUMPAD4 -> asignarTeclaDigito(evento, 4);
-            case DIGIT5, NUMPAD5 -> asignarTeclaDigito(evento, 5);
-            case DIGIT6, NUMPAD6 -> asignarTeclaDigito(evento, 6);
-            case DIGIT7, NUMPAD7 -> asignarTeclaDigito(evento, 7);
-            case DIGIT8, NUMPAD8 -> asignarTeclaDigito(evento, 8);
-            case DIGIT9, NUMPAD9 -> asignarTeclaDigito(evento, 9);
+            case DIGIT1, NUMPAD1 -> applyDigitKey(event, 1);
+            case DIGIT2, NUMPAD2 -> applyDigitKey(event, 2);
+            case DIGIT3, NUMPAD3 -> applyDigitKey(event, 3);
+            case DIGIT4, NUMPAD4 -> applyDigitKey(event, 4);
+            case DIGIT5, NUMPAD5 -> applyDigitKey(event, 5);
+            case DIGIT6, NUMPAD6 -> applyDigitKey(event, 6);
+            case DIGIT7, NUMPAD7 -> applyDigitKey(event, 7);
+            case DIGIT8, NUMPAD8 -> applyDigitKey(event, 8);
+            case DIGIT9, NUMPAD9 -> applyDigitKey(event, 9);
             default -> {
             }
         }
     }
 
-    private void asignarTeclaDigito(KeyEvent evento, int valor) {
-        evento.consume();
-        cambiarValorPorTeclado(valor);
+    private void applyDigitKey(KeyEvent event, int value) {
+        event.consume();
+        setValueFromKeyboard(value);
     }
 
-    private void cambiarValorPorTeclado(Integer nueva) {
-        rating = nueva;
+    private void setValueFromKeyboard(Integer next) {
+        rating = next;
         previewRating = null;
-        actualizarVista();
-        notificarCambio();
+        updateView();
+        notifyChange();
     }
 
-    private void actualizarVista() {
-        Integer mostrado = previewRating != null ? previewRating : rating;
-        int puntos = mostrado == null ? 0 : mostrado;
+    private void updateView() {
+        Integer displayed = previewRating != null ? previewRating : rating;
+        int points = displayed == null ? 0 : displayed;
 
         for (int i = 0; i < NUM_STARS; i++) {
-            int resto = puntos - i * 2;
-            if (resto >= 2) {
-                contenedoresRelleno[i].setVisible(true);
-                recortesRelleno[i].setWidth(STAR_BOX_SIZE);
-            } else if (resto == 1) {
-                contenedoresRelleno[i].setVisible(true);
-                recortesRelleno[i].setWidth(STAR_BOX_SIZE / 2.0);
+            int remaining = points - i * 2;
+            if (remaining >= 2) {
+                fillContainers[i].setVisible(true);
+                fillClips[i].setWidth(STAR_BOX_SIZE);
+            } else if (remaining == 1) {
+                fillContainers[i].setVisible(true);
+                fillClips[i].setWidth(STAR_BOX_SIZE / 2.0);
             } else {
-                contenedoresRelleno[i].setVisible(false);
-                recortesRelleno[i].setWidth(0);
+                fillContainers[i].setVisible(false);
+                fillClips[i].setWidth(0);
             }
         }
 
-        if (mostrado == null) {
-            etiquetaLectura.setText("Sin valorar");
-            etiquetaLectura.getStyleClass().remove("tarjeta-valoracion");
-            if (!etiquetaLectura.getStyleClass().contains("texto-atenuado")) {
-                etiquetaLectura.getStyleClass().add("texto-atenuado");
+        if (displayed == null) {
+            readoutLabel.setText("Sin valorar");
+            readoutLabel.getStyleClass().remove("card-rating");
+            if (!readoutLabel.getStyleClass().contains("muted-text")) {
+                readoutLabel.getStyleClass().add("muted-text");
             }
         } else {
-            etiquetaLectura.setText(mostrado + "/10");
-            etiquetaLectura.getStyleClass().remove("texto-atenuado");
-            if (!etiquetaLectura.getStyleClass().contains("tarjeta-valoracion")) {
-                etiquetaLectura.getStyleClass().add("tarjeta-valoracion");
+            readoutLabel.setText(displayed + "/10");
+            readoutLabel.getStyleClass().remove("muted-text");
+            if (!readoutLabel.getStyleClass().contains("card-rating")) {
+                readoutLabel.getStyleClass().add("card-rating");
             }
         }
 
-        boolean hayValoracion = rating != null && !readOnly;
-        botonQuitar.setVisible(hayValoracion);
-        botonQuitar.setManaged(hayValoracion);
+        boolean hasRating = rating != null && !readOnly;
+        clearButton.setVisible(hasRating);
+        clearButton.setManaged(hasRating);
 
-        filaEstrellas.setAccessibleText(rating == null
+        starsRow.setAccessibleText(rating == null
                 ? "Valoración: sin valorar"
                 : "Valoración: " + rating + " de 10");
     }
 
-    /** Activa o desactiva el modo de solo lectura manteniendo las estrellas visibles. */
+    /** Enables or disables read-only mode while keeping the stars visible. */
     public void setReadOnly(boolean readOnly) {
         this.readOnly = readOnly;
         this.previewRating = null;
-        filaEstrellas.setFocusTraversable(!readOnly);
-        actualizarVista();
+        starsRow.setFocusTraversable(!readOnly);
+        updateView();
     }
 
-    /** Devuelve la valoración seleccionada (1..10) o {@code null} si está sin valorar. */
+    /** Returns the selected rating (1..10), or {@code null} if unrated. */
     public Integer getRating() {
         return rating;
     }
 
     /**
-     * Establece la valoración actual ({@code null} o un entero entre 1 y 10).
+     * Sets the current rating ({@code null} or an integer between 1 and 10).
      *
-     * @param rating nueva valoración
+     * @param rating new rating value
      */
     public void setRating(Integer rating) {
         if (rating != null && (rating < 1 || rating > 10)) {
-            throw new IllegalArgumentException("La valoración debe estar entre 1 y 10.");
+            throw new IllegalArgumentException("Rating must be between 1 and 10.");
         }
         this.rating = rating;
         this.previewRating = null;
-        actualizarVista();
+        updateView();
     }
 
-    /** Devuelve el control enfocable para asociarlo con {@code Label.setLabelFor}. */
+    /** Returns the focusable control for pairing with {@code Label.setLabelFor}. */
     public Node getFocusControl() {
-        return filaEstrellas;
+        return starsRow;
     }
 
-    /** Registra un callback opcional cuando cambia la valoración confirmada. */
+    /** Registers an optional callback invoked when the confirmed rating changes. */
     public void setOnChange(Runnable onChange) {
         this.onChange = onChange;
     }
 
-    private void notificarCambio() {
+    private void notifyChange() {
         if (onChange != null) {
             onChange.run();
         }

@@ -32,83 +32,83 @@ import javafx.scene.shape.Circle;
 import javafx.scene.shape.SVGPath;
 
 /**
- * Vista de ajustes maestro-detalle mostrada en el área principal inferior
- * cuando se activa el botón «Ajustes» de la barra superior.
+ * Master-detail settings view shown in the main workspace when the "Ajustes"
+ * button in the top bar is toggled on.
  */
 public class SettingsView extends BorderPane {
 
-    private static final double ANCHO_COLUMNA_OPCIONES = 270;
-    private static final double TAMANO_ICONO_SECCION = 18;
+    private static final double OPTIONS_COLUMN_WIDTH = 270;
+    private static final double SECTION_ICON_SIZE = 18;
 
-    private static final String ICONO_ENGRANAJE_SVG =
+    private static final String GEAR_ICON_SVG =
             "M 6.9 3.3 L 6.9 1.3 L 9.1 1.3 L 9.1 3.3 L 11.5 4.7 L 13.3 3.7 L 14.3 5.6 "
             + "L 12.6 6.6 L 12.6 9.4 L 14.3 10.4 L 13.3 12.3 L 11.5 11.3 L 9.1 12.7 "
             + "L 9.1 14.7 L 6.9 14.7 L 6.9 12.7 L 4.5 11.3 L 2.7 12.3 L 1.7 10.4 "
             + "L 3.4 9.4 L 3.4 6.6 L 1.7 5.6 L 2.7 3.7 L 4.5 4.7 Z "
             + "M 10.1 8 A 2.1 2.1 0 1 1 5.9 8 A 2.1 2.1 0 1 1 10.1 8 Z";
 
-    private static final String ICONO_PALETA_SVG =
+    private static final String PALETTE_ICON_SVG =
             "M 8 1.5 A 6.5 6.5 0 0 0 8 14.5 C 9.1 14.5 9.5 13.8 9.5 13.1 "
             + "C 9.5 12.6 9.3 12.3 9.3 11.9 C 9.3 11.2 9.9 10.7 10.7 10.7 "
             + "L 12.1 10.7 A 2.4 2.4 0 0 0 14.5 8.3 C 14.5 4.4 11.6 1.5 8 1.5 Z "
             + "M 4.7 7.6 L 4.75 7.6 M 6.3 4.7 L 6.35 4.7 M 9.7 4.7 L 9.75 4.7 M 11.3 7.3 L 11.35 7.3";
 
-    private static final String ICONO_TECLADO_SVG =
+    private static final String KEYBOARD_ICON_SVG =
             "M 2.6 3.2 L 13.4 3.2 A 1.4 1.4 0 0 1 14.8 4.6 L 14.8 11.4 "
             + "A 1.4 1.4 0 0 1 13.4 12.8 L 2.6 12.8 A 1.4 1.4 0 0 1 1.2 11.4 "
             + "L 1.2 4.6 A 1.4 1.4 0 0 1 2.6 3.2 Z "
             + "M 3.8 6.2 L 4.3 6.2 M 6.4 6.2 L 6.9 6.2 M 9.1 6.2 L 9.6 6.2 M 11.7 6.2 L 12.2 6.2 "
             + "M 3.8 9.8 L 4.3 9.8 M 6.0 9.8 L 10.0 9.8 M 11.7 9.8 L 12.2 9.8";
 
-    private enum Seccion {
-        INICIO_Y_LISTAS("Inicio y listas", ICONO_ENGRANAJE_SVG),
-        APARIENCIA("Apariencia", ICONO_PALETA_SVG),
-        ATAJOS("Atajos de teclado", ICONO_TECLADO_SVG);
+    private enum Section {
+        STARTUP_AND_LISTS("Inicio y listas", GEAR_ICON_SVG),
+        APPEARANCE("Apariencia", PALETTE_ICON_SVG),
+        SHORTCUTS("Atajos de teclado", KEYBOARD_ICON_SVG);
 
-        private final String etiqueta;
-        private final String iconoSvg;
+        private final String label;
+        private final String iconSvg;
 
-        Seccion(String etiqueta, String iconoSvg) {
-            this.etiqueta = etiqueta;
-            this.iconoSvg = iconoSvg;
+        Section(String label, String iconSvg) {
+            this.label = label;
+            this.iconSvg = iconSvg;
         }
     }
 
-    private final Map<Seccion, Button> botonesSeccion = new EnumMap<>(Seccion.class);
-    private final Map<Seccion, VBox> panelesSeccion = new EnumMap<>(Seccion.class);
-    private final VBox contenedorSeccion = new VBox();
-    private final ScrollPane scrollContenido;
-    private Seccion seccionActiva;
+    private final Map<Section, Button> sectionButtons = new EnumMap<>(Section.class);
+    private final Map<Section, VBox> sectionPanels = new EnumMap<>(Section.class);
+    private final VBox sectionContainer = new VBox();
+    private final ScrollPane contentScroll;
+    private Section activeSection;
 
-    private final SegmentedSelector<ThemeMode> selectorTema = new SegmentedSelector<>(List.of(
+    private final SegmentedSelector<ThemeMode> themeSelector = new SegmentedSelector<>(List.of(
             new Option<>(ThemeMode.SYSTEM, "Automático", "Tema automático según el sistema"),
             new Option<>(ThemeMode.LIGHT, "Claro", "Tema claro"),
             new Option<>(ThemeMode.DARK, "Oscuro", "Tema oscuro")),
             ThemeManager.getMode());
 
-    private final ColorPicker claroAcento = new ColorPicker();
-    private final ColorPicker claroFondo = new ColorPicker();
-    private final ColorPicker claroPanel = new ColorPicker();
-    private final ColorPicker claroEstrellas = new ColorPicker();
+    private final ColorPicker lightAccentPicker = new ColorPicker();
+    private final ColorPicker lightBgPicker = new ColorPicker();
+    private final ColorPicker lightSurfacePicker = new ColorPicker();
+    private final ColorPicker lightStarsPicker = new ColorPicker();
 
-    private final ColorPicker oscuroAcento = new ColorPicker();
-    private final ColorPicker oscuroFondo = new ColorPicker();
-    private final ColorPicker oscuroPanel = new ColorPicker();
-    private final ColorPicker oscuroEstrellas = new ColorPicker();
+    private final ColorPicker darkAccentPicker = new ColorPicker();
+    private final ColorPicker darkBgPicker = new ColorPicker();
+    private final ColorPicker darkSurfacePicker = new ColorPicker();
+    private final ColorPicker darkStarsPicker = new ColorPicker();
 
-    private final ComboBox<ArtworkType> comboPestanaInicial = new ComboBox<>();
+    private final ComboBox<ArtworkType> defaultTabCombo = new ComboBox<>();
 
-    private final SegmentedSelector<Boolean> selectorVistaInicial = new SegmentedSelector<>(List.of(
+    private final SegmentedSelector<Boolean> defaultViewSelector = new SegmentedSelector<>(List.of(
             new Option<>(true, "Pendientes"),
             new Option<>(false, "Historial")),
             AppPreferences.isDefaultPending());
 
-    private final SegmentedSelector<Boolean> selectorOrdenHistorial = new SegmentedSelector<>(List.of(
+    private final SegmentedSelector<Boolean> historyOrderSelector = new SegmentedSelector<>(List.of(
             new Option<>(true, "Más recientes"),
             new Option<>(false, "Más antiguos")),
             AppPreferences.isHistoryNewestFirst());
 
-    private final SegmentedSelector<HistoryGrouping> selectorAgrupacionHistorial = new SegmentedSelector<>(List.of(
+    private final SegmentedSelector<HistoryGrouping> historyGroupingSelector = new SegmentedSelector<>(List.of(
             new Option<>(HistoryGrouping.NONE, "Sin separar", "Mostrar el historial sin separadores"),
             new Option<>(HistoryGrouping.MONTH, "Mes", "Separar el historial por mes"),
             new Option<>(HistoryGrouping.YEAR, "Año", "Separar el historial por año")),
@@ -117,166 +117,169 @@ public class SettingsView extends BorderPane {
     private Runnable onBack;
     private Runnable onHistoryOrderChanged;
     private Runnable onHistoryGroupingChanged;
-    private boolean sincronizando;
+    private boolean syncing;
 
-    /** Construye la vista de ajustes con menú lateral y panel de contenido. */
+    /** Builds the settings view with side navigation and content panel. */
     public SettingsView() {
-        panelesSeccion.put(Seccion.INICIO_Y_LISTAS, construirSeccionInicioYListas());
-        panelesSeccion.put(Seccion.APARIENCIA, construirSeccionApariencia());
-        panelesSeccion.put(Seccion.ATAJOS, construirSeccionAtajos());
+        sectionPanels.put(Section.STARTUP_AND_LISTS, buildStartupAndListsSection());
+        sectionPanels.put(Section.APPEARANCE, buildAppearanceSection());
+        sectionPanels.put(Section.SHORTCUTS, buildShortcutsSection());
 
-        VBox columnaOpciones = construirColumnaOpciones();
+        VBox optionsColumn = buildOptionsColumn();
 
-        contenedorSeccion.setMinWidth(0);
-        scrollContenido = UiUtils.createVerticalScroll(contenedorSeccion, false);
-        scrollContenido.setMinWidth(0);
-        HBox.setHgrow(scrollContenido, Priority.ALWAYS);
+        sectionContainer.setMinWidth(0);
+        contentScroll = UiUtils.createVerticalScroll(sectionContainer, false);
+        contentScroll.setMinWidth(0);
+        HBox.setHgrow(contentScroll, Priority.ALWAYS);
 
-        HBox maestroDetalle = new HBox(16, columnaOpciones, scrollContenido);
-        maestroDetalle.getStyleClass().add("ficha-maestro-detalle");
-        maestroDetalle.setMinHeight(0);
-        setCenter(maestroDetalle);
+        HBox masterDetail = new HBox(16, optionsColumn, contentScroll);
+        masterDetail.getStyleClass().add("master-detail-pane");
+        masterDetail.setMinHeight(0);
+        setCenter(masterDetail);
 
-        abrir();
+        open();
     }
 
-    /** Callback que se ejecuta al pulsar el botón «← Volver». */
+    /** Callback invoked when the "← Volver" button is clicked. */
     public void setOnBack(Runnable onBack) {
         this.onBack = onBack;
     }
 
-    /** Callback que se ejecuta al cambiar el orden del historial. */
+    /** Callback invoked when the history sort order changes. */
     public void setOnHistoryOrderChanged(Runnable onHistoryOrderChanged) {
         this.onHistoryOrderChanged = onHistoryOrderChanged;
     }
 
-    /** Callback que se ejecuta al cambiar el modo de separadores del historial. */
+    /** Callback invoked when the history grouping mode changes. */
     public void setOnHistoryGroupingChanged(Runnable onHistoryGroupingChanged) {
         this.onHistoryGroupingChanged = onHistoryGroupingChanged;
     }
 
-    /** Abre los ajustes en la sección por defecto y sincroniza las preferencias. */
-    public void abrir() {
-        seleccionarSeccion(Seccion.INICIO_Y_LISTAS);
-        scrollContenido.setVvalue(0);
-        sincronizarConPreferencias();
+    /** Opens settings on the default section and syncs controls with saved preferences. */
+    public void open() {
+        selectSection(Section.STARTUP_AND_LISTS);
+        contentScroll.setVvalue(0);
+        syncWithPreferences();
     }
 
-    private VBox construirColumnaOpciones() {
-        Label titulo = new Label("Ajustes");
-        titulo.getStyleClass().add("titulo-modal");
+    private VBox buildOptionsColumn() {
+        Label title = new Label("Ajustes");
+        title.getStyleClass().add("modal-title");
 
-        VBox listaOpciones = new VBox(8);
-        for (Seccion seccion : Seccion.values()) {
-            Button boton = crearBotonSeccion(seccion);
-            botonesSeccion.put(seccion, boton);
-            listaOpciones.getChildren().add(boton);
+        VBox optionsList = new VBox(8);
+        for (Section section : Section.values()) {
+            Button button = createSectionButton(section);
+            sectionButtons.put(section, button);
+            optionsList.getChildren().add(button);
         }
 
-        ScrollPane scrollOpciones = UiUtils.createVerticalScroll(listaOpciones, false);
-        VBox.setVgrow(scrollOpciones, Priority.ALWAYS);
+        ScrollPane optionsScroll = UiUtils.createVerticalScroll(optionsList, false);
+        VBox.setVgrow(optionsScroll, Priority.ALWAYS);
 
-        Button botonVolver = new Button("← Volver");
-        botonVolver.setMaxWidth(Double.MAX_VALUE);
-        botonVolver.setAccessibleText("Volver a la lista de obras");
-        botonVolver.setOnAction(evento -> {
+        Button backButton = new Button("← Volver");
+        backButton.setMaxWidth(Double.MAX_VALUE);
+        backButton.setAccessibleText("Volver a la lista de obras");
+        backButton.setOnAction(event -> {
             if (onBack != null) {
                 onBack.run();
             }
         });
 
-        VBox columnaIzquierda = new VBox(10, titulo, botonVolver, scrollOpciones);
-        columnaIzquierda.setMinWidth(ANCHO_COLUMNA_OPCIONES);
-        columnaIzquierda.setPrefWidth(ANCHO_COLUMNA_OPCIONES);
-        columnaIzquierda.setMaxWidth(ANCHO_COLUMNA_OPCIONES);
-        columnaIzquierda.setMinHeight(0);
-        return columnaIzquierda;
+        VBox leftColumn = new VBox(10, title, backButton, optionsScroll);
+        leftColumn.setMinWidth(OPTIONS_COLUMN_WIDTH);
+        leftColumn.setPrefWidth(OPTIONS_COLUMN_WIDTH);
+        leftColumn.setMaxWidth(OPTIONS_COLUMN_WIDTH);
+        leftColumn.setMinHeight(0);
+        return leftColumn;
     }
 
-    private Button crearBotonSeccion(Seccion seccion) {
-        Label texto = new Label(seccion.etiqueta);
-        texto.getStyleClass().add("opcion-ajustes-texto");
+    private Button createSectionButton(Section section) {
+        Label text = new Label(section.label);
+        text.getStyleClass().add("settings-option-text");
 
-        HBox contenido = new HBox(10, crearIconoSeccion(seccion.iconoSvg), texto);
-        contenido.setAlignment(Pos.CENTER_LEFT);
+        HBox content = new HBox(10, createSectionIcon(section.iconSvg), text);
+        content.setAlignment(Pos.CENTER_LEFT);
 
-        Button boton = new Button();
-        boton.setGraphic(contenido);
-        boton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-        boton.setMaxWidth(Double.MAX_VALUE);
-        boton.getStyleClass().add("item-lista-lateral");
-        boton.setAccessibleText(seccion.etiqueta);
-        boton.setOnAction(evento -> seleccionarSeccion(seccion));
-        return boton;
+        Button button = new Button();
+        button.setGraphic(content);
+        button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.getStyleClass().add("side-list-item");
+        button.setAccessibleText(section.label);
+        button.setOnAction(event -> selectSection(section));
+        return button;
     }
 
-    private StackPane crearIconoSeccion(String svgContent) {
-        SVGPath icono = new SVGPath();
-        icono.setContent(svgContent);
-        icono.getStyleClass().add("icono-ajustes");
+    private StackPane createSectionIcon(String svgContent) {
+        SVGPath icon = new SVGPath();
+        icon.setContent(svgContent);
+        icon.getStyleClass().add("settings-icon");
 
-        StackPane contenedor = new StackPane(new Group(icono));
-        contenedor.setAlignment(Pos.CENTER);
-        contenedor.setMinSize(TAMANO_ICONO_SECCION, TAMANO_ICONO_SECCION);
-        contenedor.setPrefSize(TAMANO_ICONO_SECCION, TAMANO_ICONO_SECCION);
-        contenedor.setMaxSize(TAMANO_ICONO_SECCION, TAMANO_ICONO_SECCION);
-        return contenedor;
+        StackPane container = new StackPane(new Group(icon));
+        container.setAlignment(Pos.CENTER);
+        container.setMinSize(SECTION_ICON_SIZE, SECTION_ICON_SIZE);
+        container.setPrefSize(SECTION_ICON_SIZE, SECTION_ICON_SIZE);
+        container.setMaxSize(SECTION_ICON_SIZE, SECTION_ICON_SIZE);
+        return container;
     }
 
-    private void seleccionarSeccion(Seccion seccion) {
-        if (seccion == null || seccion == seccionActiva) {
+    private void selectSection(Section section) {
+        if (section == null || section == activeSection) {
             return;
         }
-        seccionActiva = seccion;
-        for (Map.Entry<Seccion, Button> entry : botonesSeccion.entrySet()) {
-            Button boton = entry.getValue();
-            if (entry.getKey() == seccion) {
-                if (!boton.getStyleClass().contains("item-lista-lateral-seleccionado")) {
-                    boton.getStyleClass().add("item-lista-lateral-seleccionado");
+        activeSection = section;
+        for (Map.Entry<Section, Button> entry : sectionButtons.entrySet()) {
+            Button button = entry.getValue();
+            if (entry.getKey() == section) {
+                if (!button.getStyleClass().contains("side-list-item-selected")) {
+                    button.getStyleClass().add("side-list-item-selected");
                 }
             } else {
-                boton.getStyleClass().remove("item-lista-lateral-seleccionado");
+                button.getStyleClass().remove("side-list-item-selected");
             }
         }
-        contenedorSeccion.getChildren().setAll(panelesSeccion.get(seccion));
-        scrollContenido.setVvalue(0);
+        sectionContainer.getChildren().setAll(sectionPanels.get(section));
+        contentScroll.setVvalue(0);
     }
 
-    private VBox construirSeccionInicioYListas() {
-        Label tituloSeccion = new Label("Inicio y listas");
-        tituloSeccion.getStyleClass().add("subtitulo-seccion");
+    private VBox buildStartupAndListsSection() {
+        Label sectionTitle = new Label("Inicio y listas");
+        sectionTitle.getStyleClass().add("section-subtitle");
 
-        comboPestanaInicial.getItems().addAll(
+        defaultTabCombo.getItems().addAll(
                 null,
                 ArtworkType.FILM,
                 ArtworkType.SERIE,
                 ArtworkType.VIDEOGAME,
                 ArtworkType.BOOK);
-        comboPestanaInicial.setMaxWidth(260);
-        UiUtils.configureComboBox(comboPestanaInicial, this::formatearPestana);
-        comboPestanaInicial.valueProperty().addListener((obs, anterior, nuevo) -> {
-            if (!sincronizando) {
-                AppPreferences.setDefaultTab(nuevo);
+        defaultTabCombo.setMaxWidth(Double.MAX_VALUE);
+        UiUtils.configureComboBox(defaultTabCombo, this::formatTab);
+        defaultTabCombo.valueProperty().addListener((obs, previous, next) -> {
+            if (!syncing) {
+                AppPreferences.setDefaultTab(next);
             }
         });
 
-        selectorVistaInicial.setOnChange(pendientes -> {
-            if (!sincronizando) {
-                AppPreferences.setDefaultPending(pendientes);
+        defaultViewSelector.setFullWidth(true);
+        defaultViewSelector.setOnChange(pending -> {
+            if (!syncing) {
+                AppPreferences.setDefaultPending(pending);
             }
         });
 
-        selectorOrdenHistorial.setOnChange(recientes -> {
-            if (!sincronizando) {
-                AppPreferences.setHistoryNewestFirst(recientes);
+        historyOrderSelector.setFullWidth(true);
+        historyOrderSelector.setOnChange(newest -> {
+            if (!syncing) {
+                AppPreferences.setHistoryNewestFirst(newest);
                 if (onHistoryOrderChanged != null) {
                     onHistoryOrderChanged.run();
                 }
             }
         });
 
-        selectorAgrupacionHistorial.setOnChange(grouping -> {
-            if (!sincronizando) {
+        historyGroupingSelector.setFullWidth(true);
+        historyGroupingSelector.setOnChange(grouping -> {
+            if (!syncing) {
                 AppPreferences.setHistoryGrouping(grouping);
                 if (onHistoryGroupingChanged != null) {
                     onHistoryGroupingChanged.run();
@@ -284,150 +287,151 @@ public class SettingsView extends BorderPane {
             }
         });
 
-        VBox tarjeta = new VBox(14,
-                tituloSeccion,
-                UiUtils.createFieldGroup("Pestaña inicial", comboPestanaInicial),
-                UiUtils.createFieldGroup("Vista inicial", selectorVistaInicial, selectorVistaInicial.getFocusControl()),
+        VBox card = new VBox(14,
+                sectionTitle,
+                UiUtils.createFieldGroup("Pestaña inicial", defaultTabCombo),
+                UiUtils.createFieldGroup("Vista inicial", defaultViewSelector, defaultViewSelector.getFocusControl()),
                 UiUtils.createFieldGroup("Orden del historial por fecha de completado",
-                        selectorOrdenHistorial, selectorOrdenHistorial.getFocusControl()),
+                        historyOrderSelector, historyOrderSelector.getFocusControl()),
                 UiUtils.createFieldGroup("Separadores del historial",
-                        selectorAgrupacionHistorial, selectorAgrupacionHistorial.getFocusControl()));
-        tarjeta.getStyleClass().add("formulario-panel");
-        return tarjeta;
+                        historyGroupingSelector, historyGroupingSelector.getFocusControl()));
+        card.getStyleClass().add("form-panel");
+        return card;
     }
 
-    private VBox construirSeccionApariencia() {
-        Label tituloSeccion = new Label("Apariencia");
-        tituloSeccion.getStyleClass().add("subtitulo-seccion");
+    private VBox buildAppearanceSection() {
+        Label sectionTitle = new Label("Apariencia");
+        sectionTitle.getStyleClass().add("section-subtitle");
 
-        selectorTema.setOnChange(mode -> {
-            if (!sincronizando) {
+        themeSelector.setFullWidth(true);
+        themeSelector.setOnChange(mode -> {
+            if (!syncing) {
                 ThemeManager.setMode(mode);
             }
         });
 
-        FlowPane filaPaletas = new FlowPane(8, 8);
+        FlowPane presetsRow = new FlowPane(8, 8);
         for (ColorPreset preset : ColorPreset.values()) {
-            filaPaletas.getChildren().add(crearBotonPaleta(preset));
+            presetsRow.getChildren().add(createPresetButton(preset));
         }
 
-        GridPane rejillaColores = new GridPane();
-        rejillaColores.setHgap(24);
+        GridPane colorGrid = new GridPane();
+        colorGrid.setHgap(24);
         ColumnConstraints c1 = new ColumnConstraints();
         c1.setPercentWidth(50);
         c1.setHgrow(Priority.ALWAYS);
         ColumnConstraints c2 = new ColumnConstraints();
         c2.setPercentWidth(50);
         c2.setHgrow(Priority.ALWAYS);
-        rejillaColores.getColumnConstraints().addAll(c1, c2);
-        rejillaColores.add(crearColumnaColores("Modo claro", "claro", true,
-                claroAcento, claroFondo, claroPanel, claroEstrellas), 0, 0);
-        rejillaColores.add(crearColumnaColores("Modo oscuro", "oscuro", false,
-                oscuroAcento, oscuroFondo, oscuroPanel, oscuroEstrellas), 1, 0);
+        colorGrid.getColumnConstraints().addAll(c1, c2);
+        colorGrid.add(createColorColumn("Modo claro", "claro", true,
+                lightAccentPicker, lightBgPicker, lightSurfacePicker, lightStarsPicker), 0, 0);
+        colorGrid.add(createColorColumn("Modo oscuro", "oscuro", false,
+                darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker), 1, 0);
 
-        Button botonRestablecer = new Button("Restablecer colores");
-        botonRestablecer.setAccessibleText("Restablecer colores por defecto");
-        botonRestablecer.setOnAction(evento -> {
+        Button resetButton = new Button("Restablecer colores");
+        resetButton.setAccessibleText("Restablecer colores por defecto");
+        resetButton.setOnAction(event -> {
             ThemeManager.resetColors();
-            sincronizarConPreferencias();
+            syncWithPreferences();
         });
-        HBox filaRestablecer = new HBox(botonRestablecer);
-        filaRestablecer.setAlignment(Pos.CENTER_RIGHT);
+        HBox resetRow = new HBox(resetButton);
+        resetRow.setAlignment(Pos.CENTER_RIGHT);
 
-        VBox tarjeta = new VBox(14,
-                tituloSeccion,
-                UiUtils.createFieldGroup("Tema", selectorTema, selectorTema.getFocusControl()),
-                UiUtils.createFieldGroup("Paletas rápidas", filaPaletas),
-                UiUtils.createFieldGroup("Colores personalizados", rejillaColores),
-                filaRestablecer);
-        tarjeta.getStyleClass().add("formulario-panel");
-        return tarjeta;
+        VBox card = new VBox(14,
+                sectionTitle,
+                UiUtils.createFieldGroup("Tema", themeSelector, themeSelector.getFocusControl()),
+                UiUtils.createFieldGroup("Paletas rápidas", presetsRow),
+                UiUtils.createFieldGroup("Colores personalizados", colorGrid),
+                resetRow);
+        card.getStyleClass().add("form-panel");
+        return card;
     }
 
-    private VBox crearColumnaColores(
-            String titulo,
-            String sufijoModo,
-            boolean esClaro,
-            ColorPicker acento,
-            ColorPicker fondo,
-            ColorPicker panel,
-            ColorPicker estrellas) {
-        Label encabezado = new Label(titulo);
-        encabezado.getStyleClass().add("titulo-subgrupo");
+    private VBox createColorColumn(
+            String title,
+            String modeSuffix,
+            boolean isLight,
+            ColorPicker accent,
+            ColorPicker background,
+            ColorPicker surface,
+            ColorPicker stars) {
+        Label header = new Label(title);
+        header.getStyleClass().add("subgroup-title");
         return new VBox(8,
-                encabezado,
-                crearFilaColor("Acento", acento, "Color de acento en modo " + sufijoModo, esClaro),
-                crearFilaColor("Fondo", fondo, "Color de fondo en modo " + sufijoModo, esClaro),
-                crearFilaColor("Paneles", panel, "Color de paneles y tarjetas en modo " + sufijoModo, esClaro),
-                crearFilaColor("Estrellas", estrellas, "Color de estrellas en modo " + sufijoModo, esClaro));
+                header,
+                createColorRow("Acento", accent, "Color de acento en modo " + modeSuffix, isLight),
+                createColorRow("Fondo", background, "Color de fondo en modo " + modeSuffix, isLight),
+                createColorRow("Paneles", surface, "Color de paneles y tarjetas en modo " + modeSuffix, isLight),
+                createColorRow("Estrellas", stars, "Color de estrellas en modo " + modeSuffix, isLight));
     }
 
-    private Button crearBotonPaleta(ColorPreset preset) {
-        Circle muestra = new Circle(6, ThemeManager.parseColor(preset.getDark().accent(), Color.GOLD));
-        muestra.getStyleClass().add("muestra-paleta");
+    private Button createPresetButton(ColorPreset preset) {
+        Circle swatch = new Circle(6, ThemeManager.parseColor(preset.getDark().accent(), Color.GOLD));
+        swatch.getStyleClass().add("palette-swatch");
 
-        Button boton = new Button(preset.getLabel(), muestra);
-        boton.setGraphicTextGap(8);
-        boton.setAccessibleText("Aplicar paleta " + preset.getLabel());
-        boton.setOnAction(evento -> {
+        Button button = new Button(preset.getLabel(), swatch);
+        button.setGraphicTextGap(8);
+        button.setAccessibleText("Aplicar paleta " + preset.getLabel());
+        button.setOnAction(event -> {
             ThemeManager.applyPreset(preset);
-            sincronizarConPreferencias();
+            syncWithPreferences();
         });
-        return boton;
+        return button;
     }
 
-    private HBox crearFilaColor(String texto, ColorPicker picker, String textoAccesible, boolean esClaro) {
-        Label etiqueta = new Label(texto);
-        etiqueta.getStyleClass().add("texto-atenuado");
-        etiqueta.setLabelFor(picker);
-        etiqueta.setMinWidth(68);
+    private HBox createColorRow(String text, ColorPicker picker, String accessibleText, boolean isLight) {
+        Label label = new Label(text);
+        label.getStyleClass().add("muted-text");
+        label.setLabelFor(picker);
+        label.setMinWidth(68);
 
-        picker.setAccessibleText(textoAccesible);
+        picker.setAccessibleText(accessibleText);
         picker.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(picker, Priority.ALWAYS);
-        picker.setOnAction(evento -> {
-            if (!sincronizando) {
-                guardarColoresDesdePickers(esClaro);
+        picker.setOnAction(event -> {
+            if (!syncing) {
+                saveColorsFromPickers(isLight);
             }
         });
 
-        HBox fila = new HBox(10, etiqueta, picker);
-        fila.setAlignment(Pos.CENTER_LEFT);
-        return fila;
+        HBox row = new HBox(10, label, picker);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
-    private void guardarColoresDesdePickers(boolean esClaro) {
-        if (esClaro) {
+    private void saveColorsFromPickers(boolean isLight) {
+        if (isLight) {
             ThemeManager.setLightColors(new PaletteColors(
-                    ThemeManager.toHex(claroAcento.getValue()),
-                    ThemeManager.toHex(claroFondo.getValue()),
-                    ThemeManager.toHex(claroPanel.getValue()),
-                    ThemeManager.toHex(claroEstrellas.getValue())));
+                    ThemeManager.toHex(lightAccentPicker.getValue()),
+                    ThemeManager.toHex(lightBgPicker.getValue()),
+                    ThemeManager.toHex(lightSurfacePicker.getValue()),
+                    ThemeManager.toHex(lightStarsPicker.getValue())));
         } else {
             ThemeManager.setDarkColors(new PaletteColors(
-                    ThemeManager.toHex(oscuroAcento.getValue()),
-                    ThemeManager.toHex(oscuroFondo.getValue()),
-                    ThemeManager.toHex(oscuroPanel.getValue()),
-                    ThemeManager.toHex(oscuroEstrellas.getValue())));
+                    ThemeManager.toHex(darkAccentPicker.getValue()),
+                    ThemeManager.toHex(darkBgPicker.getValue()),
+                    ThemeManager.toHex(darkSurfacePicker.getValue()),
+                    ThemeManager.toHex(darkStarsPicker.getValue())));
         }
     }
 
-    private VBox construirSeccionAtajos() {
-        Label tituloSeccion = new Label("Atajos de teclado");
-        tituloSeccion.getStyleClass().add("subtitulo-seccion");
+    private VBox buildShortcutsSection() {
+        Label sectionTitle = new Label("Atajos de teclado");
+        sectionTitle.getStyleClass().add("section-subtitle");
 
-        VBox lista = new VBox(8,
-                crearFilaAtajo("Ctrl+N", "Crear un nuevo registro"),
-                crearFilaAtajo("Ctrl+F", "Enfocar el campo de búsqueda"),
-                crearFilaAtajo("Esc", "Cerrar el panel de filtros, ficha, ajustes o diálogo activo"),
-                crearFilaAtajo("Intro", "Confirmar la acción principal del diálogo"));
+        VBox list = new VBox(8,
+                createShortcutRow("Ctrl+N", "Crear un nuevo registro"),
+                createShortcutRow("Ctrl+F", "Enfocar el campo de búsqueda"),
+                createShortcutRow("Esc", "Cerrar el panel de filtros, ficha, ajustes o diálogo activo"),
+                createShortcutRow("Intro", "Confirmar la acción principal del diálogo"));
 
-        VBox tarjeta = new VBox(12, tituloSeccion, lista);
-        tarjeta.getStyleClass().add("formulario-panel");
-        return tarjeta;
+        VBox card = new VBox(12, sectionTitle, list);
+        card.getStyleClass().add("form-panel");
+        return card;
     }
 
-    private String formatearPestana(ArtworkType type) {
+    private String formatTab(ArtworkType type) {
         if (type == null) {
             return "Todo";
         }
@@ -439,54 +443,54 @@ public class SettingsView extends BorderPane {
         };
     }
 
-    private HBox crearFilaAtajo(String combinacion, String descripcion) {
-        Label etiquetaTecla = new Label(combinacion);
-        etiquetaTecla.getStyleClass().add("atajo-tecla");
-        etiquetaTecla.setMinWidth(74);
-        etiquetaTecla.setAlignment(Pos.CENTER);
+    private HBox createShortcutRow(String shortcut, String description) {
+        Label keyLabel = new Label(shortcut);
+        keyLabel.getStyleClass().add("shortcut-key");
+        keyLabel.setMinWidth(74);
+        keyLabel.setAlignment(Pos.CENTER);
 
-        Label etiquetaDesc = new Label(descripcion);
-        etiquetaDesc.getStyleClass().add("texto-atenuado");
-        etiquetaDesc.setWrapText(true);
+        Label descLabel = new Label(description);
+        descLabel.getStyleClass().add("muted-text");
+        descLabel.setWrapText(true);
 
-        HBox fila = new HBox(12, etiquetaTecla, etiquetaDesc);
-        fila.setAlignment(Pos.CENTER_LEFT);
-        return fila;
+        HBox row = new HBox(12, keyLabel, descLabel);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
-    /** Sincroniza todos los controles de ajustes con las preferencias guardadas sin cambiar de sección. */
-    private void sincronizarConPreferencias() {
-        sincronizando = true;
+    /** Synchronizes all settings controls with saved preferences without switching sections. */
+    private void syncWithPreferences() {
+        syncing = true;
         try {
-            selectorTema.setValue(ThemeManager.getMode());
-            cargarPaletaEnPickers(ThemeManager.getLightColors(),
-                    claroAcento, claroFondo, claroPanel, claroEstrellas,
+            themeSelector.setValue(ThemeManager.getMode());
+            loadPaletteIntoPickers(ThemeManager.getLightColors(),
+                    lightAccentPicker, lightBgPicker, lightSurfacePicker, lightStarsPicker,
                     "#e5b324", "#f1f1f3", "#ffffff", "#c79200");
-            cargarPaletaEnPickers(ThemeManager.getDarkColors(),
-                    oscuroAcento, oscuroFondo, oscuroPanel, oscuroEstrellas,
+            loadPaletteIntoPickers(ThemeManager.getDarkColors(),
+                    darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker,
                     "#e5b324", "#141619", "#1d2025", "#f0be35");
-            comboPestanaInicial.setValue(AppPreferences.getDefaultTab());
-            selectorVistaInicial.setValue(AppPreferences.isDefaultPending());
-            selectorOrdenHistorial.setValue(AppPreferences.isHistoryNewestFirst());
-            selectorAgrupacionHistorial.setValue(AppPreferences.getHistoryGrouping());
+            defaultTabCombo.setValue(AppPreferences.getDefaultTab());
+            defaultViewSelector.setValue(AppPreferences.isDefaultPending());
+            historyOrderSelector.setValue(AppPreferences.isHistoryNewestFirst());
+            historyGroupingSelector.setValue(AppPreferences.getHistoryGrouping());
         } finally {
-            sincronizando = false;
+            syncing = false;
         }
     }
 
-    private void cargarPaletaEnPickers(
+    private void loadPaletteIntoPickers(
             PaletteColors colors,
-            ColorPicker acento,
-            ColorPicker fondo,
-            ColorPicker panel,
-            ColorPicker estrellas,
-            String defAcento,
-            String defFondo,
-            String defPanel,
-            String defEstrellas) {
-        acento.setValue(ThemeManager.parseColor(colors.accent(), Color.web(defAcento)));
-        fondo.setValue(ThemeManager.parseColor(colors.background(), Color.web(defFondo)));
-        panel.setValue(ThemeManager.parseColor(colors.surface(), Color.web(defPanel)));
-        estrellas.setValue(ThemeManager.parseColor(colors.stars(), Color.web(defEstrellas)));
+            ColorPicker accent,
+            ColorPicker background,
+            ColorPicker surface,
+            ColorPicker stars,
+            String defaultAccent,
+            String defaultBg,
+            String defaultSurface,
+            String defaultStars) {
+        accent.setValue(ThemeManager.parseColor(colors.accent(), Color.web(defaultAccent)));
+        background.setValue(ThemeManager.parseColor(colors.background(), Color.web(defaultBg)));
+        surface.setValue(ThemeManager.parseColor(colors.surface(), Color.web(defaultSurface)));
+        stars.setValue(ThemeManager.parseColor(colors.stars(), Color.web(defaultStars)));
     }
 }

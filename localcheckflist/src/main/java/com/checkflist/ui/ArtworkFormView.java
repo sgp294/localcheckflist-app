@@ -57,466 +57,466 @@ import javafx.scene.shape.Rectangle;
 import javafx.stage.Window;
 
 /**
- * Vista integrada de 3 columnas redimensionables para dar de alta o editar una
- * obra: vista previa/búsqueda web (izquierda), formulario central (centro) y
- * panel de 3 pestañas de selección (derecha).
+ * Embedded 3-column resizable view for creating or editing an artwork:
+ * cover preview / web search (left), main form (center), and 3-tab selection
+ * panel (right).
  */
 public class ArtworkFormView extends StackPane {
 
     private record ArtworkDraft(
-            ArtworkType tipo,
-            String titulo,
-            List<Category> categorias,
-            List<Franchise> franquicias,
-            Integer duracion,
-            Integer temporadas,
-            Integer episodios,
-            Integer paginas,
-            Integer capitulos,
-            List<BookFormat> formatos,
-            List<WhereToSee> dondeVer,
-            List<GamePlatform> plataformasJuego) {
+            ArtworkType type,
+            String title,
+            List<Category> categories,
+            List<Franchise> franchises,
+            Integer duration,
+            Integer seasons,
+            Integer episodes,
+            Integer pages,
+            Integer chapters,
+            List<BookFormat> formats,
+            List<WhereToSee> whereToSee,
+            List<GamePlatform> gamePlatforms) {
     }
 
-    private static final double ANCHO_PORTADA_PREVIA = 140;
-    private static final double ALTO_PORTADA_PREVIA = 202;
+    private static final double PREVIEW_COVER_WIDTH = 140;
+    private static final double PREVIEW_COVER_HEIGHT = 202;
 
     private final ArtworkService artworkService;
     private final CoverSearchService coverSearchService = new CoverSearchService();
-    private final Artwork obraExistente;
-    private final Consumer<Artwork> alGuardar;
-    private final Runnable alVolver;
+    private final Artwork existingArtwork;
+    private final Consumer<Artwork> onSave;
+    private final Runnable onBack;
 
-    // Columna 1: vista previa + botones + búsqueda web integrada
-    private final StackPane contenedorPrevia = new StackPane();
-    private final Button botonPreviaAmpliable = new Button();
-    private final Label etiquetaRutaImagen = new Label("Sin imagen guardada");
-    private final Button botonBuscarWeb = new Button("Buscar en internet");
-    private final Button botonElegirLocal = new Button("Buscar en local");
-    private final Button botonQuitarImagen = new Button("Quitar");
-    private final CoverSearchPane panelBusquedaWeb;
-    private final Button botonVolver = new Button("← Volver");
+    // Column 1: cover preview + action buttons + embedded web search
+    private final StackPane previewContainer = new StackPane();
+    private final Button zoomablePreviewButton = new Button();
+    private final Label imagePathLabel = new Label("Sin imagen guardada");
+    private final Button webSearchButton = new Button("Buscar en internet");
+    private final Button localFileButton = new Button("Buscar en local");
+    private final Button removeImageButton = new Button("Quitar");
+    private final CoverSearchPane webSearchPane;
+    private final Button backButton = new Button("← Volver");
 
-    // Columna 2: formulario central
-    private final SegmentedSelector<ArtworkType> selectorTipo = SegmentedSelector.forArtworkType(ArtworkType.FILM);
-    private final TextField campoTitulo = new TextField();
-    private final Label etiquetaEstadoImagen = new Label();
-    private final VBox bloqueEspecifico = new VBox(12);
-    private final TextField campoDuracion = new TextField();
-    private final TextField campoTemporadas = new TextField();
-    private final TextField campoEpisodios = new TextField();
-    private final TextField campoPaginas = new TextField();
-    private final TextField campoCapitulos = new TextField();
+    // Column 2: center form
+    private final SegmentedSelector<ArtworkType> typeSelector = SegmentedSelector.forArtworkType(ArtworkType.FILM);
+    private final TextField titleField = new TextField();
+    private final Label imageStatusLabel = new Label();
+    private final VBox typeSpecificSection = new VBox(12);
+    private final TextField durationField = new TextField();
+    private final TextField seasonsField = new TextField();
+    private final TextField episodesField = new TextField();
+    private final TextField pagesField = new TextField();
+    private final TextField chaptersField = new TextField();
 
-    private final FlowPane chipsCategorias = new FlowPane(6, 6);
-    private final FlowPane chipsFranquicias = new FlowPane(6, 6);
-    private final Label etiquetaBloqueTercero = new Label("Dónde ver");
-    private final FlowPane chipsTercero = new FlowPane(6, 6);
+    private final FlowPane categoryChips = new FlowPane(6, 6);
+    private final FlowPane franchiseChips = new FlowPane(6, 6);
+    private final Label thirdSectionLabel = new Label("Dónde ver");
+    private final FlowPane thirdSectionChips = new FlowPane(6, 6);
 
-    private final Label etiquetaError = new Label();
-    private final Button botonCancelar = new Button("Cancelar");
-    private final Button botonGuardar = new Button("Guardar obra");
+    private final Label errorLabel = new Label();
+    private final Button cancelButton = new Button("Cancelar");
+    private final Button saveButton = new Button("Guardar obra");
 
-    // Columna 3: panel lateral de 3 pestañas
-    private final TabPane pestanasLateral = new TabPane();
-    private final Tab tabCategorias = new Tab("Categorías");
-    private final Tab tabFranquicias = new Tab("Franquicias");
-    private final Tab tabTercero = new Tab("Dónde ver");
+    // Column 3: 3-tab side panel
+    private final TabPane sideTabs = new TabPane();
+    private final Tab categoriesTab = new Tab("Categorías");
+    private final Tab franchisesTab = new Tab("Franquicias");
+    private final Tab thirdTab = new Tab("Dónde ver");
 
-    private final TextField filtroCategorias = new TextField();
-    private final VBox listaCategoriasPane = new VBox(6);
-    private final TextField filtroFranquicias = new TextField();
-    private final VBox listaFranquiciasPane = new VBox(6);
-    private final Button botonAnadirTercero = new Button("+ Añadir");
-    private final TextField filtroTercero = new TextField();
-    private final VBox listaTerceroPane = new VBox(6);
-    private final Label estadoIconoTercero = new Label();
+    private final TextField categoriesFilter = new TextField();
+    private final VBox categoriesListPane = new VBox(6);
+    private final TextField franchisesFilter = new TextField();
+    private final VBox franchisesListPane = new VBox(6);
+    private final Button addThirdButton = new Button("+ Añadir");
+    private final TextField thirdFilter = new TextField();
+    private final VBox thirdListPane = new VBox(6);
+    private final Label thirdIconStatusLabel = new Label();
 
-    private final CoverLightbox visorPortada = new CoverLightbox();
+    private final CoverLightbox coverLightbox = new CoverLightbox();
 
-    // Estado seleccionado (sincronizado entre formulario y pestañas)
-    private final Map<String, String> categoriasSeleccionadas = new LinkedHashMap<>();
-    private final Map<String, String> franquiciasSeleccionadas = new LinkedHashMap<>();
-    private final Map<String, String> dondeVerSeleccionados = new LinkedHashMap<>();
-    private final Map<String, String> plataformasSeleccionadas = new LinkedHashMap<>();
-    private final Set<BookFormat> formatosSeleccionados = EnumSet.noneOf(BookFormat.class);
+    // Selected state (kept in sync between form chips and side tabs)
+    private final Map<String, String> selectedCategories = new LinkedHashMap<>();
+    private final Map<String, String> selectedFranchises = new LinkedHashMap<>();
+    private final Map<String, String> selectedWhereToSee = new LinkedHashMap<>();
+    private final Map<String, String> selectedGamePlatforms = new LinkedHashMap<>();
+    private final Set<BookFormat> selectedBookFormats = EnumSet.noneOf(BookFormat.class);
 
-    private File archivoImagenSeleccionado;
-    private WebCoverResult portadaWebSeleccionada;
-    private Image miniaturaWebSeleccionada;
-    private Image imagenPreviaActual;
-    private String rutaImagenActual;
-    private String errorImagen;
-    private String plataformaEnEdicion;
-    private boolean plataformaEnEdicionEsJuego;
-    private boolean copiaEnCurso;
+    private File selectedImageFile;
+    private WebCoverResult selectedWebCover;
+    private Image selectedWebThumbnail;
+    private Image currentPreviewImage;
+    private String currentImagePath;
+    private String imageError;
+    private String editingPlatformName;
+    private boolean editingPlatformIsGame;
+    private boolean copyInProgress;
 
     private ArtworkFormView(
             ArtworkService artworkService,
             ArtworkType defaultType,
-            Artwork obraExistente,
-            Consumer<Artwork> alGuardar,
-            Runnable alVolver) {
-        this.artworkService = Objects.requireNonNull(artworkService, "El servicio de obras es obligatorio");
-        this.obraExistente = obraExistente;
-        this.alGuardar = Objects.requireNonNull(alGuardar, "El callback de guardado es obligatorio");
-        this.alVolver = Objects.requireNonNull(alVolver, "El callback de volver es obligatorio");
-        this.panelBusquedaWeb = new CoverSearchPane(coverSearchService, this::alSeleccionarPortadaWeb);
+            Artwork existingArtwork,
+            Consumer<Artwork> onSave,
+            Runnable onBack) {
+        this.artworkService = Objects.requireNonNull(artworkService, "Artwork service is required");
+        this.existingArtwork = existingArtwork;
+        this.onSave = Objects.requireNonNull(onSave, "Save callback is required");
+        this.onBack = Objects.requireNonNull(onBack, "Back callback is required");
+        this.webSearchPane = new CoverSearchPane(coverSearchService, this::onWebCoverSelected);
 
         setMinHeight(0);
-        sceneProperty().addListener((obs, anterior, nueva) -> {
-            if (nueva == null) {
-                panelBusquedaWeb.cancelar();
+        sceneProperty().addListener((obs, previous, next) -> {
+            if (next == null) {
+                webSearchPane.cancel();
             }
         });
 
-        construirEstructura(defaultType, obraExistente != null);
+        buildLayout(defaultType, existingArtwork != null);
     }
 
-    /** Crea la vista integrada en modo alta de obra. */
+    /** Creates the embedded view in artwork creation mode. */
     public static ArtworkFormView forCreate(
             ArtworkService artworkService,
             ArtworkType defaultType,
-            Consumer<Artwork> alGuardar,
-            Runnable alVolver) {
+            Consumer<Artwork> onSave,
+            Runnable onBack) {
         return new ArtworkFormView(
-                artworkService, defaultType != null ? defaultType : ArtworkType.FILM, null, alGuardar, alVolver);
+                artworkService, defaultType != null ? defaultType : ArtworkType.FILM, null, onSave, onBack);
     }
 
-    /** Crea la vista integrada en modo edición de obra existente. */
+    /** Creates the embedded view in artwork editing mode. */
     public static ArtworkFormView forEdit(
             ArtworkService artworkService,
             Artwork existing,
-            Consumer<Artwork> alGuardar,
-            Runnable alVolver) {
-        Objects.requireNonNull(existing, "La obra a editar es obligatoria");
-        return new ArtworkFormView(artworkService, existing.getType(), existing, alGuardar, alVolver);
+            Consumer<Artwork> onSave,
+            Runnable onBack) {
+        Objects.requireNonNull(existing, "Artwork to edit is required");
+        return new ArtworkFormView(artworkService, existing.getType(), existing, onSave, onBack);
     }
 
-    public boolean estaCopiando() {
-        return copiaEnCurso;
+    public boolean isCopying() {
+        return copyInProgress;
     }
 
-    public boolean estaBusquedaWebAbierta() {
-        return panelBusquedaWeb.estaAbierto();
+    public boolean isWebSearchOpen() {
+        return webSearchPane.isOpen();
     }
 
-    public void cerrarBusquedaWeb() {
-        panelBusquedaWeb.cerrar();
+    public void closeWebSearch() {
+        webSearchPane.close();
     }
 
-    public boolean estaVisorPortadaAbierto() {
-        return visorPortada.isOpen();
+    public boolean isCoverLightboxOpen() {
+        return coverLightbox.isOpen();
     }
 
-    public void cerrarVisorPortada() {
-        visorPortada.close();
+    public void closeCoverLightbox() {
+        coverLightbox.close();
     }
 
-    private void construirEstructura(ArtworkType defaultType, boolean editando) {
-        VBox columnaIzquierda = construirColumnaIzquierda();
-        ScrollPane columnaCentro = construirColumnaCentro(defaultType, editando);
-        VBox columnaDerecha = construirColumnaDerecha();
+    private void buildLayout(ArtworkType defaultType, boolean editing) {
+        VBox leftColumn = buildLeftColumn();
+        ScrollPane centerColumn = buildCenterColumn(defaultType, editing);
+        VBox rightColumn = buildRightColumn();
 
-        if (editando) {
-            cargarDatosExistentes();
+        if (editing) {
+            loadExistingData();
         }
-        actualizarVistaPorTipo(selectorTipo.getValue());
-        actualizarVistaPreviaYEstadoImagen();
-        refrescarTodo();
+        updateViewForType(typeSelector.getValue());
+        updatePreviewAndImageStatus();
+        refreshAll();
 
-        SplitPane splitPrincipal = new SplitPane(columnaIzquierda, columnaCentro, columnaDerecha);
-        splitPrincipal.getStyleClass().add("obra-form-split");
-        splitPrincipal.setDividerPositions(0.26, 0.72);
-        SplitPane.setResizableWithParent(columnaIzquierda, false);
-        SplitPane.setResizableWithParent(columnaDerecha, false);
+        SplitPane mainSplit = new SplitPane(leftColumn, centerColumn, rightColumn);
+        mainSplit.getStyleClass().add("artwork-form-split");
+        mainSplit.setDividerPositions(0.26, 0.72);
+        SplitPane.setResizableWithParent(leftColumn, false);
+        SplitPane.setResizableWithParent(rightColumn, false);
 
-        getChildren().setAll(splitPrincipal, visorPortada);
+        getChildren().setAll(mainSplit, coverLightbox);
     }
 
     // =========================================================================
-    // Columna 1: Vista previa de imagen + ruta + botones + búsqueda web
+    // Column 1: Image preview + path + action buttons + embedded web search
     // =========================================================================
 
-    private VBox construirColumnaIzquierda() {
-        contenedorPrevia.setMinSize(ANCHO_PORTADA_PREVIA, ALTO_PORTADA_PREVIA);
-        contenedorPrevia.setPrefSize(ANCHO_PORTADA_PREVIA, ALTO_PORTADA_PREVIA);
-        contenedorPrevia.setMaxSize(ANCHO_PORTADA_PREVIA, ALTO_PORTADA_PREVIA);
-        contenedorPrevia.getStyleClass().addAll("portada-obra", "vista-previa-portada");
+    private VBox buildLeftColumn() {
+        previewContainer.setMinSize(PREVIEW_COVER_WIDTH, PREVIEW_COVER_HEIGHT);
+        previewContainer.setPrefSize(PREVIEW_COVER_WIDTH, PREVIEW_COVER_HEIGHT);
+        previewContainer.setMaxSize(PREVIEW_COVER_WIDTH, PREVIEW_COVER_HEIGHT);
+        previewContainer.getStyleClass().addAll("artwork-cover", "cover-preview");
 
-        Rectangle clip = new Rectangle(ANCHO_PORTADA_PREVIA, ALTO_PORTADA_PREVIA);
+        Rectangle clip = new Rectangle(PREVIEW_COVER_WIDTH, PREVIEW_COVER_HEIGHT);
         clip.setArcWidth(12);
         clip.setArcHeight(12);
-        contenedorPrevia.setClip(clip);
+        previewContainer.setClip(clip);
 
-        botonPreviaAmpliable.setGraphic(contenedorPrevia);
-        botonPreviaAmpliable.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-        botonPreviaAmpliable.getStyleClass().add("boton-portada-ampliable");
-        botonPreviaAmpliable.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-        botonPreviaAmpliable.setAccessibleText("Ver portada ampliada");
-        botonPreviaAmpliable.setOnAction(evento -> {
-            String titulo = campoTitulo.getText() == null || campoTitulo.getText().isBlank()
+        zoomablePreviewButton.setGraphic(previewContainer);
+        zoomablePreviewButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        zoomablePreviewButton.getStyleClass().add("zoomable-cover-button");
+        zoomablePreviewButton.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+        zoomablePreviewButton.setAccessibleText("Ver portada ampliada");
+        zoomablePreviewButton.setOnAction(event -> {
+            String title = titleField.getText() == null || titleField.getText().isBlank()
                     ? "Vista previa de portada"
-                    : campoTitulo.getText().trim();
-            visorPortada.open(imagenPreviaActual, titulo, this, botonPreviaAmpliable);
+                    : titleField.getText().trim();
+            coverLightbox.open(currentPreviewImage, title, this, zoomablePreviewButton);
         });
 
-        HBox marcoPrevia = new HBox(botonPreviaAmpliable);
-        marcoPrevia.setAlignment(Pos.CENTER);
+        HBox previewFrame = new HBox(zoomablePreviewButton);
+        previewFrame.setAlignment(Pos.CENTER);
 
-        etiquetaRutaImagen.getStyleClass().add("texto-secundario");
-        etiquetaRutaImagen.setWrapText(true);
-        etiquetaRutaImagen.setMaxWidth(Double.MAX_VALUE);
+        imagePathLabel.getStyleClass().add("secondary-text");
+        imagePathLabel.setWrapText(true);
+        imagePathLabel.setMaxWidth(Double.MAX_VALUE);
 
-        botonBuscarWeb.setMaxWidth(Double.MAX_VALUE);
-        botonBuscarWeb.setAccessibleText("Buscar portada en internet");
-        botonBuscarWeb.setOnAction(evento -> {
-            if (panelBusquedaWeb.estaAbierto()) {
-                panelBusquedaWeb.cerrar();
+        webSearchButton.setMaxWidth(Double.MAX_VALUE);
+        webSearchButton.setAccessibleText("Buscar portada en internet");
+        webSearchButton.setOnAction(event -> {
+            if (webSearchPane.isOpen()) {
+                webSearchPane.close();
             } else {
-                panelBusquedaWeb.abrir(selectorTipo.getValue(), campoTitulo.getText());
+                webSearchPane.open(typeSelector.getValue(), titleField.getText());
             }
         });
 
-        botonElegirLocal.setMaxWidth(Double.MAX_VALUE);
-        botonElegirLocal.setAccessibleText("Elegir archivo de imagen local");
-        botonElegirLocal.setOnAction(evento -> elegirImagenLocal());
+        localFileButton.setMaxWidth(Double.MAX_VALUE);
+        localFileButton.setAccessibleText("Elegir archivo de imagen local");
+        localFileButton.setOnAction(event -> chooseLocalImage());
 
-        botonQuitarImagen.getStyleClass().add("boton-peligro-solido");
-        botonQuitarImagen.setMaxWidth(Double.MAX_VALUE);
-        botonQuitarImagen.setAccessibleText("Quitar la imagen de portada");
-        botonQuitarImagen.setOnAction(evento -> quitarImagen());
+        removeImageButton.getStyleClass().add("danger-solid-button");
+        removeImageButton.setMaxWidth(Double.MAX_VALUE);
+        removeImageButton.setAccessibleText("Quitar la imagen de portada");
+        removeImageButton.setOnAction(event -> removeImage());
 
-        VBox tarjetaImagen = new VBox(10,
-                marcoPrevia,
-                etiquetaRutaImagen,
-                new VBox(6, botonBuscarWeb, botonElegirLocal, botonQuitarImagen));
-        tarjetaImagen.getStyleClass().add("formulario-panel");
+        VBox imageCard = new VBox(10,
+                previewFrame,
+                imagePathLabel,
+                new VBox(6, webSearchButton, localFileButton, removeImageButton));
+        imageCard.getStyleClass().add("form-panel");
 
-        VBox.setVgrow(panelBusquedaWeb, Priority.ALWAYS);
+        VBox.setVgrow(webSearchPane, Priority.ALWAYS);
 
-        botonVolver.setMaxWidth(Double.MAX_VALUE);
-        botonVolver.setAccessibleText("Volver a la vista anterior");
-        botonVolver.setOnAction(evento -> cancelarSiPermitido());
+        backButton.setMaxWidth(Double.MAX_VALUE);
+        backButton.setAccessibleText("Volver a la vista anterior");
+        backButton.setOnAction(event -> cancelIfAllowed());
 
-        VBox columna = new VBox(10, tarjetaImagen, panelBusquedaWeb, botonVolver);
-        columna.getStyleClass().add("obra-form-columna-izq");
-        columna.setMinWidth(210);
-        columna.setPrefWidth(275);
-        columna.setMinHeight(0);
-        return columna;
+        VBox column = new VBox(10, imageCard, webSearchPane, backButton);
+        column.getStyleClass().add("artwork-form-left-column");
+        column.setMinWidth(210);
+        column.setPrefWidth(275);
+        column.setMinHeight(0);
+        return column;
     }
 
     // =========================================================================
-    // Columna 2: Formulario central
+    // Column 2: Center form
     // =========================================================================
 
-    private ScrollPane construirColumnaCentro(ArtworkType defaultType, boolean editando) {
-        Label encabezado = new Label(editando ? "Editar obra" : "Nueva obra");
-        encabezado.getStyleClass().add("titulo-modal");
+    private ScrollPane buildCenterColumn(ArtworkType defaultType, boolean editing) {
+        Label header = new Label(editing ? "Editar obra" : "Nueva obra");
+        header.getStyleClass().add("modal-title");
 
-        selectorTipo.setFullWidth(true);
-        selectorTipo.setValue(defaultType);
-        selectorTipo.setDisable(editando);
-        selectorTipo.setOnChange(nuevoTipo -> {
-            UiUtils.hideError(etiquetaError);
-            panelBusquedaWeb.setArtworkType(nuevoTipo);
-            actualizarVistaPorTipo(nuevoTipo);
-            refrescarTodo();
+        typeSelector.setFullWidth(true);
+        typeSelector.setValue(defaultType);
+        typeSelector.setDisable(editing);
+        typeSelector.setOnChange(newType -> {
+            UiUtils.hideError(errorLabel);
+            webSearchPane.setArtworkType(newType);
+            updateViewForType(newType);
+            refreshAll();
         });
 
-        campoTitulo.setPromptText("Título de la obra");
-        campoDuracion.setPromptText("Ej.: 125");
-        campoTemporadas.setPromptText("Ej.: 2");
-        campoEpisodios.setPromptText("Ej.: 24");
-        campoPaginas.setPromptText("Ej.: 450");
-        campoCapitulos.setPromptText("Ej.: 32");
-        etiquetaEstadoImagen.setWrapText(true);
+        titleField.setPromptText("Título de la obra");
+        durationField.setPromptText("Ej.: 125");
+        seasonsField.setPromptText("Ej.: 2");
+        episodesField.setPromptText("Ej.: 24");
+        pagesField.setPromptText("Ej.: 450");
+        chaptersField.setPromptText("Ej.: 32");
+        imageStatusLabel.setWrapText(true);
 
-        VBox seccionCategorias = construirBloqueSeleccion(
-                new Label("Categorías"), chipsCategorias, () -> abrirPestana(tabCategorias, filtroCategorias));
-        VBox seccionFranquicias = construirBloqueSeleccion(
-                new Label("Franquicias"), chipsFranquicias, () -> abrirPestana(tabFranquicias, filtroFranquicias));
-        VBox seccionTercero = construirBloqueSeleccion(
-                etiquetaBloqueTercero, chipsTercero,
-                () -> abrirPestana(tabTercero, selectorTipo.getValue() == ArtworkType.BOOK ? null : filtroTercero));
+        VBox categoriesSection = buildSelectionSection(
+                new Label("Categorías"), categoryChips, () -> openTab(categoriesTab, categoriesFilter));
+        VBox franchisesSection = buildSelectionSection(
+                new Label("Franquicias"), franchiseChips, () -> openTab(franchisesTab, franchisesFilter));
+        VBox thirdSection = buildSelectionSection(
+                thirdSectionLabel, thirdSectionChips,
+                () -> openTab(thirdTab, typeSelector.getValue() == ArtworkType.BOOK ? null : thirdFilter));
 
-        etiquetaError.getStyleClass().add("mensaje-error");
-        etiquetaError.setWrapText(true);
-        UiUtils.hideError(etiquetaError);
+        errorLabel.getStyleClass().add("error-message");
+        errorLabel.setWrapText(true);
+        UiUtils.hideError(errorLabel);
 
-        botonCancelar.setOnAction(evento -> cancelarSiPermitido());
-        botonGuardar.getStyleClass().add("boton-principal");
-        botonGuardar.setOnAction(evento -> guardar());
+        cancelButton.setOnAction(event -> cancelIfAllowed());
+        saveButton.getStyleClass().add("primary-button");
+        saveButton.setOnAction(event -> save());
 
-        HBox filaAcciones = new HBox(10, botonCancelar, botonGuardar);
-        filaAcciones.setAlignment(Pos.CENTER_RIGHT);
+        HBox actionsRow = new HBox(10, cancelButton, saveButton);
+        actionsRow.setAlignment(Pos.CENTER_RIGHT);
 
-        VBox panelFormulario = new VBox(12,
-                UiUtils.createFieldGroup("Tipo", selectorTipo, selectorTipo.getFocusControl()),
-                UiUtils.createFieldGroup("Título", campoTitulo),
-                UiUtils.createFieldGroup("Imagen (opcional)", etiquetaEstadoImagen, botonBuscarWeb),
-                bloqueEspecifico,
-                seccionCategorias,
-                seccionFranquicias,
-                seccionTercero,
-                etiquetaError,
-                filaAcciones);
-        panelFormulario.getStyleClass().add("formulario-panel");
-        VBox.setVgrow(panelFormulario, Priority.ALWAYS);
+        VBox formPanel = new VBox(12,
+                UiUtils.createFieldGroup("Tipo", typeSelector, typeSelector.getFocusControl()),
+                UiUtils.createFieldGroup("Título", titleField),
+                UiUtils.createFieldGroup("Imagen (opcional)", imageStatusLabel, webSearchButton),
+                typeSpecificSection,
+                categoriesSection,
+                franchisesSection,
+                thirdSection,
+                errorLabel,
+                actionsRow);
+        formPanel.getStyleClass().add("form-panel");
+        VBox.setVgrow(formPanel, Priority.ALWAYS);
 
-        VBox contenido = new VBox(10, encabezado, panelFormulario);
-        contenido.setMinWidth(0);
+        VBox content = new VBox(10, header, formPanel);
+        content.setMinWidth(0);
 
-        ScrollPane scroll = UiUtils.createVerticalScroll(contenido, true);
-        scroll.getStyleClass().add("obra-form-columna-centro");
+        ScrollPane scroll = UiUtils.createVerticalScroll(content, true);
+        scroll.getStyleClass().add("artwork-form-center-column");
         scroll.setMinWidth(260);
         HBox.setHgrow(scroll, Priority.ALWAYS);
         return scroll;
     }
 
-    private VBox construirBloqueSeleccion(Label etiqueta, FlowPane chips, Runnable accionAnadir) {
-        etiqueta.getStyleClass().add("etiqueta-campo");
-        Region espaciador = new Region();
-        HBox.setHgrow(espaciador, Priority.ALWAYS);
+    private VBox buildSelectionSection(Label label, FlowPane chips, Runnable addAction) {
+        label.getStyleClass().add("field-label");
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Button botonAnadir = new Button("+ Añadir");
-        botonAnadir.getStyleClass().add("boton-anadir-seccion");
-        botonAnadir.setMinWidth(Region.USE_PREF_SIZE);
-        botonAnadir.setOnAction(evento -> accionAnadir.run());
+        Button addButton = new Button("+ Añadir");
+        addButton.getStyleClass().add("section-add-button");
+        addButton.setMinWidth(Region.USE_PREF_SIZE);
+        addButton.setOnAction(event -> addAction.run());
 
-        HBox cabecera = new HBox(8, etiqueta, espaciador, botonAnadir);
-        cabecera.setAlignment(Pos.CENTER_LEFT);
+        HBox header = new HBox(8, label, spacer, addButton);
+        header.setAlignment(Pos.CENTER_LEFT);
 
         chips.setAlignment(Pos.CENTER_LEFT);
-        return new VBox(6, cabecera, chips);
+        return new VBox(6, header, chips);
     }
 
     // =========================================================================
-    // Columna 3: Panel de 3 pestañas
+    // Column 3: 3-tab side panel
     // =========================================================================
 
-    private VBox construirColumnaDerecha() {
-        tabCategorias.setClosable(false);
-        tabCategorias.setContent(construirContenidoTabTexto(
-                filtroCategorias, "Filtrar o nueva categoría", listaCategoriasPane,
-                () -> anadirEntradaTexto(filtroCategorias, categoriasSeleccionadas,
+    private VBox buildRightColumn() {
+        categoriesTab.setClosable(false);
+        categoriesTab.setContent(buildTextTabContent(
+                categoriesFilter, "Filtrar o nueva categoría", categoriesListPane,
+                () -> addTextEntry(categoriesFilter, selectedCategories,
                         raw -> artworkService.addCategory(raw).getCategory())));
 
-        tabFranquicias.setClosable(false);
-        tabFranquicias.setContent(construirContenidoTabTexto(
-                filtroFranquicias, "Filtrar o nueva franquicia", listaFranquiciasPane,
-                () -> anadirEntradaTexto(filtroFranquicias, franquiciasSeleccionadas,
+        franchisesTab.setClosable(false);
+        franchisesTab.setContent(buildTextTabContent(
+                franchisesFilter, "Filtrar o nueva franquicia", franchisesListPane,
+                () -> addTextEntry(franchisesFilter, selectedFranchises,
                         raw -> artworkService.addFranchise(raw).getFranchise())));
 
-        tabTercero.setClosable(false);
-        tabTercero.setContent(construirContenidoTabTercero());
+        thirdTab.setClosable(false);
+        thirdTab.setContent(buildThirdTabContent());
 
-        pestanasLateral.getStyleClass().add("pestanas-panel-lateral");
-        pestanasLateral.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        pestanasLateral.getTabs().setAll(tabCategorias, tabFranquicias, tabTercero);
+        sideTabs.getStyleClass().add("side-panel-tabs");
+        sideTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+        sideTabs.getTabs().setAll(categoriesTab, franchisesTab, thirdTab);
 
-        var anchoTab = Bindings.createDoubleBinding(
-                () -> Math.max(40.0, (pestanasLateral.getWidth() - 6.0) / 3.0),
-                pestanasLateral.widthProperty());
-        pestanasLateral.tabMinWidthProperty().bind(anchoTab);
-        pestanasLateral.tabMaxWidthProperty().bind(anchoTab);
-        VBox.setVgrow(pestanasLateral, Priority.ALWAYS);
+        var tabWidth = Bindings.createDoubleBinding(
+                () -> Math.max(40.0, (sideTabs.getWidth() - 6.0) / 3.0),
+                sideTabs.widthProperty());
+        sideTabs.tabMinWidthProperty().bind(tabWidth);
+        sideTabs.tabMaxWidthProperty().bind(tabWidth);
+        VBox.setVgrow(sideTabs, Priority.ALWAYS);
 
-        VBox columna = new VBox(pestanasLateral);
-        columna.getStyleClass().add("panel-derecho-obra");
-        columna.setMinWidth(225);
-        columna.setPrefWidth(295);
-        columna.setMinHeight(0);
-        return columna;
+        VBox column = new VBox(sideTabs);
+        column.getStyleClass().add("artwork-right-panel");
+        column.setMinWidth(225);
+        column.setPrefWidth(295);
+        column.setMinHeight(0);
+        return column;
     }
 
-    private VBox construirContenidoTabTexto(
-            TextField campoFiltro,
+    private VBox buildTextTabContent(
+            TextField filterField,
             String prompt,
-            VBox listaPane,
-            Runnable accionAnadir) {
-        Button botonAnadir = new Button("+ Añadir");
-        botonAnadir.getStyleClass().add("boton-principal");
-        botonAnadir.setMaxWidth(Double.MAX_VALUE);
-        botonAnadir.setOnAction(evento -> accionAnadir.run());
+            VBox listPane,
+            Runnable addAction) {
+        Button addButton = new Button("+ Añadir");
+        addButton.getStyleClass().add("primary-button");
+        addButton.setMaxWidth(Double.MAX_VALUE);
+        addButton.setOnAction(event -> addAction.run());
 
-        campoFiltro.setPromptText(prompt);
-        campoFiltro.setAccessibleText(prompt);
-        campoFiltro.textProperty().addListener((obs, anterior, nuevo) -> refrescarListasLaterales());
-        campoFiltro.setOnAction(evento -> accionAnadir.run());
+        filterField.setPromptText(prompt);
+        filterField.setAccessibleText(prompt);
+        filterField.textProperty().addListener((obs, previous, next) -> refreshSideLists());
+        filterField.setOnAction(event -> addAction.run());
 
-        ScrollPane scroll = UiUtils.createVerticalScroll(listaPane, false);
+        ScrollPane scroll = UiUtils.createVerticalScroll(listPane, false);
         scroll.setMinHeight(0);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        VBox contenido = new VBox(8, botonAnadir, campoFiltro, scroll);
-        contenido.getStyleClass().add("contenido-tab-lateral");
-        contenido.setMinHeight(0);
-        return contenido;
+        VBox content = new VBox(8, addButton, filterField, scroll);
+        content.getStyleClass().add("side-tab-content");
+        content.setMinHeight(0);
+        return content;
     }
 
-    private VBox construirContenidoTabTercero() {
-        botonAnadirTercero.getStyleClass().add("boton-principal");
-        botonAnadirTercero.setMaxWidth(Double.MAX_VALUE);
-        botonAnadirTercero.setOnAction(evento -> anadirNuevaPlataforma());
+    private VBox buildThirdTabContent() {
+        addThirdButton.getStyleClass().add("primary-button");
+        addThirdButton.setMaxWidth(Double.MAX_VALUE);
+        addThirdButton.setOnAction(event -> addNewPlatform());
 
-        filtroTercero.setPromptText("Filtrar o añadir plataforma");
-        filtroTercero.setAccessibleText("Filtrar o añadir plataforma");
-        filtroTercero.textProperty().addListener((obs, anterior, nuevo) -> refrescarListaTercera());
-        filtroTercero.setOnAction(evento -> anadirNuevaPlataforma());
+        thirdFilter.setPromptText("Filtrar o añadir plataforma");
+        thirdFilter.setAccessibleText("Filtrar o añadir plataforma");
+        thirdFilter.textProperty().addListener((obs, previous, next) -> refreshThirdList());
+        thirdFilter.setOnAction(event -> addNewPlatform());
 
-        estadoIconoTercero.getStyleClass().add("texto-secundario");
-        estadoIconoTercero.setWrapText(true);
-        UiUtils.hideError(estadoIconoTercero);
+        thirdIconStatusLabel.getStyleClass().add("secondary-text");
+        thirdIconStatusLabel.setWrapText(true);
+        UiUtils.hideError(thirdIconStatusLabel);
 
-        ScrollPane scroll = UiUtils.createVerticalScroll(listaTerceroPane, false);
+        ScrollPane scroll = UiUtils.createVerticalScroll(thirdListPane, false);
         scroll.setMinHeight(0);
         VBox.setVgrow(scroll, Priority.ALWAYS);
 
-        VBox contenido = new VBox(8, botonAnadirTercero, filtroTercero, estadoIconoTercero, scroll);
-        contenido.getStyleClass().add("contenido-tab-lateral");
-        contenido.setMinHeight(0);
-        return contenido;
+        VBox content = new VBox(8, addThirdButton, thirdFilter, thirdIconStatusLabel, scroll);
+        content.getStyleClass().add("side-tab-content");
+        content.setMinHeight(0);
+        return content;
     }
 
-    private void abrirPestana(Tab tab, TextField enfocar) {
-        pestanasLateral.getSelectionModel().select(tab);
-        if (enfocar != null && enfocar.isVisible()) {
-            enfocar.requestFocus();
+    private void openTab(Tab tab, TextField focusTarget) {
+        sideTabs.getSelectionModel().select(tab);
+        if (focusTarget != null && focusTarget.isVisible()) {
+            focusTarget.requestFocus();
         }
     }
 
     // =========================================================================
-    // Carga y actualización por tipo
+    // Loading and type-specific form updates
     // =========================================================================
 
-    private void cargarDatosExistentes() {
-        campoTitulo.setText(obraExistente.getTitle());
-        rutaImagenActual = obraExistente.getImage();
-        cargarNombresEnMapa(obraExistente.getCategories(), Category::getCategory, categoriasSeleccionadas);
-        cargarNombresEnMapa(obraExistente.getFranchises(), Franchise::getFranchise, franquiciasSeleccionadas);
+    private void loadExistingData() {
+        titleField.setText(existingArtwork.getTitle());
+        currentImagePath = existingArtwork.getImage();
+        loadNamesIntoMap(existingArtwork.getCategories(), Category::getCategory, selectedCategories);
+        loadNamesIntoMap(existingArtwork.getFranchises(), Franchise::getFranchise, selectedFranchises);
 
-        switch (obraExistente) {
+        switch (existingArtwork) {
             case Film film -> {
-                setFloatField(campoDuracion, film.getDuration());
-                cargarNombresEnMapa(film.getWhereToSee(), WhereToSee::getWhereToSee, dondeVerSeleccionados);
+                setFloatField(durationField, film.getDuration());
+                loadNamesIntoMap(film.getWhereToSee(), WhereToSee::getWhereToSee, selectedWhereToSee);
             }
             case Serie serie -> {
-                setFloatField(campoDuracion, serie.getDuration());
-                setIntField(campoTemporadas, serie.getNumSeason());
-                setIntField(campoEpisodios, serie.getNumEpisodes());
-                cargarNombresEnMapa(serie.getWhereToSee(), WhereToSee::getWhereToSee, dondeVerSeleccionados);
+                setFloatField(durationField, serie.getDuration());
+                setIntField(seasonsField, serie.getNumSeason());
+                setIntField(episodesField, serie.getNumEpisodes());
+                loadNamesIntoMap(serie.getWhereToSee(), WhereToSee::getWhereToSee, selectedWhereToSee);
             }
             case Videogame game -> {
-                setFloatField(campoDuracion, game.getDuration());
-                cargarNombresEnMapa(game.getPlatform(), GamePlatform::getGameplatform, plataformasSeleccionadas);
+                setFloatField(durationField, game.getDuration());
+                loadNamesIntoMap(game.getPlatform(), GamePlatform::getGameplatform, selectedGamePlatforms);
             }
             case Book book -> {
-                setIntField(campoPaginas, book.getNumPages());
-                setIntField(campoCapitulos, book.getNumChapters());
+                setIntField(pagesField, book.getNumPages());
+                setIntField(chaptersField, book.getNumChapters());
                 if (book.getFormats() != null) {
-                    formatosSeleccionados.addAll(book.getFormats());
+                    selectedBookFormats.addAll(book.getFormats());
                 }
             }
             default -> {
@@ -524,7 +524,7 @@ public class ArtworkFormView extends StackPane {
         }
     }
 
-    private static <T> void cargarNombresEnMapa(
+    private static <T> void loadNamesIntoMap(
             List<T> items,
             Function<T, String> nameGetter,
             Map<String, String> target) {
@@ -553,40 +553,40 @@ public class ArtworkFormView extends StackPane {
         }
     }
 
-    private void actualizarVistaPorTipo(ArtworkType tipo) {
-        bloqueEspecifico.getChildren().clear();
-        boolean esLibro = tipo == ArtworkType.BOOK;
+    private void updateViewForType(ArtworkType type) {
+        typeSpecificSection.getChildren().clear();
+        boolean isBook = type == ArtworkType.BOOK;
 
-        switch (tipo) {
+        switch (type) {
             case FILM -> {
-                bloqueEspecifico.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", campoDuracion));
-                configurarEtiquetasTercero("Dónde ver", "Dónde ver", "Filtrar o añadir servicio");
+                typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
+                configureThirdLabels("Dónde ver", "Dónde ver", "Filtrar o añadir servicio");
             }
             case SERIE -> {
-                bloqueEspecifico.getChildren().addAll(
-                        UiUtils.createFieldGroup("Duración (minutos)", campoDuracion),
-                        crearParCampos("Temporadas", campoTemporadas, "Episodios", campoEpisodios));
-                configurarEtiquetasTercero("Dónde ver", "Dónde ver", "Filtrar o añadir servicio");
+                typeSpecificSection.getChildren().addAll(
+                        UiUtils.createFieldGroup("Duración (minutos)", durationField),
+                        createFieldPair("Temporadas", seasonsField, "Episodios", episodesField));
+                configureThirdLabels("Dónde ver", "Dónde ver", "Filtrar o añadir servicio");
             }
             case VIDEOGAME -> {
-                bloqueEspecifico.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", campoDuracion));
-                configurarEtiquetasTercero("Jugado en", "Plataformas", "Filtrar o añadir consola");
+                typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
+                configureThirdLabels("Jugado en", "Plataformas", "Filtrar o añadir consola");
             }
             case BOOK -> {
-                bloqueEspecifico.getChildren().add(
-                        crearParCampos("Páginas", campoPaginas, "Capítulos", campoCapitulos));
-                configurarEtiquetasTercero("Formatos", "Formatos", null);
+                typeSpecificSection.getChildren().add(
+                        createFieldPair("Páginas", pagesField, "Capítulos", chaptersField));
+                configureThirdLabels("Formatos", "Formatos", null);
             }
         }
 
-        botonAnadirTercero.setVisible(!esLibro);
-        botonAnadirTercero.setManaged(!esLibro);
-        filtroTercero.setVisible(!esLibro);
-        filtroTercero.setManaged(!esLibro);
-        plataformaEnEdicion = null;
+        addThirdButton.setVisible(!isBook);
+        addThirdButton.setManaged(!isBook);
+        thirdFilter.setVisible(!isBook);
+        thirdFilter.setManaged(!isBook);
+        editingPlatformName = null;
     }
 
-    private HBox crearParCampos(String label1, TextField field1, String label2, TextField field2) {
+    private HBox createFieldPair(String label1, TextField field1, String label2, TextField field2) {
         VBox g1 = UiUtils.createFieldGroup(label1, field1);
         VBox g2 = UiUtils.createFieldGroup(label2, field2);
         HBox.setHgrow(g1, Priority.ALWAYS);
@@ -594,737 +594,743 @@ public class ArtworkFormView extends StackPane {
         return new HBox(12, g1, g2);
     }
 
-    private void configurarEtiquetasTercero(String labelForm, String tabTitle, String prompt) {
-        etiquetaBloqueTercero.setText(labelForm);
-        tabTercero.setText(tabTitle);
+    private void configureThirdLabels(String formLabel, String tabTitle, String prompt) {
+        thirdSectionLabel.setText(formLabel);
+        thirdTab.setText(tabTitle);
         if (prompt != null) {
-            filtroTercero.setPromptText(prompt);
+            thirdFilter.setPromptText(prompt);
         }
     }
 
     // =========================================================================
-    // Sincronización de listas laterales y chips del formulario
+    // Synchronization between side lists and form chips
     // =========================================================================
 
-    private void refrescarTodo() {
-        refrescarChips();
-        refrescarListasLaterales();
+    private void refreshAll() {
+        refreshChips();
+        refreshSideLists();
     }
 
-    private void refrescarChips() {
-        refrescarChipsTexto(chipsCategorias, categoriasSeleccionadas);
-        refrescarChipsTexto(chipsFranquicias, franquiciasSeleccionadas);
-        refrescarChipsTercero();
+    private void refreshChips() {
+        refreshTextChips(categoryChips, selectedCategories);
+        refreshTextChips(franchiseChips, selectedFranchises);
+        refreshThirdChips();
     }
 
-    private void refrescarChipsTexto(FlowPane contenedor, Map<String, String> seleccion) {
-        contenedor.getChildren().clear();
-        if (seleccion.isEmpty()) {
-            contenedor.getChildren().add(etiquetaVacia("Ninguna seleccionada"));
+    private void refreshTextChips(FlowPane container, Map<String, String> selection) {
+        container.getChildren().clear();
+        if (selection.isEmpty()) {
+            container.getChildren().add(emptyLabel("Ninguna seleccionada"));
             return;
         }
-        for (Map.Entry<String, String> entry : seleccion.entrySet()) {
+        for (Map.Entry<String, String> entry : selection.entrySet()) {
             String key = entry.getKey();
-            String nombre = entry.getValue();
-            Button chip = new Button(nombre + "  ×");
-            chip.getStyleClass().add("chip-seleccionado");
-            chip.setAccessibleText("Quitar " + nombre);
-            chip.setOnAction(evento -> {
-                seleccion.remove(key);
-                refrescarTodo();
+            String name = entry.getValue();
+            Button chip = new Button(name + "  ×");
+            chip.getStyleClass().add("selected-chip");
+            chip.setAccessibleText("Quitar " + name);
+            chip.setOnAction(event -> {
+                selection.remove(key);
+                refreshAll();
             });
-            contenedor.getChildren().add(chip);
+            container.getChildren().add(chip);
         }
     }
 
-    private void refrescarChipsTercero() {
-        chipsTercero.getChildren().clear();
-        ArtworkType tipo = selectorTipo.getValue();
-        if (tipo == ArtworkType.BOOK) {
-            if (formatosSeleccionados.isEmpty()) {
-                chipsTercero.getChildren().add(etiquetaVacia("Ninguno seleccionado"));
+    private void refreshThirdChips() {
+        thirdSectionChips.getChildren().clear();
+        ArtworkType type = typeSelector.getValue();
+        if (type == ArtworkType.BOOK) {
+            if (selectedBookFormats.isEmpty()) {
+                thirdSectionChips.getChildren().add(emptyLabel("Ninguno seleccionado"));
                 return;
             }
             for (BookFormat format : BookFormat.values()) {
-                if (formatosSeleccionados.contains(format)) {
-                    chipsTercero.getChildren().add(crearChipIcono(
+                if (selectedBookFormats.contains(format)) {
+                    thirdSectionChips.getChildren().add(createIconChip(
                             PlatformBadge.createBookFormatIcon(format, 18),
                             Formats.formatBookFormat(format),
                             () -> {
-                                formatosSeleccionados.remove(format);
-                                refrescarChipsTercero();
-                                refrescarListaTercera();
+                                selectedBookFormats.remove(format);
+                                refreshThirdChips();
+                                refreshThirdList();
                             }));
                 }
             }
             return;
         }
 
-        boolean esJuego = tipo == ArtworkType.VIDEOGAME;
-        Map<String, String> seleccion = esJuego ? plataformasSeleccionadas : dondeVerSeleccionados;
-        if (seleccion.isEmpty()) {
-            chipsTercero.getChildren().add(etiquetaVacia("Ninguna seleccionada"));
+        boolean isGame = type == ArtworkType.VIDEOGAME;
+        Map<String, String> selection = isGame ? selectedGamePlatforms : selectedWhereToSee;
+        if (selection.isEmpty()) {
+            thirdSectionChips.getChildren().add(emptyLabel("Ninguna seleccionada"));
             return;
         }
-        Map<String, String> imagenes = obtenerMapaImagenes(esJuego);
-        for (Map.Entry<String, String> entry : seleccion.entrySet()) {
+        Map<String, String> images = getPlatformImageMap(isGame);
+        for (Map.Entry<String, String> entry : selection.entrySet()) {
             String key = entry.getKey();
-            String nombre = entry.getValue();
-            chipsTercero.getChildren().add(crearChipIcono(
-                    PlatformBadge.createIcon(nombre, imagenes.get(key), 18),
-                    nombre,
+            String name = entry.getValue();
+            thirdSectionChips.getChildren().add(createIconChip(
+                    PlatformBadge.createIcon(name, images.get(key), 18),
+                    name,
                     () -> {
-                        seleccion.remove(key);
-                        refrescarChipsTercero();
-                        refrescarListaTercera();
+                        selection.remove(key);
+                        refreshThirdChips();
+                        refreshThirdList();
                     }));
         }
     }
 
-    private Button crearChipIcono(Node icono, String nombre, Runnable alQuitar) {
-        HBox contenido = new HBox(6, icono, new Label(nombre), new Label("×"));
-        contenido.setAlignment(Pos.CENTER_LEFT);
+    private Button createIconChip(Node icon, String name, Runnable onRemove) {
+        HBox content = new HBox(6, icon, new Label(name), new Label("×"));
+        content.setAlignment(Pos.CENTER_LEFT);
         Button chip = new Button();
-        chip.setGraphic(contenido);
+        chip.setGraphic(content);
         chip.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-        chip.getStyleClass().addAll("chip-seleccionado", "chip-plataforma-seleccionado");
-        chip.setAccessibleText("Quitar " + nombre);
-        chip.setOnAction(evento -> alQuitar.run());
+        chip.getStyleClass().addAll("selected-chip", "platform-chip-selected");
+        chip.setAccessibleText("Quitar " + name);
+        chip.setOnAction(event -> onRemove.run());
         return chip;
     }
 
-    private static Label etiquetaVacia(String texto) {
-        Label vacio = new Label(texto);
-        vacio.getStyleClass().add("texto-secundario");
-        return vacio;
+    private static Label emptyLabel(String text) {
+        Label label = new Label(text);
+        label.getStyleClass().add("secondary-text");
+        return label;
     }
 
-    private void refrescarListasLaterales() {
-        refrescarListaTexto(
-                listaCategoriasPane, artworkService.listAllCategories(),
-                filtroCategorias.getText(), categoriasSeleccionadas, "categoría",
-                nombre -> confirmarBorrado("¿Eliminar categoría?",
-                        "Se eliminará «" + nombre + "» del catálogo y se quitará de todas las obras que la tengan.",
+    private void refreshSideLists() {
+        refreshTextList(
+                categoriesListPane, artworkService.listAllCategories(),
+                categoriesFilter.getText(), selectedCategories, "categoría",
+                name -> confirmDelete("¿Eliminar categoría?",
+                        "Se eliminará «" + name + "» del catálogo y se quitará de todas las obras que la tengan.",
                         () -> {
-                            artworkService.deleteCategory(nombre);
-                            categoriasSeleccionadas.remove(UiUtils.normalizeKey(nombre));
-                            refrescarTodo();
+                            artworkService.deleteCategory(name);
+                            selectedCategories.remove(UiUtils.normalizeKey(name));
+                            refreshAll();
                         }));
-        refrescarListaTexto(
-                listaFranquiciasPane, artworkService.listAllFranchises(),
-                filtroFranquicias.getText(), franquiciasSeleccionadas, "franquicia",
-                nombre -> confirmarBorrado("¿Eliminar franquicia?",
-                        "Se eliminará «" + nombre + "» del catálogo y se quitará de todas las obras que la tengan.",
+        refreshTextList(
+                franchisesListPane, artworkService.listAllFranchises(),
+                franchisesFilter.getText(), selectedFranchises, "franquicia",
+                name -> confirmDelete("¿Eliminar franquicia?",
+                        "Se eliminará «" + name + "» del catálogo y se quitará de todas las obras que la tengan.",
                         () -> {
-                            artworkService.deleteFranchise(nombre);
-                            franquiciasSeleccionadas.remove(UiUtils.normalizeKey(nombre));
-                            refrescarTodo();
+                            artworkService.deleteFranchise(name);
+                            selectedFranchises.remove(UiUtils.normalizeKey(name));
+                            refreshAll();
                         }));
-        refrescarListaTercera();
+        refreshThirdList();
     }
 
-    private void refrescarListaTexto(
-            VBox destino,
-            List<String> todas,
-            String textoFiltro,
-            Map<String, String> seleccion,
-            String nombreTipo,
-            Consumer<String> alEliminar) {
-        String filtro = UiUtils.normalizeKey(textoFiltro);
-        List<String> filtradas = todas.stream()
-                .filter(n -> filtro.isEmpty() || UiUtils.normalizeKey(n).contains(filtro))
+    private void refreshTextList(
+            VBox target,
+            List<String> allItems,
+            String filterText,
+            Map<String, String> selection,
+            String typeName,
+            Consumer<String> onDelete) {
+        String filter = UiUtils.normalizeKey(filterText);
+        List<String> filtered = allItems.stream()
+                .filter(n -> filter.isEmpty() || UiUtils.normalizeKey(n).contains(filter))
                 .toList();
 
-        destino.getChildren().clear();
-        if (filtradas.isEmpty()) {
-            Label vacio = new Label(filtro.isEmpty()
+        target.getChildren().clear();
+        if (filtered.isEmpty()) {
+            Label empty = new Label(filter.isEmpty()
                     ? "Sin elementos todavía."
                     : "Sin coincidencias. Pulsa «Añadir» para crear.");
-            vacio.getStyleClass().add("texto-atenuado");
-            vacio.setWrapText(true);
-            destino.getChildren().add(vacio);
+            empty.getStyleClass().add("muted-text");
+            empty.setWrapText(true);
+            target.getChildren().add(empty);
             return;
         }
 
-        for (String nombre : filtradas) {
-            String key = UiUtils.normalizeKey(nombre);
-            CheckBox casilla = new CheckBox();
-            casilla.setSelected(seleccion.containsKey(key));
-            casilla.setAccessibleText("Seleccionar " + nombreTipo + " " + nombre);
-            casilla.selectedProperty().addListener((obs, anterior, marcado) -> {
-                if (Boolean.TRUE.equals(marcado)) {
-                    seleccion.put(key, nombre);
+        for (String name : filtered) {
+            String key = UiUtils.normalizeKey(name);
+            CheckBox checkBox = new CheckBox();
+            checkBox.setSelected(selection.containsKey(key));
+            checkBox.setAccessibleText("Seleccionar " + typeName + " " + name);
+            checkBox.selectedProperty().addListener((obs, previous, checked) -> {
+                if (Boolean.TRUE.equals(checked)) {
+                    selection.put(key, name);
                 } else {
-                    seleccion.remove(key);
+                    selection.remove(key);
                 }
-                refrescarChips();
+                refreshChips();
             });
 
-            Label etiqueta = new Label(nombre);
-            etiqueta.setTextOverrun(OverrunStyle.ELLIPSIS);
-            etiqueta.setMinWidth(0);
-            etiqueta.setMaxWidth(Double.MAX_VALUE);
-            etiqueta.setOnMouseClicked(evento -> casilla.setSelected(!casilla.isSelected()));
-            HBox.setHgrow(etiqueta, Priority.ALWAYS);
+            Label label = new Label(name);
+            label.setTextOverrun(OverrunStyle.ELLIPSIS);
+            label.setMinWidth(0);
+            label.setMaxWidth(Double.MAX_VALUE);
+            label.setOnMouseClicked(event -> checkBox.setSelected(!checkBox.isSelected()));
+            HBox.setHgrow(label, Priority.ALWAYS);
 
-            Button botonEliminar = new Button("Eliminar");
-            botonEliminar.getStyleClass().addAll("boton-peligro", "boton-item-editar");
-            botonEliminar.setMinWidth(Region.USE_PREF_SIZE);
-            botonEliminar.setAccessibleText("Eliminar " + nombreTipo + " " + nombre);
-            botonEliminar.setOnAction(evento -> alEliminar.accept(nombre));
+            Button deleteButton = new Button("Eliminar");
+            deleteButton.getStyleClass().addAll("danger-button", "item-edit-button");
+            deleteButton.setMinWidth(Region.USE_PREF_SIZE);
+            deleteButton.setAccessibleText("Eliminar " + typeName + " " + name);
+            deleteButton.setOnAction(event -> onDelete.accept(name));
 
-            HBox fila = new HBox(8, casilla, etiqueta, botonEliminar);
-            fila.setAlignment(Pos.CENTER_LEFT);
-            fila.getStyleClass().add("fila-checklist-item");
-            destino.getChildren().add(fila);
+            HBox row = new HBox(8, checkBox, label, deleteButton);
+            row.setAlignment(Pos.CENTER_LEFT);
+            row.getStyleClass().add("checklist-item-row");
+            target.getChildren().add(row);
         }
     }
 
-    private void refrescarListaTercera() {
-        listaTerceroPane.getChildren().clear();
-        ArtworkType tipo = selectorTipo.getValue();
-        if (tipo == ArtworkType.BOOK) {
+    private void refreshThirdList() {
+        thirdListPane.getChildren().clear();
+        ArtworkType type = typeSelector.getValue();
+        if (type == ArtworkType.BOOK) {
             for (BookFormat format : BookFormat.values()) {
-                String nombreFormato = Formats.formatBookFormat(format);
-                CheckBox casilla = new CheckBox();
-                casilla.setSelected(formatosSeleccionados.contains(format));
-                casilla.setAccessibleText("Seleccionar formato " + nombreFormato);
-                casilla.selectedProperty().addListener((obs, anterior, marcado) -> {
-                    if (Boolean.TRUE.equals(marcado)) {
-                        formatosSeleccionados.add(format);
+                String formatName = Formats.formatBookFormat(format);
+                CheckBox checkBox = new CheckBox();
+                checkBox.setSelected(selectedBookFormats.contains(format));
+                checkBox.setAccessibleText("Seleccionar formato " + formatName);
+                checkBox.selectedProperty().addListener((obs, previous, checked) -> {
+                    if (Boolean.TRUE.equals(checked)) {
+                        selectedBookFormats.add(format);
                     } else {
-                        formatosSeleccionados.remove(format);
+                        selectedBookFormats.remove(format);
                     }
-                    refrescarChipsTercero();
+                    refreshThirdChips();
                 });
 
-                Label etiqueta = new Label(nombreFormato);
-                etiqueta.setMaxWidth(Double.MAX_VALUE);
-                etiqueta.setOnMouseClicked(evento -> casilla.setSelected(!casilla.isSelected()));
-                HBox.setHgrow(etiqueta, Priority.ALWAYS);
+                Label label = new Label(formatName);
+                label.setMaxWidth(Double.MAX_VALUE);
+                label.setOnMouseClicked(event -> checkBox.setSelected(!checkBox.isSelected()));
+                HBox.setHgrow(label, Priority.ALWAYS);
 
-                HBox fila = new HBox(8, casilla, PlatformBadge.createBookFormatIcon(format, 22), etiqueta);
-                fila.setAlignment(Pos.CENTER_LEFT);
-                fila.getStyleClass().add("fila-checklist-item");
-                listaTerceroPane.getChildren().add(fila);
+                HBox row = new HBox(8, checkBox, PlatformBadge.createBookFormatIcon(format, 22), label);
+                row.setAlignment(Pos.CENTER_LEFT);
+                row.getStyleClass().add("checklist-item-row");
+                thirdListPane.getChildren().add(row);
             }
             return;
         }
 
-        boolean esJuego = tipo == ArtworkType.VIDEOGAME;
-        String filtro = UiUtils.normalizeKey(filtroTercero.getText());
-        Map<String, String> seleccion = esJuego ? plataformasSeleccionadas : dondeVerSeleccionados;
-        List<PlatformBadge.Item> filtrados = cargarPlataformas(esJuego).stream()
-                .filter(i -> filtro.isEmpty() || UiUtils.normalizeKey(i.name()).contains(filtro))
+        boolean isGame = type == ArtworkType.VIDEOGAME;
+        String filter = UiUtils.normalizeKey(thirdFilter.getText());
+        Map<String, String> selection = isGame ? selectedGamePlatforms : selectedWhereToSee;
+        List<PlatformBadge.Item> filtered = loadPlatforms(isGame).stream()
+                .filter(i -> filter.isEmpty() || UiUtils.normalizeKey(i.name()).contains(filter))
                 .toList();
 
-        if (filtrados.isEmpty()) {
-            Label vacio = new Label(filtro.isEmpty()
+        if (filtered.isEmpty()) {
+            Label empty = new Label(filter.isEmpty()
                     ? "Sin plataformas todavía."
                     : "Sin coincidencias. Pulsa «Añadir» para crear.");
-            vacio.getStyleClass().add("texto-atenuado");
-            vacio.setWrapText(true);
-            listaTerceroPane.getChildren().add(vacio);
+            empty.getStyleClass().add("muted-text");
+            empty.setWrapText(true);
+            thirdListPane.getChildren().add(empty);
             return;
         }
 
-        for (PlatformBadge.Item item : filtrados) {
+        for (PlatformBadge.Item item : filtered) {
             String key = UiUtils.normalizeKey(item.name());
-            boolean estaExpandido = plataformaEnEdicion != null
-                    && plataformaEnEdicionEsJuego == esJuego
-                    && UiUtils.normalizeKey(plataformaEnEdicion).equals(key);
+            boolean isExpanded = editingPlatformName != null
+                    && editingPlatformIsGame == isGame
+                    && UiUtils.normalizeKey(editingPlatformName).equals(key);
 
-            CheckBox casilla = new CheckBox();
-            casilla.setSelected(seleccion.containsKey(key));
-            casilla.setAccessibleText("Seleccionar " + item.name());
-            casilla.selectedProperty().addListener((obs, anterior, marcado) -> {
-                if (Boolean.TRUE.equals(marcado)) {
-                    seleccion.put(key, item.name());
+            CheckBox checkBox = new CheckBox();
+            checkBox.setSelected(selection.containsKey(key));
+            checkBox.setAccessibleText("Seleccionar " + item.name());
+            checkBox.selectedProperty().addListener((obs, previous, checked) -> {
+                if (Boolean.TRUE.equals(checked)) {
+                    selection.put(key, item.name());
                 } else {
-                    seleccion.remove(key);
+                    selection.remove(key);
                 }
-                refrescarChipsTercero();
+                refreshThirdChips();
             });
 
-            Runnable alternarEditor = () -> {
-                plataformaEnEdicion = estaExpandido ? null : item.name();
-                plataformaEnEdicionEsJuego = esJuego;
-                refrescarListaTercera();
+            Runnable toggleEditor = () -> {
+                editingPlatformName = isExpanded ? null : item.name();
+                editingPlatformIsGame = isGame;
+                refreshThirdList();
             };
 
-            Button botonIcono = new Button();
-            botonIcono.setGraphic(PlatformBadge.createIcon(item.name(), item.image(), 22));
-            botonIcono.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-            botonIcono.getStyleClass().add("boton-icono-plataforma");
-            botonIcono.setTooltip(new Tooltip(estaExpandido ? "Cerrar edición" : "Editar " + item.name()));
-            botonIcono.setAccessibleText(estaExpandido ? "Cerrar edición de " + item.name() : "Editar " + item.name());
-            botonIcono.setOnAction(evento -> alternarEditor.run());
+            Button iconButton = new Button();
+            iconButton.setGraphic(PlatformBadge.createIcon(item.name(), item.image(), 22));
+            iconButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            iconButton.getStyleClass().add("platform-icon-button");
+            iconButton.setTooltip(new Tooltip(isExpanded ? "Cerrar edición" : "Editar " + item.name()));
+            iconButton.setAccessibleText(isExpanded ? "Cerrar edición de " + item.name() : "Editar " + item.name());
+            iconButton.setOnAction(event -> toggleEditor.run());
 
-            Label etiqueta = new Label(item.name());
-            etiqueta.setTextOverrun(OverrunStyle.ELLIPSIS);
-            etiqueta.setMinWidth(0);
-            etiqueta.setMaxWidth(Double.MAX_VALUE);
-            etiqueta.setOnMouseClicked(evento -> casilla.setSelected(!casilla.isSelected()));
-            HBox.setHgrow(etiqueta, Priority.ALWAYS);
+            Label label = new Label(item.name());
+            label.setTextOverrun(OverrunStyle.ELLIPSIS);
+            label.setMinWidth(0);
+            label.setMaxWidth(Double.MAX_VALUE);
+            label.setOnMouseClicked(event -> checkBox.setSelected(!checkBox.isSelected()));
+            HBox.setHgrow(label, Priority.ALWAYS);
 
-            Button botonEditar = new Button(estaExpandido ? "Cerrar" : "Editar");
-            botonEditar.getStyleClass().add("boton-item-editar");
-            botonEditar.setMinWidth(Region.USE_PREF_SIZE);
-            botonEditar.setAccessibleText(estaExpandido ? "Cerrar edición de " + item.name() : "Editar " + item.name());
-            botonEditar.setOnAction(evento -> alternarEditor.run());
+            Button editButton = new Button(isExpanded ? "Cerrar" : "Editar");
+            editButton.getStyleClass().add("item-edit-button");
+            editButton.setMinWidth(Region.USE_PREF_SIZE);
+            editButton.setAccessibleText(isExpanded ? "Cerrar edición de " + item.name() : "Editar " + item.name());
+            editButton.setOnAction(event -> toggleEditor.run());
 
-            Button botonEliminar = new Button("Eliminar");
-            botonEliminar.getStyleClass().addAll("boton-peligro", "boton-item-editar");
-            botonEliminar.setMinWidth(Region.USE_PREF_SIZE);
-            botonEliminar.setAccessibleText("Eliminar " + item.name());
-            botonEliminar.setOnAction(evento -> confirmarBorrado(
+            Button deleteButton = new Button("Eliminar");
+            deleteButton.getStyleClass().addAll("danger-button", "item-edit-button");
+            deleteButton.setMinWidth(Region.USE_PREF_SIZE);
+            deleteButton.setAccessibleText("Eliminar " + item.name());
+            deleteButton.setOnAction(event -> confirmDelete(
                     "¿Eliminar plataforma?",
                     "Se eliminará «" + item.name() + "» del catálogo y su imagen local si no se usa en ningún otro sitio.",
                     () -> {
-                        if (esJuego) {
+                        if (isGame) {
                             artworkService.deleteGamePlatform(item.name());
-                            plataformasSeleccionadas.remove(key);
+                            selectedGamePlatforms.remove(key);
                         } else {
                             artworkService.deleteWhereToSee(item.name());
-                            dondeVerSeleccionados.remove(key);
+                            selectedWhereToSee.remove(key);
                         }
-                        if (plataformaEnEdicion != null && UiUtils.normalizeKey(plataformaEnEdicion).equals(key)) {
-                            plataformaEnEdicion = null;
+                        if (editingPlatformName != null && UiUtils.normalizeKey(editingPlatformName).equals(key)) {
+                            editingPlatformName = null;
                         }
-                        refrescarChipsTercero();
-                        refrescarListaTercera();
+                        refreshThirdChips();
+                        refreshThirdList();
                     }));
 
-            HBox acciones = new HBox(4, botonEditar, botonEliminar);
-            acciones.setAlignment(Pos.CENTER_RIGHT);
-            acciones.setMinWidth(Region.USE_PREF_SIZE);
+            HBox actions = new HBox(4, editButton, deleteButton);
+            actions.setAlignment(Pos.CENTER_RIGHT);
+            actions.setMinWidth(Region.USE_PREF_SIZE);
 
-            HBox fila = new HBox(8, casilla, botonIcono, etiqueta, acciones);
-            fila.setAlignment(Pos.CENTER_LEFT);
+            HBox row = new HBox(8, checkBox, iconButton, label, actions);
+            row.setAlignment(Pos.CENTER_LEFT);
 
-            VBox tarjetaItem = new VBox(8, fila);
-            tarjetaItem.getStyleClass().add("fila-checklist-item");
-            if (estaExpandido) {
-                tarjetaItem.getStyleClass().add("fila-checklist-item-expandida");
-                tarjetaItem.getChildren().add(construirCuerpoEditorPlataforma(item, esJuego));
+            VBox itemCard = new VBox(8, row);
+            itemCard.getStyleClass().add("checklist-item-row");
+            if (isExpanded) {
+                itemCard.getStyleClass().add("checklist-item-row-expanded");
+                itemCard.getChildren().add(buildPlatformEditorBody(item, isGame));
             }
-            listaTerceroPane.getChildren().add(tarjetaItem);
+            thirdListPane.getChildren().add(itemCard);
         }
     }
 
     // =========================================================================
-    // Acciones de alta, edición inline y borrado
+    // Add, inline edit, and delete actions
     // =========================================================================
 
-    private void anadirEntradaTexto(
-            TextField campo,
-            Map<String, String> seleccion,
-            Function<String, String> creador) {
-        String raw = campo.getText();
+    private void addTextEntry(
+            TextField field,
+            Map<String, String> selection,
+            Function<String, String> creator) {
+        String raw = field.getText();
         if (raw == null || raw.isBlank()) {
-            campo.requestFocus();
+            field.requestFocus();
             return;
         }
-        String creada = creador.apply(raw.trim());
-        seleccion.put(UiUtils.normalizeKey(creada), creada);
-        campo.clear();
-        refrescarTodo();
+        String created = creator.apply(raw.trim());
+        selection.put(UiUtils.normalizeKey(created), created);
+        field.clear();
+        refreshAll();
     }
 
-    private void anadirNuevaPlataforma() {
-        String raw = filtroTercero.getText();
+    private void addNewPlatform() {
+        String raw = thirdFilter.getText();
         if (raw == null || raw.isBlank()) {
-            filtroTercero.requestFocus();
+            thirdFilter.requestFocus();
             return;
         }
-        String limpio = raw.trim();
-        boolean esJuego = selectorTipo.getValue() == ArtworkType.VIDEOGAME;
-        String img = obtenerMapaImagenes(esJuego).get(UiUtils.normalizeKey(limpio));
-        if (esJuego) {
-            GamePlatform creada = artworkService.saveGamePlatform(limpio, img);
-            plataformasSeleccionadas.put(UiUtils.normalizeKey(creada.getGameplatform()), creada.getGameplatform());
+        String trimmed = raw.trim();
+        boolean isGame = typeSelector.getValue() == ArtworkType.VIDEOGAME;
+        String img = getPlatformImageMap(isGame).get(UiUtils.normalizeKey(trimmed));
+        if (isGame) {
+            GamePlatform created = artworkService.saveGamePlatform(trimmed, img);
+            selectedGamePlatforms.put(UiUtils.normalizeKey(created.getGameplatform()), created.getGameplatform());
         } else {
-            WhereToSee creada = artworkService.saveWhereToSee(limpio, img);
-            dondeVerSeleccionados.put(UiUtils.normalizeKey(creada.getWhereToSee()), creada.getWhereToSee());
+            WhereToSee created = artworkService.saveWhereToSee(trimmed, img);
+            selectedWhereToSee.put(UiUtils.normalizeKey(created.getWhereToSee()), created.getWhereToSee());
         }
-        filtroTercero.clear();
-        refrescarChipsTercero();
-        refrescarListaTercera();
+        thirdFilter.clear();
+        refreshThirdChips();
+        refreshThirdList();
     }
 
-    private void confirmarBorrado(String titulo, String mensaje, Runnable accion) {
-        if (ConfirmDialog.show(obtenerVentana(), titulo, mensaje, "Cancelar", "Eliminar", true)) {
-            accion.run();
+    private void confirmDelete(String title, String message, Runnable action) {
+        if (ConfirmDialog.show(getOwnerWindow(), title, message, "Cancelar", "Eliminar", true)) {
+            action.run();
         }
     }
 
-    private VBox construirCuerpoEditorPlataforma(PlatformBadge.Item item, boolean esJuego) {
-        TextField campoNombre = new TextField(item.name());
-        campoNombre.setPromptText("Nombre de la plataforma");
-        campoNombre.setAccessibleText("Editar nombre de " + item.name());
-        HBox.setHgrow(campoNombre, Priority.ALWAYS);
+    private VBox buildPlatformEditorBody(PlatformBadge.Item item, boolean isGame) {
+        TextField nameField = new TextField(item.name());
+        nameField.setPromptText("Nombre de la plataforma");
+        nameField.setAccessibleText("Editar nombre de " + item.name());
+        HBox.setHgrow(nameField, Priority.ALWAYS);
 
-        Button botonGuardarNombre = new Button("Guardar");
-        botonGuardarNombre.getStyleClass().addAll("boton-principal", "boton-item-editar");
-        botonGuardarNombre.setMinWidth(Region.USE_PREF_SIZE);
+        Button saveNameButton = new Button("Guardar");
+        saveNameButton.getStyleClass().addAll("primary-button", "item-edit-button");
+        saveNameButton.setMinWidth(Region.USE_PREF_SIZE);
 
-        Label errorEditor = new Label();
-        errorEditor.getStyleClass().add("mensaje-error");
-        errorEditor.setWrapText(true);
-        UiUtils.hideError(errorEditor);
+        Label editorError = new Label();
+        editorError.getStyleClass().add("error-message");
+        editorError.setWrapText(true);
+        UiUtils.hideError(editorError);
 
-        Runnable guardarNombre = () -> {
-            String nuevo = campoNombre.getText() == null ? "" : campoNombre.getText().trim();
-            if (nuevo.isEmpty()) {
-                UiUtils.showError(errorEditor, "El nombre no puede estar vacío.", campoNombre);
+        Runnable saveName = () -> {
+            String newName = nameField.getText() == null ? "" : nameField.getText().trim();
+            if (newName.isEmpty()) {
+                UiUtils.showError(editorError, "El nombre no puede estar vacío.", nameField);
                 return;
             }
             try {
                 String oldKey = UiUtils.normalizeKey(item.name());
-                String newKey = UiUtils.normalizeKey(nuevo);
-                if (esJuego) {
-                    GamePlatform renombrada = artworkService.renameGamePlatform(item.name(), nuevo);
-                    if (plataformasSeleccionadas.remove(oldKey) != null) {
-                        plataformasSeleccionadas.put(newKey, renombrada.getGameplatform());
+                String newKey = UiUtils.normalizeKey(newName);
+                if (isGame) {
+                    GamePlatform renamed = artworkService.renameGamePlatform(item.name(), newName);
+                    if (selectedGamePlatforms.remove(oldKey) != null) {
+                        selectedGamePlatforms.put(newKey, renamed.getGameplatform());
                     }
-                    plataformaEnEdicion = renombrada.getGameplatform();
+                    editingPlatformName = renamed.getGameplatform();
                 } else {
-                    WhereToSee renombrada = artworkService.renameWhereToSee(item.name(), nuevo);
-                    if (dondeVerSeleccionados.remove(oldKey) != null) {
-                        dondeVerSeleccionados.put(newKey, renombrada.getWhereToSee());
+                    WhereToSee renamed = artworkService.renameWhereToSee(item.name(), newName);
+                    if (selectedWhereToSee.remove(oldKey) != null) {
+                        selectedWhereToSee.put(newKey, renamed.getWhereToSee());
                     }
-                    plataformaEnEdicion = renombrada.getWhereToSee();
+                    editingPlatformName = renamed.getWhereToSee();
                 }
-                refrescarChipsTercero();
-                refrescarListaTercera();
+                refreshThirdChips();
+                refreshThirdList();
             } catch (IllegalArgumentException ex) {
-                UiUtils.showError(errorEditor, ex.getMessage(), campoNombre);
+                String oldKey = UiUtils.normalizeKey(item.name());
+                String newKey = UiUtils.normalizeKey(newName);
+                boolean nameTaken = !oldKey.equals(newKey) && getPlatformImageMap(isGame).containsKey(newKey);
+                String userMessage = nameTaken
+                        ? "Ya existe una plataforma llamada «" + newName + "»."
+                        : "No se pudo renombrar la plataforma.";
+                UiUtils.showError(editorError, userMessage, nameField);
             }
         };
-        campoNombre.setOnAction(evento -> guardarNombre.run());
-        botonGuardarNombre.setOnAction(evento -> guardarNombre.run());
+        nameField.setOnAction(event -> saveName.run());
+        saveNameButton.setOnAction(event -> saveName.run());
 
-        TextField campoUrl = new TextField();
-        campoUrl.setPromptText("https://ejemplo.com/logo.png");
-        campoUrl.setAccessibleText("URL directa del icono");
-        HBox.setHgrow(campoUrl, Priority.ALWAYS);
+        TextField urlField = new TextField();
+        urlField.setPromptText("https://ejemplo.com/logo.png");
+        urlField.setAccessibleText("URL directa del icono");
+        HBox.setHgrow(urlField, Priority.ALWAYS);
 
-        Button botonUrl = new Button("URL");
-        botonUrl.getStyleClass().add("boton-item-editar");
-        botonUrl.setMinWidth(Region.USE_PREF_SIZE);
-        botonUrl.setOnAction(evento -> {
-            String limpia = campoUrl.getText() == null ? "" : campoUrl.getText().trim();
-            if (!(limpia.startsWith("http://") || limpia.startsWith("https://"))) {
-                UiUtils.showError(errorEditor, "Introduce una URL válida (http:// o https://).", campoUrl);
+        Button urlButton = new Button("URL");
+        urlButton.getStyleClass().add("item-edit-button");
+        urlButton.setMinWidth(Region.USE_PREF_SIZE);
+        urlButton.setOnAction(event -> {
+            String trimmedUrl = urlField.getText() == null ? "" : urlField.getText().trim();
+            if (!(trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://"))) {
+                UiUtils.showError(editorError, "Introduce una URL válida (http:// o https://).", urlField);
                 return;
             }
-            UiUtils.hideError(errorEditor);
-            ejecutarTareaIcono(item.name(), "Descargando imagen de «" + item.name() + "»…",
-                    "No se pudo descargar el icono desde esa URL.", "descarga-icono-plataforma", esJuego,
+            UiUtils.hideError(editorError);
+            runIconTask(item.name(), "Descargando imagen de «" + item.name() + "»…",
+                    "No se pudo descargar el icono desde esa URL.", "platform-icon-download", isGame,
                     () -> coverSearchService.downloadToFolder(
-                            limpia, null, item.name(), LocalImageStorage.PLATFORM_ICONS_DIR));
+                            trimmedUrl, null, item.name(), LocalImageStorage.PLATFORM_ICONS_DIR));
         });
 
-        Button botonArchivo = new Button("Buscar en local");
-        botonArchivo.getStyleClass().add("boton-item-editar");
-        botonArchivo.setOnAction(evento -> {
-            File file = UiUtils.chooseImageFile(obtenerVentana(), "Elegir imagen para " + item.name());
+        Button fileButton = new Button("Buscar en local");
+        fileButton.getStyleClass().add("item-edit-button");
+        fileButton.setOnAction(event -> {
+            File file = UiUtils.chooseImageFile(getOwnerWindow(), "Elegir imagen para " + item.name());
             if (file != null) {
-                ejecutarTareaIcono(item.name(), "Copiando imagen de «" + item.name() + "»…",
-                        "No se pudo copiar la imagen de la plataforma.", "copia-icono-plataforma", esJuego,
+                runIconTask(item.name(), "Copiando imagen de «" + item.name() + "»…",
+                        "No se pudo copiar la imagen de la plataforma.", "platform-icon-copy", isGame,
                         () -> LocalImageStorage.copyToManagedFolder(file, LocalImageStorage.PLATFORM_ICONS_DIR));
             }
         });
 
-        Button botonQuitar = new Button("Quitar imagen");
-        botonQuitar.getStyleClass().addAll("boton-peligro", "boton-item-editar");
-        botonQuitar.setDisable(item.image() == null || item.image().isBlank());
-        botonQuitar.setOnAction(evento -> guardarIconoPlataforma(item.name(), null, esJuego));
+        Button removeButton = new Button("Quitar imagen");
+        removeButton.getStyleClass().addAll("danger-button", "item-edit-button");
+        removeButton.setDisable(item.image() == null || item.image().isBlank());
+        removeButton.setOnAction(event -> savePlatformIcon(item.name(), null, isGame));
 
-        HBox filaNombre = new HBox(6, campoNombre, botonGuardarNombre);
-        filaNombre.setAlignment(Pos.CENTER_LEFT);
-        HBox filaUrl = new HBox(6, campoUrl, botonUrl);
-        filaUrl.setAlignment(Pos.CENTER_LEFT);
-        HBox filaAccionesImg = new HBox(6, botonArchivo, botonQuitar);
-        filaAccionesImg.setAlignment(Pos.CENTER_LEFT);
+        HBox nameRow = new HBox(6, nameField, saveNameButton);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
+        HBox urlRow = new HBox(6, urlField, urlButton);
+        urlRow.setAlignment(Pos.CENTER_LEFT);
+        HBox imageActionsRow = new HBox(6, fileButton, removeButton);
+        imageActionsRow.setAlignment(Pos.CENTER_LEFT);
 
-        VBox cuerpo = new VBox(6, filaNombre, filaUrl, filaAccionesImg, errorEditor);
-        cuerpo.getStyleClass().add("editor-plataforma-desplegado");
-        return cuerpo;
+        VBox body = new VBox(6, nameRow, urlRow, imageActionsRow, editorError);
+        body.getStyleClass().add("expanded-platform-editor");
+        return body;
     }
 
-    private void ejecutarTareaIcono(
-            String nombre,
-            String mensajeProgreso,
-            String mensajeError,
-            String nombreHilo,
-            boolean esJuego,
-            Callable<String> accion) {
-        mostrarEstadoIcono(mensajeProgreso, false);
-        Task<String> tarea = new Task<>() {
+    private void runIconTask(
+            String name,
+            String progressMessage,
+            String errorMessage,
+            String threadName,
+            boolean isGame,
+            Callable<String> action) {
+        showIconStatus(progressMessage, false);
+        Task<String> task = new Task<>() {
             @Override
             protected String call() throws Exception {
-                return accion.call();
+                return action.call();
             }
         };
-        tarea.setOnSucceeded(evento -> {
-            guardarIconoPlataforma(nombre, tarea.getValue(), esJuego);
-            UiUtils.hideError(estadoIconoTercero);
+        task.setOnSucceeded(event -> {
+            savePlatformIcon(name, task.getValue(), isGame);
+            UiUtils.hideError(thirdIconStatusLabel);
         });
-        tarea.setOnFailed(evento -> mostrarEstadoIcono(mensajeError, true));
-        UiUtils.runDaemonTask(tarea, nombreHilo);
+        task.setOnFailed(event -> showIconStatus(errorMessage, true));
+        UiUtils.runDaemonTask(task, threadName);
     }
 
-    private void guardarIconoPlataforma(String nombre, String ruta, boolean esJuego) {
-        if (esJuego) {
-            artworkService.saveGamePlatform(nombre, ruta);
+    private void savePlatformIcon(String name, String path, boolean isGame) {
+        if (isGame) {
+            artworkService.saveGamePlatform(name, path);
         } else {
-            artworkService.saveWhereToSee(nombre, ruta);
+            artworkService.saveWhereToSee(name, path);
         }
-        refrescarChipsTercero();
-        refrescarListaTercera();
+        refreshThirdChips();
+        refreshThirdList();
     }
 
-    private void mostrarEstadoIcono(String msg, boolean esError) {
-        estadoIconoTercero.setText(msg);
-        estadoIconoTercero.getStyleClass().removeAll("texto-secundario", "mensaje-error");
-        estadoIconoTercero.getStyleClass().add(esError ? "mensaje-error" : "texto-secundario");
-        estadoIconoTercero.setVisible(true);
-        estadoIconoTercero.setManaged(true);
+    private void showIconStatus(String message, boolean isError) {
+        thirdIconStatusLabel.setText(message);
+        thirdIconStatusLabel.getStyleClass().removeAll("secondary-text", "error-message");
+        thirdIconStatusLabel.getStyleClass().add(isError ? "error-message" : "secondary-text");
+        thirdIconStatusLabel.setVisible(true);
+        thirdIconStatusLabel.setManaged(true);
     }
 
     // =========================================================================
-    // Gestión de la imagen de portada de la obra
+    // Artwork cover image handling
     // =========================================================================
 
-    private void alSeleccionarPortadaWeb(WebCoverResult resultado, Image miniatura) {
-        if (resultado == null) {
+    private void onWebCoverSelected(WebCoverResult result, Image thumbnail) {
+        if (result == null) {
             return;
         }
-        portadaWebSeleccionada = resultado;
-        miniaturaWebSeleccionada = miniatura;
-        archivoImagenSeleccionado = null;
-        errorImagen = null;
-        actualizarVistaPreviaYEstadoImagen();
+        selectedWebCover = result;
+        selectedWebThumbnail = thumbnail;
+        selectedImageFile = null;
+        imageError = null;
+        updatePreviewAndImageStatus();
     }
 
-    private void elegirImagenLocal() {
-        File seleccionado = UiUtils.chooseImageFile(obtenerVentana(), "Elegir imagen de portada");
-        if (seleccionado == null) {
+    private void chooseLocalImage() {
+        File selected = UiUtils.chooseImageFile(getOwnerWindow(), "Elegir imagen de portada");
+        if (selected == null) {
             return;
         }
-        archivoImagenSeleccionado = seleccionado;
-        portadaWebSeleccionada = null;
-        miniaturaWebSeleccionada = null;
-        errorImagen = null;
-        actualizarVistaPreviaYEstadoImagen();
+        selectedImageFile = selected;
+        selectedWebCover = null;
+        selectedWebThumbnail = null;
+        imageError = null;
+        updatePreviewAndImageStatus();
     }
 
-    private void quitarImagen() {
-        archivoImagenSeleccionado = null;
-        portadaWebSeleccionada = null;
-        miniaturaWebSeleccionada = null;
-        rutaImagenActual = null;
-        errorImagen = null;
-        actualizarVistaPreviaYEstadoImagen();
+    private void removeImage() {
+        selectedImageFile = null;
+        selectedWebCover = null;
+        selectedWebThumbnail = null;
+        currentImagePath = null;
+        imageError = null;
+        updatePreviewAndImageStatus();
     }
 
-    private void actualizarVistaPreviaYEstadoImagen() {
-        Image imagen = null;
-        String textoRuta = "Sin imagen guardada";
-        boolean hayImagen = false;
+    private void updatePreviewAndImageStatus() {
+        Image image = null;
+        String pathText = "Sin imagen guardada";
+        boolean hasImage = false;
 
-        if (archivoImagenSeleccionado != null) {
-            hayImagen = true;
-            textoRuta = archivoImagenSeleccionado.getAbsolutePath();
-            imagen = UiUtils.tryLoadImage(archivoImagenSeleccionado.toURI().toString());
-            if (imagen == null) {
-                errorImagen = "El archivo seleccionado no es una imagen válida.";
+        if (selectedImageFile != null) {
+            hasImage = true;
+            pathText = selectedImageFile.getAbsolutePath();
+            image = UiUtils.tryLoadImage(selectedImageFile.toURI().toString());
+            if (image == null) {
+                imageError = "El archivo seleccionado no es una imagen válida.";
             }
-        } else if (portadaWebSeleccionada != null) {
-            hayImagen = true;
-            textoRuta = "Pendiente de guardar en covers/ (" + portadaWebSeleccionada.source() + ")";
-            imagen = miniaturaWebSeleccionada;
-        } else if (rutaImagenActual != null && !rutaImagenActual.isBlank()) {
-            hayImagen = true;
-            String trimmed = rutaImagenActual.trim();
-            textoRuta = (trimmed.startsWith("http:") || trimmed.startsWith("https:") || trimmed.startsWith("file:"))
+        } else if (selectedWebCover != null) {
+            hasImage = true;
+            pathText = "Pendiente de guardar en covers/ (" + selectedWebCover.source() + ")";
+            image = selectedWebThumbnail;
+        } else if (currentImagePath != null && !currentImagePath.isBlank()) {
+            hasImage = true;
+            String trimmed = currentImagePath.trim();
+            pathText = (trimmed.startsWith("http:") || trimmed.startsWith("https:") || trimmed.startsWith("file:"))
                     ? trimmed
                     : Path.of(trimmed).toAbsolutePath().normalize().toString();
-            imagen = UiUtils.tryLoadImage(trimmed);
+            image = UiUtils.tryLoadImage(trimmed);
         }
 
-        imagenPreviaActual = imagen;
-        if (imagen != null) {
-            ImageView vista = new ImageView(imagen);
-            vista.setFitWidth(ANCHO_PORTADA_PREVIA);
-            vista.setFitHeight(ALTO_PORTADA_PREVIA);
-            vista.setPreserveRatio(true);
-            vista.setSmooth(true);
-            contenedorPrevia.getChildren().setAll(vista);
-            botonPreviaAmpliable.setDisable(false);
-            botonPreviaAmpliable.setTooltip(new Tooltip("Ver portada ampliada"));
+        currentPreviewImage = image;
+        if (image != null) {
+            ImageView view = new ImageView(image);
+            view.setFitWidth(PREVIEW_COVER_WIDTH);
+            view.setFitHeight(PREVIEW_COVER_HEIGHT);
+            view.setPreserveRatio(true);
+            view.setSmooth(true);
+            previewContainer.getChildren().setAll(view);
+            zoomablePreviewButton.setDisable(false);
+            zoomablePreviewButton.setTooltip(new Tooltip("Ver portada ampliada"));
         } else {
-            Label vacia = new Label(hayImagen ? "Sin vista previa" : "Sin imagen");
-            vacia.getStyleClass().add("texto-atenuado");
-            contenedorPrevia.getChildren().setAll(vacia);
-            botonPreviaAmpliable.setDisable(true);
-            botonPreviaAmpliable.setTooltip(null);
+            Label empty = new Label(hasImage ? "Sin vista previa" : "Sin imagen");
+            empty.getStyleClass().add("muted-text");
+            previewContainer.getChildren().setAll(empty);
+            zoomablePreviewButton.setDisable(true);
+            zoomablePreviewButton.setTooltip(null);
         }
 
-        etiquetaRutaImagen.setText(textoRuta);
-        etiquetaRutaImagen.setTooltip(hayImagen ? new Tooltip(textoRuta) : null);
-        botonQuitarImagen.setDisable(copiaEnCurso || !hayImagen);
+        imagePathLabel.setText(pathText);
+        imagePathLabel.setTooltip(hasImage ? new Tooltip(pathText) : null);
+        removeImageButton.setDisable(copyInProgress || !hasImage);
 
-        etiquetaEstadoImagen.getStyleClass().removeAll("estado-imagen-ok", "texto-atenuado", "mensaje-error");
-        if (errorImagen != null && !errorImagen.isBlank()) {
-            etiquetaEstadoImagen.setText(errorImagen);
-            etiquetaEstadoImagen.getStyleClass().add("mensaje-error");
-        } else if (hayImagen) {
-            etiquetaEstadoImagen.setText("✓ Imagen insertada");
-            etiquetaEstadoImagen.getStyleClass().add("estado-imagen-ok");
+        imageStatusLabel.getStyleClass().removeAll("image-status-ok", "muted-text", "error-message");
+        if (imageError != null && !imageError.isBlank()) {
+            imageStatusLabel.setText(imageError);
+            imageStatusLabel.getStyleClass().add("error-message");
+        } else if (hasImage) {
+            imageStatusLabel.setText("✓ Imagen insertada");
+            imageStatusLabel.getStyleClass().add("image-status-ok");
         } else {
-            etiquetaEstadoImagen.setText("Inserte una imagen en el visor de la izquierda");
-            etiquetaEstadoImagen.getStyleClass().add("texto-atenuado");
+            imageStatusLabel.setText("Inserte una imagen en el visor de la izquierda");
+            imageStatusLabel.getStyleClass().add("muted-text");
         }
     }
 
     // =========================================================================
-    // Validación y guardado
+    // Validation and persistence
     // =========================================================================
 
-    private void guardar() {
-        UiUtils.hideError(etiquetaError);
-        String titulo = campoTitulo.getText();
-        if (titulo == null || titulo.isBlank()) {
-            UiUtils.showError(etiquetaError, "El título es obligatorio.", campoTitulo);
+    private void save() {
+        UiUtils.hideError(errorLabel);
+        String title = titleField.getText();
+        if (title == null || title.isBlank()) {
+            UiUtils.showError(errorLabel, "El título es obligatorio.", titleField);
             return;
         }
 
-        ArtworkType tipo = selectorTipo.getValue();
-        Integer duracion = null;
-        Integer temporadas = null;
-        Integer episodios = null;
-        Integer paginas = null;
-        Integer capitulos = null;
+        ArtworkType type = typeSelector.getValue();
+        Integer duration = null;
+        Integer seasons = null;
+        Integer episodes = null;
+        Integer pages = null;
+        Integer chapters = null;
 
-        switch (tipo) {
+        switch (type) {
             case FILM, VIDEOGAME -> {
-                Optional<Integer> d = leerEnteroPositivo(campoDuracion,
+                Optional<Integer> d = readPositiveInteger(durationField,
                         "La duración debe ser un número entero positivo.");
                 if (d == null) {
                     return;
                 }
-                duracion = d.orElse(null);
+                duration = d.orElse(null);
             }
             case SERIE -> {
-                Optional<Integer> d = leerEnteroPositivo(campoDuracion,
+                Optional<Integer> d = readPositiveInteger(durationField,
                         "La duración debe ser un número entero positivo.");
-                Optional<Integer> t = d == null ? null : leerEnteroPositivo(campoTemporadas,
+                Optional<Integer> s = d == null ? null : readPositiveInteger(seasonsField,
                         "El número de temporadas debe ser un número entero positivo.");
-                Optional<Integer> e = t == null ? null : leerEnteroPositivo(campoEpisodios,
+                Optional<Integer> e = s == null ? null : readPositiveInteger(episodesField,
                         "El número de episodios debe ser un número entero positivo.");
                 if (e == null) {
                     return;
                 }
-                duracion = d.orElse(null);
-                temporadas = t.orElse(null);
-                episodios = e.orElse(null);
+                duration = d.orElse(null);
+                seasons = s.orElse(null);
+                episodes = e.orElse(null);
             }
             case BOOK -> {
-                Optional<Integer> p = leerEnteroPositivo(campoPaginas,
+                Optional<Integer> p = readPositiveInteger(pagesField,
                         "El número de páginas debe ser un número entero positivo.");
-                Optional<Integer> c = p == null ? null : leerEnteroPositivo(campoCapitulos,
+                Optional<Integer> c = p == null ? null : readPositiveInteger(chaptersField,
                         "El número de capítulos debe ser un número entero positivo.");
                 if (c == null) {
                     return;
                 }
-                paginas = p.orElse(null);
-                capitulos = c.orElse(null);
+                pages = p.orElse(null);
+                chapters = c.orElse(null);
             }
         }
 
         ArtworkDraft draft = new ArtworkDraft(
-                tipo,
-                titulo.trim(),
-                artworkService.resolveCategories(new ArrayList<>(categoriasSeleccionadas.values())),
-                artworkService.resolveFranchises(new ArrayList<>(franquiciasSeleccionadas.values())),
-                duracion, temporadas, episodios, paginas, capitulos,
-                tipo == ArtworkType.BOOK ? new ArrayList<>(formatosSeleccionados) : List.of(),
-                (tipo == ArtworkType.FILM || tipo == ArtworkType.SERIE)
-                        ? artworkService.resolveWhereToSee(new ArrayList<>(dondeVerSeleccionados.values()))
+                type,
+                title.trim(),
+                artworkService.resolveCategories(new ArrayList<>(selectedCategories.values())),
+                artworkService.resolveFranchises(new ArrayList<>(selectedFranchises.values())),
+                duration, seasons, episodes, pages, chapters,
+                type == ArtworkType.BOOK ? new ArrayList<>(selectedBookFormats) : List.of(),
+                (type == ArtworkType.FILM || type == ArtworkType.SERIE)
+                        ? artworkService.resolveWhereToSee(new ArrayList<>(selectedWhereToSee.values()))
                         : List.of(),
-                tipo == ArtworkType.VIDEOGAME
-                        ? artworkService.resolveGamePlatforms(new ArrayList<>(plataformasSeleccionadas.values()))
+                type == ArtworkType.VIDEOGAME
+                        ? artworkService.resolveGamePlatforms(new ArrayList<>(selectedGamePlatforms.values()))
                         : List.of());
 
-        if (archivoImagenSeleccionado != null) {
-            File origen = archivoImagenSeleccionado;
-            guardarConImagenAsync(
-                    () -> LocalImageStorage.copyToManagedFolder(origen, LocalImageStorage.COVERS_DIR),
-                    "copia-portada",
+        if (selectedImageFile != null) {
+            File source = selectedImageFile;
+            saveWithImageAsync(
+                    () -> LocalImageStorage.copyToManagedFolder(source, LocalImageStorage.COVERS_DIR),
+                    "cover-copy",
                     "No se pudo copiar la imagen seleccionada.",
                     draft);
-        } else if (portadaWebSeleccionada != null) {
-            WebCoverResult web = portadaWebSeleccionada;
-            guardarConImagenAsync(
-                    () -> coverSearchService.downloadToCovers(web.fullUrl(), web.fallbackUrl(), draft.titulo()),
-                    "descarga-portada",
+        } else if (selectedWebCover != null) {
+            WebCoverResult web = selectedWebCover;
+            saveWithImageAsync(
+                    () -> coverSearchService.downloadToCovers(web.fullUrl(), web.fallbackUrl(), draft.title()),
+                    "cover-download",
                     "No se pudo descargar la portada de internet.",
                     draft);
         } else {
-            persistirObra(draft, rutaImagenActual);
+            persistArtwork(draft, currentImagePath);
         }
     }
 
-    private void guardarConImagenAsync(
-            Callable<String> accionImagen,
-            String nombreHilo,
-            String mensajeError,
+    private void saveWithImageAsync(
+            Callable<String> imageAction,
+            String threadName,
+            String errorMessage,
             ArtworkDraft draft) {
-        establecerCopiaEnCurso(true);
-        Task<String> tarea = new Task<>() {
+        setCopyInProgress(true);
+        Task<String> task = new Task<>() {
             @Override
             protected String call() throws Exception {
-                return accionImagen.call();
+                return imageAction.call();
             }
         };
-        tarea.setOnSucceeded(evento -> {
-            establecerCopiaEnCurso(false);
-            errorImagen = null;
-            persistirObra(draft, tarea.getValue());
+        task.setOnSucceeded(event -> {
+            setCopyInProgress(false);
+            imageError = null;
+            persistArtwork(draft, task.getValue());
         });
-        tarea.setOnFailed(evento -> {
-            establecerCopiaEnCurso(false);
-            errorImagen = mensajeError;
-            actualizarVistaPreviaYEstadoImagen();
+        task.setOnFailed(event -> {
+            setCopyInProgress(false);
+            imageError = errorMessage;
+            updatePreviewAndImageStatus();
         });
-        UiUtils.runDaemonTask(tarea, nombreHilo);
+        UiUtils.runDaemonTask(task, threadName);
     }
 
-    private void persistirObra(ArtworkDraft draft, String rutaImagen) {
-        Integer id = obraExistente != null ? obraExistente.getArtworkId() : null;
-        Float duracionFloat = draft.duracion() != null ? draft.duracion().floatValue() : null;
-        Artwork obra = switch (draft.tipo()) {
-            case FILM -> new Film(id, draft.titulo(), rutaImagen, draft.categorias(), draft.franquicias(),
-                    duracionFloat, draft.dondeVer());
-            case SERIE -> new Serie(id, draft.titulo(), rutaImagen, draft.categorias(), draft.franquicias(),
-                    duracionFloat, draft.dondeVer(), draft.temporadas(), draft.episodios());
-            case VIDEOGAME -> new Videogame(id, draft.titulo(), rutaImagen, draft.categorias(), draft.franquicias(),
-                    duracionFloat, draft.plataformasJuego());
-            case BOOK -> new Book(id, draft.titulo(), rutaImagen, draft.categorias(), draft.franquicias(),
-                    draft.paginas(), draft.capitulos(), draft.formatos());
+    private void persistArtwork(ArtworkDraft draft, String imagePath) {
+        Integer id = existingArtwork != null ? existingArtwork.getArtworkId() : null;
+        Float durationFloat = draft.duration() != null ? draft.duration().floatValue() : null;
+        Artwork artwork = switch (draft.type()) {
+            case FILM -> new Film(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
+                    durationFloat, draft.whereToSee());
+            case SERIE -> new Serie(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
+                    durationFloat, draft.whereToSee(), draft.seasons(), draft.episodes());
+            case VIDEOGAME -> new Videogame(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
+                    durationFloat, draft.gamePlatforms());
+            case BOOK -> new Book(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
+                    draft.pages(), draft.chapters(), draft.formats());
         };
-        panelBusquedaWeb.cancelar();
-        alGuardar.accept(artworkService.save(obra));
+        webSearchPane.cancel();
+        onSave.accept(artworkService.save(artwork));
     }
 
     // =========================================================================
-    // Utilidades internas
+    // Internal helpers
     // =========================================================================
 
-    private List<PlatformBadge.Item> cargarPlataformas(boolean esJuego) {
-        if (esJuego) {
+    private List<PlatformBadge.Item> loadPlatforms(boolean isGame) {
+        if (isGame) {
             return artworkService.listGamePlatforms().stream()
                     .map(p -> new PlatformBadge.Item(p.getGameplatform(), p.getImage()))
                     .toList();
@@ -1334,50 +1340,50 @@ public class ArtworkFormView extends StackPane {
                 .toList();
     }
 
-    private Map<String, String> obtenerMapaImagenes(boolean esJuego) {
+    private Map<String, String> getPlatformImageMap(boolean isGame) {
         Map<String, String> map = new LinkedHashMap<>();
-        for (PlatformBadge.Item item : cargarPlataformas(esJuego)) {
+        for (PlatformBadge.Item item : loadPlatforms(isGame)) {
             map.put(UiUtils.normalizeKey(item.name()), item.image());
         }
         return map;
     }
 
-    private Optional<Integer> leerEnteroPositivo(TextField campo, String mensajeError) {
-        String raw = campo.getText();
+    private Optional<Integer> readPositiveInteger(TextField field, String errorMessage) {
+        String raw = field.getText();
         if (raw == null || raw.isBlank()) {
             return Optional.empty();
         }
         try {
-            int valor = Integer.parseInt(raw.trim());
-            if (valor <= 0) {
-                UiUtils.showError(etiquetaError, mensajeError, campo);
+            int value = Integer.parseInt(raw.trim());
+            if (value <= 0) {
+                UiUtils.showError(errorLabel, errorMessage, field);
                 return null;
             }
-            return Optional.of(valor);
+            return Optional.of(value);
         } catch (NumberFormatException ex) {
-            UiUtils.showError(etiquetaError, mensajeError, campo);
+            UiUtils.showError(errorLabel, errorMessage, field);
             return null;
         }
     }
 
-    private void establecerCopiaEnCurso(boolean enCurso) {
-        copiaEnCurso = enCurso;
-        botonGuardar.setDisable(enCurso);
-        botonCancelar.setDisable(enCurso);
-        botonVolver.setDisable(enCurso);
-        botonBuscarWeb.setDisable(enCurso);
-        botonElegirLocal.setDisable(enCurso);
-        actualizarVistaPreviaYEstadoImagen();
+    private void setCopyInProgress(boolean inProgress) {
+        copyInProgress = inProgress;
+        saveButton.setDisable(inProgress);
+        cancelButton.setDisable(inProgress);
+        backButton.setDisable(inProgress);
+        webSearchButton.setDisable(inProgress);
+        localFileButton.setDisable(inProgress);
+        updatePreviewAndImageStatus();
     }
 
-    private void cancelarSiPermitido() {
-        if (!copiaEnCurso) {
-            panelBusquedaWeb.cancelar();
-            alVolver.run();
+    private void cancelIfAllowed() {
+        if (!copyInProgress) {
+            webSearchPane.cancel();
+            onBack.run();
         }
     }
 
-    private Window obtenerVentana() {
+    private Window getOwnerWindow() {
         return getScene() != null ? getScene().getWindow() : null;
     }
 }

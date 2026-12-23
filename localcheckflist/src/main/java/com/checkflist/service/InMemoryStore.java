@@ -27,9 +27,8 @@ import com.checkflist.model.Videogame;
 import com.checkflist.model.WhereToSee;
 
 /**
- * Almacén provisional en memoria compartido entre {@link ArtworkService} y
- * {@link ReviewService} mientras no se conecten los servicios definitivos a
- * SQLite.
+ * Provisional in-memory store shared between {@link ArtworkService} and
+ * {@link ReviewService} until the final services are connected to SQLite.
  */
 public final class InMemoryStore {
 
@@ -48,11 +47,11 @@ public final class InMemoryStore {
     private int nextGamePlatformId = 1;
     private long nextCreationOrder = 1;
 
-    /** Crea un almacén vacío. */
+    /** Creates an empty store. */
     public InMemoryStore() {
     }
 
-    /** Crea un almacén precargado con datos de prueba representativos. */
+    /** Creates a store preloaded with representative Spanish sample data. */
     public static InMemoryStore withSampleData() {
         InMemoryStore store = new InMemoryStore();
         ArtworkService artworks = new ArtworkService(store);
@@ -69,7 +68,7 @@ public final class InMemoryStore {
             store.getOrCreateGamePlatform(platform);
         }
 
-        // Películas
+        // Films
         Artwork chihiro = artworks.save(new Film(
                 null, "El viaje de Chihiro", null,
                 artworks.resolveCategories("Animación, Fantasía"),
@@ -120,7 +119,7 @@ public final class InMemoryStore {
                 List.of(), 60f, artworks.resolveWhereToSee("Max"), 1, 5));
         reviews.create(chernobyl.getArtworkId(), ReviewState.PENDING, "", "", null, "");
 
-        // Videojuegos
+        // Videogames
         Artwork hollowKnight = artworks.save(new Videogame(
                 null, "Hollow Knight", null,
                 artworks.resolveCategories("Metroidvania, Acción"),
@@ -143,7 +142,7 @@ public final class InMemoryStore {
                 List.of(), 1800f, artworks.resolveGamePlatforms("Steam, Steam Deck")));
         reviews.create(discoElysium.getArtworkId(), ReviewState.PENDING, "", "", null, "");
 
-        // Libros
+        // Books
         Artwork duneBook = artworks.save(new Book(
                 null, "Dune", null,
                 artworks.resolveCategories("Ciencia ficción, Clásico"),
@@ -399,14 +398,14 @@ public final class InMemoryStore {
         String cleanNew = newName == null ? "" : newName.trim();
         String newKey = normalizeKey(cleanNew);
         if (oldKey.isEmpty() || newKey.isEmpty()) {
-            throw new IllegalArgumentException("El nombre de la plataforma no puede estar vacío.");
+            throw new IllegalArgumentException("Platform name cannot be blank.");
         }
         T existing = map.get(oldKey);
         if (existing == null) {
-            throw new IllegalArgumentException("No existe la plataforma «" + oldName + "».");
+            throw new IllegalArgumentException("Platform does not exist: " + oldName);
         }
         if (!oldKey.equals(newKey) && map.containsKey(newKey)) {
-            throw new IllegalArgumentException("Ya existe una plataforma llamada «" + cleanNew + "».");
+            throw new IllegalArgumentException("A platform already exists with name: " + cleanNew);
         }
         map.remove(oldKey);
         nameSetter.accept(existing, cleanNew);
