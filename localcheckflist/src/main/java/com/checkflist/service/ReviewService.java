@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 
 /**

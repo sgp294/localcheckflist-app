@@ -254,12 +254,15 @@ public class GamePlatformDAO {
     }
 
     /**
-     * Updates a game platform's name and image.
+     * Updates a game platform's name and image. Renames are checked
+     * case-insensitively against other platforms; a {@code null} or blank image
+     * explicitly clears the stored image path.
      *
      * @param platform the platform with the updated name and image
      * @return {@code true} if a platform with that ID was updated
      * @throws SQLException if a database error occurs
-     * @throws IllegalArgumentException if the platform or its name is null or blank
+     * @throws IllegalArgumentException if the platform or its name is null or blank,
+     *         or another platform already uses the name (ignoring case)
      */
     public boolean update(GamePlatform platform) throws SQLException {
         if (platform == null) {
@@ -269,13 +272,29 @@ public class GamePlatformDAO {
             throw new IllegalArgumentException("The platform name cannot be null or blank");
         }
 
+        String cleanName = platform.getGameplatform().trim();
         String sql = "UPDATE gamePlatform SET name = ?, image = ? WHERE gamePlatform_id = ?";
-        try (Connection conn = Database.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, platform.getGameplatform().trim());
-            ps.setString(2, normalizeImage(platform.getImage()));
-            ps.setInt(3, platform.getGamePlatformId());
-            return ps.executeUpdate() > 0;
+        try (Connection conn = Database.getConnection()) {
+            if (existsOtherWithName(conn, cleanName, platform.getGamePlatformId())) {
+                throw new IllegalArgumentException("A platform already exists with name: " + cleanName);
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, cleanName);
+                ps.setString(2, normalizeImage(platform.getImage()));
+                ps.setInt(3, platform.getGamePlatformId());
+                return ps.executeUpdate() > 0;
+            }
+        }
+    }
+
+    private boolean existsOtherWithName(Connection conn, String name, int excludedId) throws SQLException {
+        String sql = "SELECT 1 FROM gamePlatform WHERE name = ? COLLATE NOCASE AND gamePlatform_id <> ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            ps.setInt(2, excludedId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
         }
     }
 

@@ -6,236 +6,156 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
+import java.util.regex.Pattern;
 
-import com.checkflist.model.Artwork;
-import com.checkflist.model.Review;
+import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 
 /**
- * Provides data access operations for reviews.
+ * Provides data access operations for the {@code Review} table.
  *
- * <p>Methods without a {@link Connection} open and close their own connection.
- * Overloads that accept a connection use the caller-provided connection and do
- * not commit or roll back its transaction.</p>
+ * <p>Supports multiple consumption records per artwork with partial text dates
+ * ({@code YYYY-MM-DD}, {@code YYYY-MM}, {@code YYYY}, or empty, stored as SQL
+ * {@code NULL} when empty). The {@code review_id} column acts as the record's
+ * creation order. Each method opens and closes its own connection.</p>
  */
 public class ReviewDAO {
 
-    private final ArtworkDAO artworkDAO = new ArtworkDAO();
+    private static final String COLUMNS =
+            "review_id, artwork_id, rating, review, state, beginDate, endDate";
+    private static final Pattern PARTIAL_DATE_PATTERN =
+            Pattern.compile("\\d{4}(-\\d{2}(-\\d{2})?)?");
 
     /**
-     * Retrieves all reviews, including their associated artworks.
+     * Retrieves all review records ordered by creation order ({@code review_id}).
      *
-     * @return all reviews
+     * @return all review records
      * @throws SQLException if a database error occurs
      */
-    public List<Review> findAll() throws SQLException {
-        try (Connection conn = Database.getConnection()) {
-            return findAll(conn);
-        }
-    }
-
-    /**
-     * Retrieves all reviews using the provided connection.
-     *
-     * @param conn the connection to use
-     * @return all reviews
-     * @throws SQLException if a database error occurs
-     */
-    public List<Review> findAll(Connection conn) throws SQLException {
-        List<Integer> ids = new ArrayList<>();
-        String sql = "SELECT review_id FROM Review ORDER BY review_id";
-        try (PreparedStatement ps = conn.prepareStatement(sql);
+    public List<ReviewRecord> findAll() throws SQLException {
+        String sql = "SELECT " + COLUMNS + " FROM Review ORDER BY review_id";
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
+            List<ReviewRecord> records = new ArrayList<>();
             while (rs.next()) {
-                ids.add(rs.getInt("review_id"));
+                records.add(mapRow(rs));
             }
-        }
-
-        List<Review> reviews = new ArrayList<>(ids.size());
-        for (int id : ids) {
-            reviews.add(findById(conn, id));
-        }
-        return reviews;
-    }
-
-    /**
-     * Finds a review by its ID.
-     *
-     * @param id the review ID
-     * @return the review, or {@code null} if it does not exist
-     * @throws SQLException if a database error occurs
-     */
-    public Review findById(int id) throws SQLException {
-        try (Connection conn = Database.getConnection()) {
-            return findById(conn, id);
+            return records;
         }
     }
 
     /**
-     * Finds a review by its ID using the provided connection.
+     * Finds a review record by its ID.
      *
-     * @param conn the connection to use
      * @param id the review ID
-     * @return the review, or {@code null} if it does not exist
+     * @return the review record, or {@code null} if it does not exist
      * @throws SQLException if a database error occurs
      */
-    public Review findById(Connection conn, int id) throws SQLException {
-        String sql = "SELECT review_id, artwork_id, rating, review, state, beginDate, endDate "
-                + "FROM Review WHERE review_id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+    public ReviewRecord findById(int id) throws SQLException {
+        String sql = "SELECT " + COLUMNS + " FROM Review WHERE review_id = ?";
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? mapReview(conn, rs) : null;
+                return rs.next() ? mapRow(rs) : null;
             }
         }
     }
 
     /**
-     * Finds the review associated with an artwork.
+     * Retrieves all review records for an artwork ordered newest to oldest
+     * by creation order ({@code review_id DESC}).
      *
      * @param artworkId the artwork ID
-     * @return the review, or {@code null} if the artwork has no review
+     * @return all review records associated with the artwork
      * @throws SQLException if a database error occurs
      */
-    public Review findByArtworkId(int artworkId) throws SQLException {
-        try (Connection conn = Database.getConnection()) {
-            return findByArtworkId(conn, artworkId);
-        }
-    }
-
-    /**
-     * Finds the review associated with an artwork using the provided connection.
-     *
-     * @param conn the connection to use
-     * @param artworkId the artwork ID
-     * @return the review, or {@code null} if the artwork has no review
-     * @throws SQLException if a database error occurs
-     */
-    public Review findByArtworkId(Connection conn, int artworkId) throws SQLException {
-        String sql = "SELECT review_id, artwork_id, rating, review, state, beginDate, endDate "
-                + "FROM Review WHERE artwork_id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+    public List<ReviewRecord> findAllByArtworkId(int artworkId) throws SQLException {
+        String sql = "SELECT " + COLUMNS + " FROM Review WHERE artwork_id = ? ORDER BY review_id DESC";
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, artworkId);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? mapReview(conn, rs) : null;
+                List<ReviewRecord> records = new ArrayList<>();
+                while (rs.next()) {
+                    records.add(mapRow(rs));
+                }
+                return records;
             }
         }
     }
 
     /**
-     * Inserts a review and returns it with its generated ID.
+     * Inserts a review record and returns it with its generated ID (also used
+     * as {@code creationOrder}). The input record's {@code id} and
+     * {@code creationOrder} are ignored.
      *
-     * @param review the review to insert
-     * @return the inserted review
+     * @param record the record to insert
+     * @return the inserted record
      * @throws SQLException if a database error occurs
-     * @throws IllegalArgumentException if the review or its required data is invalid
+     * @throws IllegalArgumentException if the record or its fields are invalid
      */
-    public Review insert(Review review) throws SQLException {
-        try (Connection conn = Database.getConnection()) {
-            return insert(conn, review);
-        }
-    }
-
-    /**
-     * Inserts a review using the provided connection and returns it with its
-     * generated ID.
-     *
-     * @param conn the connection to use
-     * @param review the review to insert
-     * @return the inserted review
-     * @throws SQLException if a database error occurs
-     * @throws IllegalArgumentException if the review or its required data is invalid
-     */
-    public Review insert(Connection conn, Review review) throws SQLException {
-        validateReview(review);
+    public ReviewRecord insert(ReviewRecord record) throws SQLException {
+        validate(record);
         String sql = "INSERT INTO Review (artwork_id, rating, review, state, beginDate, endDate) "
                 + "VALUES (?, ?, ?, ?, ?, ?)";
-        try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            bindReview(ps, review);
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
+            bind(ps, record);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (!keys.next()) {
                     throw new SQLException("Could not retrieve the generated review ID");
                 }
-                return new Review(keys.getInt(1), review.getRating(), review.getReview(),
-                        review.getState(), review.getBeginDate(), review.getEndDate(),
-                        review.getAssociatedArtwork());
+                int id = keys.getInt(1);
+                return new ReviewRecord(id, record.artworkId(), record.state(),
+                        record.beginDate(), record.endDate(), record.rating(),
+                        record.review(), id);
             }
         }
     }
 
     /**
-     * Updates a review.
+     * Updates an existing review record.
      *
-     * @param review the review with updated data
-     * @return {@code true} if a review with that ID was updated
+     * @param record the record with updated data
+     * @return {@code true} if a record with that ID was updated
      * @throws SQLException if a database error occurs
-     * @throws IllegalArgumentException if the review or its required data is invalid
+     * @throws IllegalArgumentException if the record or its fields are invalid
      */
-    public boolean update(Review review) throws SQLException {
-        try (Connection conn = Database.getConnection()) {
-            return update(conn, review);
-        }
-    }
-
-    /**
-     * Updates a review using the provided connection.
-     *
-     * @param conn the connection to use
-     * @param review the review with updated data
-     * @return {@code true} if a review with that ID was updated
-     * @throws SQLException if a database error occurs
-     * @throws IllegalArgumentException if the review or its required data is invalid
-     */
-    public boolean update(Connection conn, Review review) throws SQLException {
-        validateReview(review);
+    public boolean update(ReviewRecord record) throws SQLException {
+        validate(record);
         String sql = "UPDATE Review SET artwork_id = ?, rating = ?, review = ?, state = ?, "
                 + "beginDate = ?, endDate = ? WHERE review_id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            bindReview(ps, review);
-            ps.setInt(7, review.getReviewId());
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            bind(ps, record);
+            ps.setInt(7, record.id());
             return ps.executeUpdate() > 0;
         }
     }
 
     /**
-     * Deletes a review.
+     * Deletes a review record.
      *
      * @param id the review ID
-     * @return {@code true} if a review with that ID was deleted
+     * @return {@code true} if a record with that ID was deleted
      * @throws SQLException if a database error occurs
      */
     public boolean delete(int id) throws SQLException {
-        try (Connection conn = Database.getConnection()) {
-            return delete(conn, id);
-        }
-    }
-
-    /**
-     * Deletes a review using the provided connection.
-     *
-     * @param conn the connection to use
-     * @param id the review ID
-     * @return {@code true} if a review with that ID was deleted
-     * @throws SQLException if a database error occurs
-     */
-    public boolean delete(Connection conn, int id) throws SQLException {
         String sql = "DELETE FROM Review WHERE review_id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             return ps.executeUpdate() > 0;
         }
     }
 
-    /** Maps a result row to a review and loads its associated artwork. */
-    private Review mapReview(Connection conn, ResultSet rs) throws SQLException {
+    private ReviewRecord mapRow(ResultSet rs) throws SQLException {
+        int id = rs.getInt("review_id");
         int ratingValue = rs.getInt("rating");
         Integer rating = rs.wasNull() ? null : ratingValue;
         ReviewState state;
@@ -244,70 +164,55 @@ public class ReviewDAO {
         } catch (IllegalArgumentException e) {
             throw new SQLException("Unsupported review state in the database", e);
         }
-
-        Artwork artwork = artworkDAO.findById(conn, rs.getInt("artwork_id"));
-        if (artwork == null) {
-            throw new SQLException("Review references an artwork that does not exist");
-        }
-        return new Review(rs.getInt("review_id"), rating, rs.getString("review"), state,
-                parseDate(rs.getString("beginDate")), parseDate(rs.getString("endDate")), artwork);
+        return new ReviewRecord(
+                id,
+                rs.getInt("artwork_id"),
+                state,
+                rs.getString("beginDate"),
+                rs.getString("endDate"),
+                rating,
+                rs.getString("review"),
+                id);
     }
 
-    /** Binds a review's fields to an insert or update statement. */
-    private void bindReview(PreparedStatement ps, Review review) throws SQLException {
-        ps.setInt(1, review.getAssociatedArtwork().getArtworkId());
-        if (review.getRating() == null) {
+    private void bind(PreparedStatement ps, ReviewRecord record) throws SQLException {
+        ps.setInt(1, record.artworkId());
+        if (record.rating() == null) {
             ps.setNull(2, Types.INTEGER);
         } else {
-            ps.setInt(2, review.getRating());
+            ps.setInt(2, record.rating());
         }
-        ps.setString(3, review.getReview());
-        ps.setString(4, review.getState().name());
-        setDate(ps, 5, review.getBeginDate());
-        setDate(ps, 6, review.getEndDate());
+        ps.setString(3, nullIfBlank(record.review()));
+        ps.setString(4, record.state().name());
+        ps.setString(5, nullIfBlank(record.beginDate()));
+        ps.setString(6, nullIfBlank(record.endDate()));
     }
 
-    /** Validates the fields required to persist a review. */
-    private void validateReview(Review review) {
-        if (review == null) {
+    private void validate(ReviewRecord record) {
+        if (record == null) {
             throw new IllegalArgumentException("Review cannot be null");
         }
-        if (review.getState() == null) {
-            throw new IllegalArgumentException("Review state cannot be null");
-        }
-        if (review.getAssociatedArtwork() == null
-                || review.getAssociatedArtwork().getArtworkId() == null) {
+        if (record.artworkId() <= 0) {
             throw new IllegalArgumentException("Review must reference a saved artwork");
         }
-        Integer rating = review.getRating();
+        Integer rating = record.rating();
         if (rating != null && (rating < 1 || rating > 10)) {
             throw new IllegalArgumentException("Review rating must be between 1 and 10");
         }
+        validatePartialDate(record.beginDate());
+        validatePartialDate(record.endDate());
     }
 
-    /** Stores a date as an ISO-8601 string, or SQL {@code NULL}. */
-    private void setDate(PreparedStatement ps, int index, Date date) throws SQLException {
-        if (date == null) {
-            ps.setNull(index, Types.VARCHAR);
-        } else {
-            ps.setString(index, Instant.ofEpochMilli(date.getTime()).toString());
+    private void validatePartialDate(String value) {
+        if (value != null && !value.isEmpty() && !PARTIAL_DATE_PATTERN.matcher(value).matches()) {
+            throw new IllegalArgumentException("Invalid partial date: " + value);
         }
     }
 
-    /** Parses an ISO-8601 timestamp or date from the database. */
-    private Date parseDate(String value) throws SQLException {
-        if (value == null) {
+    private String nullIfBlank(String value) {
+        if (value == null || value.isBlank()) {
             return null;
         }
-        try {
-            return Date.from(Instant.parse(value));
-        } catch (DateTimeParseException instantError) {
-            try {
-                return Date.from(LocalDate.parse(value).atStartOfDay(ZoneId.systemDefault()).toInstant());
-            } catch (DateTimeParseException dateError) {
-                dateError.addSuppressed(instantError);
-                throw new SQLException("Invalid review date in the database: " + value, dateError);
-            }
-        }
+        return value;
     }
 }

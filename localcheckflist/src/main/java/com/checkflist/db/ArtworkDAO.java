@@ -256,6 +256,34 @@ public class ArtworkDAO {
         }
     }
 
+    /**
+     * Checks whether the given exact image path is still referenced by any
+     * artwork, game platform, or viewing service without loading full entities.
+     *
+     * @param imagePath the image path to check
+     * @return {@code true} if at least one row references the path
+     * @throws SQLException if a database error occurs
+     */
+    public boolean isImageReferenced(String imagePath) throws SQLException {
+        if (imagePath == null || imagePath.isBlank()) {
+            return false;
+        }
+        String cleanPath = imagePath.trim();
+        String sql = "SELECT EXISTS ("
+                + "SELECT 1 FROM artwork WHERE image = ? "
+                + "UNION ALL SELECT 1 FROM gamePlatform WHERE image = ? "
+                + "UNION ALL SELECT 1 FROM whereToSee WHERE image = ?)";
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, cleanPath);
+            ps.setString(2, cleanPath);
+            ps.setString(3, cleanPath);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getInt(1) == 1;
+            }
+        }
+    }
+
     /** Loads the categories associated with an artwork. */
     private List<Category> findCategories(Connection conn, int artworkId) throws SQLException {
         String sql = "SELECT c.category_id, c.name FROM category c "

@@ -21,6 +21,7 @@ import com.checkflist.model.Category;
 import com.checkflist.model.Film;
 import com.checkflist.model.Franchise;
 import com.checkflist.model.GamePlatform;
+import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 import com.checkflist.model.Serie;
 import com.checkflist.model.Videogame;

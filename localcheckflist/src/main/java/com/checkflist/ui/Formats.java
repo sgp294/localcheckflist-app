@@ -11,10 +11,10 @@ import com.checkflist.model.ArtworkType;
 import com.checkflist.model.Book;
 import com.checkflist.model.BookFormat;
 import com.checkflist.model.Film;
+import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 import com.checkflist.model.Serie;
 import com.checkflist.model.Videogame;
-import com.checkflist.service.ReviewRecord;
 
 /**
  * Spanish display-formatting utilities for partial dates, counts, artwork

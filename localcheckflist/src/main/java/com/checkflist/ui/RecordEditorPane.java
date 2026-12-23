@@ -3,8 +3,8 @@ package com.checkflist.ui;
 import java.time.LocalDate;
 import java.util.Optional;
 
+import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
-import com.checkflist.service.ReviewRecord;
 
 import javafx.geometry.Pos;
 import javafx.scene.Node;

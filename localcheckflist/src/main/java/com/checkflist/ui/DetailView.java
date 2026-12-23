@@ -10,10 +10,10 @@ import com.checkflist.model.AudioVisual;
 import com.checkflist.model.Book;
 import com.checkflist.model.Category;
 import com.checkflist.model.Franchise;
+import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 import com.checkflist.model.Videogame;
 import com.checkflist.service.ArtworkService;
-import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Insets;

@@ -254,12 +254,15 @@ public class WhereToSeeDAO {
     }
 
     /**
-     * Updates a viewing service's name and image.
+     * Updates a viewing service's name and image. Renames are checked
+     * case-insensitively against other services; a {@code null} or blank image
+     * explicitly clears the stored image path.
      *
      * @param location the viewing service with the updated name and image
      * @return {@code true} if a viewing service with that ID was updated
      * @throws SQLException if a database error occurs
-     * @throws IllegalArgumentException if the service or its name is null or blank
+     * @throws IllegalArgumentException if the service or its name is null or blank,
+     *         or another viewing service already uses the name (ignoring case)
      */
     public boolean update(WhereToSee location) throws SQLException {
         if (location == null) {
@@ -269,13 +272,29 @@ public class WhereToSeeDAO {
             throw new IllegalArgumentException("The viewing service name cannot be null or blank");
         }
 
+        String cleanName = location.getWhereToSee().trim();
         String sql = "UPDATE whereToSee SET name = ?, image = ? WHERE whereToSee_id = ?";
-        try (Connection conn = Database.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, location.getWhereToSee().trim());
-            ps.setString(2, normalizeImage(location.getImage()));
-            ps.setInt(3, location.getWhereToSeeId());
-            return ps.executeUpdate() > 0;
+        try (Connection conn = Database.getConnection()) {
+            if (existsOtherWithName(conn, cleanName, location.getWhereToSeeId())) {
+                throw new IllegalArgumentException("A viewing service already exists with name: " + cleanName);
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, cleanName);
+                ps.setString(2, normalizeImage(location.getImage()));
+                ps.setInt(3, location.getWhereToSeeId());
+                return ps.executeUpdate() > 0;
+            }
+        }
+    }
+
+    private boolean existsOtherWithName(Connection conn, String name, int excludedId) throws SQLException {
+        String sql = "SELECT 1 FROM whereToSee WHERE name = ? COLLATE NOCASE AND whereToSee_id <> ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            ps.setInt(2, excludedId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
         }
     }
 

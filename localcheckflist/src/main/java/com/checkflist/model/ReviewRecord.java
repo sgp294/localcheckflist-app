@@ -1,12 +1,11 @@
-package com.checkflist.service;
+package com.checkflist.model;
 
 import java.util.Objects;
-
-import com.checkflist.model.ReviewState;
 
 /**
  * Representation of a consumption record with partial text dates
  * ({@code YYYY-MM-DD}, {@code YYYY-MM}, {@code YYYY}, or an empty string).
+ * When persisted in SQLite, {@code creationOrder} maps to {@code review_id}.
  */
 public record ReviewRecord(
         int id,

@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS Review (
     FOREIGN KEY (artwork_id) REFERENCES artwork(artwork_id) ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_review_artwork_id ON Review(artwork_id);
+
 ---------------------------------------------------------------------
 -- Join tables
 ---------------------------------------------------------------------

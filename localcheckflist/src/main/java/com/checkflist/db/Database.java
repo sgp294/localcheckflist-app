@@ -10,6 +10,8 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Arrays;
+import java.util.Objects;
 
 /**
  * Manages the database file location, provides configured connections, and
@@ -19,9 +21,9 @@ public final class Database {
 
     private static final Path DATA_DIR =
             Path.of(System.getProperty("user.home"), ".localcheckflist");
-    private static final Path DB_FILE = DATA_DIR.resolve("checkflist.db");
-    private static final String URL = "jdbc:sqlite:" + DB_FILE;
     private static final String SCHEMA_PATH = "/db/schema.sql";
+
+    private static volatile Path databaseFile = DATA_DIR.resolve("checkflist.db");
 
     // Utility class; instances are not needed.
     private Database() {
@@ -36,7 +38,7 @@ public final class Database {
      * @throws SQLException if a database connection cannot be opened or configured
      */
     public static Connection getConnection() throws SQLException {
-        Connection conn = DriverManager.getConnection(URL);
+        Connection conn = DriverManager.getConnection("jdbc:sqlite:" + databaseFile);
         try (Statement st = conn.createStatement()) {
             // SQLite disables foreign keys by default; cascading deletes depend on this.
             st.execute("PRAGMA foreign_keys = ON");
@@ -45,16 +47,19 @@ public final class Database {
     }
 
     /**
-     * Creates the data directory and database tables if they do not exist.
+     * Creates the database directory and tables if they do not exist.
      * Call once when the application starts.
      *
      * @throws IllegalStateException if the data directory or database schema cannot be initialized
      */
     public static void init() {
-        try {
-            Files.createDirectories(DATA_DIR);
-        } catch (IOException e) {
-            throw new IllegalStateException("Could not create the data directory: " + DATA_DIR, e);
+        Path parentDir = databaseFile.getParent();
+        if (parentDir != null) {
+            try {
+                Files.createDirectories(parentDir);
+            } catch (IOException e) {
+                throw new IllegalStateException("Could not create the data directory: " + parentDir, e);
+            }
         }
 
         String[] statements = readSchema();
@@ -109,7 +114,7 @@ public final class Database {
             text = text.replaceAll("--[^\\r\\n]*", "");
 
             // Split on semicolons and discard empty fragments.
-            return java.util.Arrays.stream(text.split(";"))
+            return Arrays.stream(text.split(";"))
                     .map(String::trim)
                     .filter(s -> !s.isEmpty())
                     .toArray(String[]::new);
@@ -118,8 +123,29 @@ public final class Database {
         }
     }
 
+    /**
+     * Returns the application data directory ({@code ~/.localcheckflist}),
+     * reused by local image storage and other utilities.
+     *
+     * @return the application data directory path
+     */
+    public static Path getDataDir() {
+        return DATA_DIR;
+    }
+
+    /**
+     * Overrides the SQLite database file path (for example, in automated tests).
+     * Must be called before {@link #init()}. The default is
+     * {@code ~/.localcheckflist/checkflist.db}.
+     *
+     * @param file the database file path to use
+     */
+    public static void setDatabaseFile(Path file) {
+        databaseFile = Objects.requireNonNull(file, "Database file cannot be null").toAbsolutePath();
+    }
+
     /** @return the database file path, useful for display or backups */
     public static Path getDatabaseFile() {
-        return DB_FILE;
+        return databaseFile;
     }
 }

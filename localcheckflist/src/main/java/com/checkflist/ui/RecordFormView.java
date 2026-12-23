@@ -8,9 +8,9 @@ import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
+import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
-import com.checkflist.service.ReviewRecord;
 import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Pos;
