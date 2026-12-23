@@ -2,7 +2,6 @@ package com.checkflist;
 
 import com.checkflist.db.Database;
 import com.checkflist.service.ArtworkService;
-import com.checkflist.service.InMemoryStore;
 import com.checkflist.service.ReviewService;
 import com.checkflist.ui.MainController;
 import com.checkflist.ui.MainView;
@@ -26,9 +25,9 @@ public class App extends Application {
     public void start(Stage stage) {
         Database.init();
 
-        InMemoryStore store = InMemoryStore.withSampleData();
-        ArtworkService artworkService = new ArtworkService(store);
-        ReviewService reviewService = new ReviewService(store);
+        ArtworkService artworkService = new ArtworkService();
+        artworkService.seedDefaultPlatformsIfEmpty();
+        ReviewService reviewService = new ReviewService();
 
         MainView mainView = new MainView();
         MainController controller = new MainController(mainView, artworkService, reviewService);

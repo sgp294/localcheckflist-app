@@ -1,28 +1,25 @@
 package com.checkflist.service;
 
-import java.util.Comparator;
+import java.sql.SQLException;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
+import com.checkflist.db.ArtworkDAO;
+import com.checkflist.db.ReviewDAO;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 
 /**
- * Provisional in-memory service for managing multiple consumption records per
- * artwork and derived metrics.
+ * SQLite-backed service for managing multiple consumption records per artwork
+ * and derived metrics.
  */
 public class ReviewService {
 
-    private final InMemoryStore store;
+    private final ReviewDAO reviewDAO = new ReviewDAO();
+    private final ArtworkDAO artworkDAO = new ArtworkDAO();
 
-    /**
-     * Creates the service backed by an in-memory store.
-     *
-     * @param store store shared with {@link ArtworkService}
-     */
-    public ReviewService(InMemoryStore store) {
-        this.store = Objects.requireNonNull(store, "Store is required");
+    /** Creates the service backed by the configured SQLite database. */
+    public ReviewService() {
     }
 
     /**
@@ -30,10 +27,9 @@ public class ReviewService {
      * order.
      */
     public List<ReviewRecord> listByArtwork(int artworkId) {
-        return store.records().values().stream()
-                .filter(r -> r.artworkId() == artworkId)
-                .sorted(Comparator.comparingLong(ReviewRecord::creationOrder).reversed())
-                .toList();
+        return query(
+                () -> reviewDAO.findAllByArtworkId(artworkId),
+                "Could not load consumption records for artwork " + artworkId + ".");
     }
 
     /**
@@ -50,18 +46,16 @@ public class ReviewService {
         if (isCurrentlyPending(artworkId)) {
             throw new IllegalStateException("This artwork already has a pending or in-progress record.");
         }
-        int id = store.nextRecordId();
-        ReviewRecord created = new ReviewRecord(
-                id,
+        ReviewRecord draft = new ReviewRecord(
+                0,
                 artworkId,
                 state,
                 beginDate,
                 endDate,
                 rating,
                 review == null ? "" : review,
-                store.nextCreationOrder());
-        store.records().put(id, created);
-        return created;
+                0);
+        return query(() -> reviewDAO.insert(draft), "Could not create consumption record.");
     }
 
     /**
@@ -74,25 +68,26 @@ public class ReviewService {
             String endDate,
             Integer rating,
             String review) {
-        ReviewRecord existing = store.records().get(recordId);
+        ReviewRecord existing = query(
+                () -> reviewDAO.findById(recordId),
+                "Could not load consumption record with id " + recordId + ".");
         if (existing == null) {
             throw new IllegalArgumentException("Record not found with id " + recordId);
         }
         ReviewRecord updated = existing.withDetails(state, beginDate, endDate, rating, review);
-        store.records().put(recordId, updated);
+        query(() -> reviewDAO.update(updated), "Could not update consumption record.");
         return updated;
     }
 
     /** Deletes a single record. */
     public void delete(int recordId) {
-        store.records().remove(recordId);
+        query(() -> reviewDAO.delete(recordId), "Could not delete consumption record.");
     }
 
     /** Returns the most recently created record for the artwork, if any. */
     public Optional<ReviewRecord> getLatestRecord(int artworkId) {
-        return store.records().values().stream()
-                .filter(r -> r.artworkId() == artworkId)
-                .max(Comparator.comparingLong(ReviewRecord::creationOrder));
+        List<ReviewRecord> records = listByArtwork(artworkId);
+        return records.isEmpty() ? Optional.empty() : Optional.of(records.getFirst());
     }
 
     /**
@@ -111,14 +106,30 @@ public class ReviewService {
 
     /** Counts how many times the artwork has been completed ({@code DONE} records). */
     public int countTimes(int artworkId) {
-        return (int) store.records().values().stream()
-                .filter(r -> r.artworkId() == artworkId && r.state() == ReviewState.DONE)
+        return (int) listByArtwork(artworkId).stream()
+                .filter(r -> r.state() == ReviewState.DONE)
                 .count();
     }
 
     private void ensureArtworkExists(int artworkId) {
-        if (!store.artworks().containsKey(artworkId)) {
+        boolean exists = query(
+                () -> artworkDAO.findById(artworkId) != null,
+                "Could not verify artwork " + artworkId + ".");
+        if (!exists) {
             throw new IllegalArgumentException("Artwork not found with id " + artworkId);
+        }
+    }
+
+    @FunctionalInterface
+    private interface SqlSupplier<T> {
+        T get() throws SQLException;
+    }
+
+    private <T> T query(SqlSupplier<T> action, String errorMessage) {
+        try {
+            return action.get();
+        } catch (SQLException e) {
+            throw new IllegalStateException(errorMessage, e);
         }
     }
 }
