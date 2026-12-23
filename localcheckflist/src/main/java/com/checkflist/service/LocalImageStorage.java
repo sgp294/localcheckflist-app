@@ -8,20 +8,22 @@ import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.checkflist.db.Database;
+
 /**
- * Utility for managing safe storage and cleanup of local images inside
- * {@code covers/} (including {@code covers/platforms/}), without touching
- * external paths or web URLs.
+ * Utility for managing safe storage and cleanup of local images inside the
+ * managed covers directory in the application data directory
+ * ({@code ~/.localcheckflist/covers}, including {@code platforms/}), without
+ * touching external paths or web URLs.
  */
 public final class LocalImageStorage {
 
     /** Managed folder for artwork covers. */
-    public static final Path COVERS_DIR = Path.of("covers");
+    public static final Path COVERS_DIR =
+            Database.getDataDir().resolve("covers").toAbsolutePath().normalize();
 
     /** Managed folder for platform and streaming service icons. */
-    public static final Path PLATFORM_ICONS_DIR = Path.of("covers", "platforms");
-
-    private static final Path MANAGED_ROOT = COVERS_DIR.toAbsolutePath().normalize();
+    public static final Path PLATFORM_ICONS_DIR = COVERS_DIR.resolve("platforms");
 
     private LocalImageStorage() {
     }
@@ -53,7 +55,7 @@ public final class LocalImageStorage {
 
     /**
      * Copies a local file into {@code targetFolder} under a unique filename and
-     * returns the resulting destination path.
+     * returns the resulting absolute destination path.
      */
     public static String copyToManagedFolder(File source, Path targetFolder) throws IOException {
         String originalName = source.getName();
@@ -63,14 +65,16 @@ public final class LocalImageStorage {
         Files.createDirectories(targetFolder);
         Path destination = targetFolder.resolve(uniqueFileName(base, extension));
         Files.copy(source.toPath(), destination, StandardCopyOption.REPLACE_EXISTING);
-        return destination.toString();
+        return destination.toAbsolutePath().toString();
     }
 
     /**
-     * Returns the normalized absolute path if {@code imagePath} points to a
-     * file inside {@code covers/}; otherwise returns {@code null}.
+     * Resolves a stored image path string to a normalized local {@link Path}.
+     * Relative (legacy) paths are resolved against
+     * {@link Database#getDataDir()}. Returns {@code null} for blank values,
+     * URLs ({@code http://}, {@code https://}, {@code file:}), or invalid paths.
      */
-    static Path normalizeManagedPath(String imagePath) {
+    public static Path resolveLocalPath(String imagePath) {
         if (imagePath == null || imagePath.isBlank()) {
             return null;
         }
@@ -80,17 +84,30 @@ public final class LocalImageStorage {
             return null;
         }
         try {
-            Path target = Path.of(trimmed).toAbsolutePath().normalize();
-            if (target.startsWith(MANAGED_ROOT) && !target.equals(MANAGED_ROOT)) {
-                return target;
+            Path path = Path.of(trimmed);
+            if (path.isAbsolute()) {
+                return path.normalize();
             }
-            return null;
+            return Database.getDataDir().resolve(path).toAbsolutePath().normalize();
         } catch (RuntimeException ex) {
             return null;
         }
     }
 
-    /** Deletes the physical file if it exists inside {@code covers/}. */
+    /**
+     * Returns the normalized absolute path if {@code imagePath} points to a
+     * file inside the managed covers directory (including legacy relative paths
+     * resolved against the data directory); otherwise returns {@code null}.
+     */
+    static Path normalizeManagedPath(String imagePath) {
+        Path target = resolveLocalPath(imagePath);
+        if (target != null && target.startsWith(COVERS_DIR) && !target.equals(COVERS_DIR)) {
+            return target;
+        }
+        return null;
+    }
+
+    /** Deletes the physical file if it exists inside the managed covers directory. */
     static void deleteIfManaged(String imagePath) {
         Path target = normalizeManagedPath(imagePath);
         if (target == null) {

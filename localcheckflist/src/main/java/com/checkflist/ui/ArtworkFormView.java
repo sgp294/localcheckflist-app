@@ -1149,14 +1149,17 @@ public class ArtworkFormView extends StackPane {
             }
         } else if (selectedWebCover != null) {
             hasImage = true;
-            pathText = "Pendiente de guardar en covers/ (" + selectedWebCover.source() + ")";
+            pathText = "Pendiente de guardar en " + LocalImageStorage.COVERS_DIR + " (" + selectedWebCover.source() + ")";
             image = selectedWebThumbnail;
         } else if (currentImagePath != null && !currentImagePath.isBlank()) {
             hasImage = true;
             String trimmed = currentImagePath.trim();
-            pathText = (trimmed.startsWith("http:") || trimmed.startsWith("https:") || trimmed.startsWith("file:"))
-                    ? trimmed
-                    : Path.of(trimmed).toAbsolutePath().normalize().toString();
+            if (trimmed.startsWith("http:") || trimmed.startsWith("https:") || trimmed.startsWith("file:")) {
+                pathText = trimmed;
+            } else {
+                Path resolved = LocalImageStorage.resolveLocalPath(trimmed);
+                pathText = resolved != null ? resolved.toString() : trimmed;
+            }
             image = UiUtils.tryLoadImage(trimmed);
         }
 

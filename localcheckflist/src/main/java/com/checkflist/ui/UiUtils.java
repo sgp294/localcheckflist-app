@@ -6,6 +6,8 @@ import java.nio.file.Path;
 import java.util.Locale;
 import java.util.function.Function;
 
+import com.checkflist.service.LocalImageStorage;
+
 import javafx.concurrent.Task;
 import javafx.scene.Node;
 import javafx.scene.control.ComboBox;
@@ -39,8 +41,8 @@ public final class UiUtils {
         if (trimmed.startsWith("file:") || trimmed.startsWith("http:") || trimmed.startsWith("https:")) {
             uri = trimmed;
         } else {
-            Path path = Path.of(trimmed);
-            if (!Files.isRegularFile(path)) {
+            Path path = LocalImageStorage.resolveLocalPath(trimmed);
+            if (path == null || !Files.isRegularFile(path)) {
                 return null;
             }
             uri = path.toUri().toString();
