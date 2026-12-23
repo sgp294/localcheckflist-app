@@ -23,501 +23,501 @@ import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
 
 /**
- * Controlador de {@link MainView}.
+ * Controller for {@link MainView}.
  *
- * <p>Gestiona pestañas, menú de ajustes, búsqueda en tiempo real, panel lateral
- * de filtros y la pila de vistas integradas (ficha de obra, registro y
- * formulario de obra).</p>
+ * <p>Manages tabs, settings view, live search, the slide-over filter drawer,
+ * and the stack of embedded subviews (detail view, record form, and artwork
+ * form).</p>
  */
 public class MainController {
 
-    /** Opción por defecto del filtro de categorías. */
-    public static final String TODAS_CATEGORIAS = "Todas las categorías";
+    /** Default option for the category filter. */
+    public static final String ALL_CATEGORIES = "Todas las categorías";
 
-    /** Opción por defecto del filtro de franquicias. */
-    public static final String TODAS_FRANQUICIAS = "Todas las franquicias";
+    /** Default option for the franchise filter. */
+    public static final String ALL_FRANCHISES = "Todas las franquicias";
 
-    /** Opción por defecto del filtro de plataformas o dónde ver. */
-    public static final String TODAS_PLATAFORMAS = "Todas las plataformas";
+    /** Default option for the platform or streaming service filter. */
+    public static final String ALL_PLATFORMS = "Todas las plataformas";
 
-    /** Opción por defecto del filtro de años. */
-    public static final String TODOS_ANIOS = "Todos los años";
+    /** Default option for the year filter. */
+    public static final String ALL_YEARS = "Todos los años";
 
-    private final MainView vista;
+    private final MainView view;
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
-    private boolean actualizandoFiltros;
+    private boolean updatingFilters;
 
     /**
-     * Crea el controlador y enlaza los eventos de la vista principal.
+     * Creates the controller and wires event handlers for the main view.
      */
-    public MainController(MainView vista, ArtworkService artworkService, ReviewService reviewService) {
-        this.vista = vista;
+    public MainController(MainView view, ArtworkService artworkService, ReviewService reviewService) {
+        this.view = view;
         this.artworkService = artworkService;
         this.reviewService = reviewService;
-        recargarOpcionesFiltros();
-        enlazarEventos();
-        recargar();
+        reloadFilterOptions();
+        bindEvents();
+        reload();
     }
 
     /**
-     * Registra los atajos de teclado globales de la ventana principal:
-     * {@code Ctrl+N} (nuevo registro), {@code Ctrl+F} (enfocar búsqueda) y
-     * {@code Esc} (cerrar panel de filtros, subvista integrada o ajustes).
+     * Installs global keyboard shortcuts for the main window: {@code Ctrl+N}
+     * (new record), {@code Ctrl+F} (focus search), and {@code Esc} (close
+     * filter drawer, active lightbox, embedded search, subview, or settings).
      */
-    public void instalarAtajos(Scene scene) {
-        scene.addEventFilter(KeyEvent.KEY_PRESSED, evento -> {
-            if (evento.getCode() == KeyCode.ESCAPE) {
-                if (vista.estaPanelFiltrosAbierto()) {
-                    evento.consume();
-                    vista.cerrarPanelFiltros();
-                } else if (vista.getSubVistaActual() instanceof DetailView detalle
-                        && detalle.estaVisorPortadaAbierto()) {
-                    evento.consume();
-                    detalle.cerrarVisorPortada();
-                } else if (vista.getSubVistaActual() instanceof ArtworkFormView formulario
-                        && formulario.estaVisorPortadaAbierto()) {
-                    evento.consume();
-                    formulario.cerrarVisorPortada();
-                } else if (vista.getSubVistaActual() instanceof ArtworkFormView formulario
-                        && formulario.estaBusquedaWebAbierta()) {
-                    evento.consume();
-                    formulario.cerrarBusquedaWeb();
-                } else if (vista.tieneSubVistasAbiertas()) {
-                    evento.consume();
-                    vista.popSubView();
-                } else if (vista.getBotonAjustes().isSelected()) {
-                    evento.consume();
-                    vista.getBotonAjustes().setSelected(false);
+    public void installShortcuts(Scene scene) {
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ESCAPE) {
+                if (view.isFilterDrawerOpen()) {
+                    event.consume();
+                    view.closeFilterDrawer();
+                } else if (view.getCurrentSubView() instanceof DetailView detail
+                        && detail.isCoverLightboxOpen()) {
+                    event.consume();
+                    detail.closeCoverLightbox();
+                } else if (view.getCurrentSubView() instanceof ArtworkFormView form
+                        && form.isCoverLightboxOpen()) {
+                    event.consume();
+                    form.closeCoverLightbox();
+                } else if (view.getCurrentSubView() instanceof ArtworkFormView form
+                        && form.isWebSearchOpen()) {
+                    event.consume();
+                    form.closeWebSearch();
+                } else if (view.hasOpenSubViews()) {
+                    event.consume();
+                    view.popSubView();
+                } else if (view.getSettingsButton().isSelected()) {
+                    event.consume();
+                    view.getSettingsButton().setSelected(false);
                 }
                 return;
             }
 
-            boolean modificador = (evento.isControlDown() || evento.isShortcutDown())
-                    && !evento.isAltDown()
-                    && !evento.isShiftDown();
-            if (!modificador) {
+            boolean modifier = (event.isControlDown() || event.isShortcutDown())
+                    && !event.isAltDown()
+                    && !event.isShiftDown();
+            if (!modifier) {
                 return;
             }
-            if (evento.getCode() == KeyCode.N) {
-                evento.consume();
-                alPulsarNuevoRegistro();
-            } else if (evento.getCode() == KeyCode.F) {
-                evento.consume();
-                if (!vista.clearSubViews() && vista.tieneSubVistasAbiertas()) {
+            if (event.getCode() == KeyCode.N) {
+                event.consume();
+                onNewRecordClicked();
+            } else if (event.getCode() == KeyCode.F) {
+                event.consume();
+                if (!view.clearSubViews() && view.hasOpenSubViews()) {
                     return;
                 }
-                if (vista.getBotonAjustes().isSelected()) {
-                    vista.getBotonAjustes().setSelected(false);
+                if (view.getSettingsButton().isSelected()) {
+                    view.getSettingsButton().setSelected(false);
                 }
-                recargarOpcionesFiltros();
-                recargar();
-                vista.getCampoBusqueda().requestFocus();
-                vista.getCampoBusqueda().selectAll();
+                reloadFilterOptions();
+                reload();
+                view.getSearchField().requestFocus();
+                view.getSearchField().selectAll();
             }
         });
     }
 
-    private void enlazarEventos() {
-        vista.getBotonAjustes().selectedProperty().addListener((obs, anterior, activo) -> {
-            if (activo && !vista.puedeCerrarSubVistas()) {
-                vista.getBotonAjustes().setSelected(false);
+    private void bindEvents() {
+        view.getSettingsButton().selectedProperty().addListener((obs, previous, active) -> {
+            if (active && !view.canCloseSubViews()) {
+                view.getSettingsButton().setSelected(false);
                 return;
             }
-            vista.mostrarAjustes(activo);
-            if (!activo) {
-                recargarOpcionesFiltros();
-                recargar();
+            view.showSettings(active);
+            if (!active) {
+                reloadFilterOptions();
+                reload();
             }
         });
 
-        // Volver a la lista si el usuario pulsa cualquier pestaña (incluida la ya seleccionada).
-        vista.getPestanas().addEventFilter(MouseEvent.MOUSE_PRESSED, evento -> {
-            if (clicDentroDePestana(evento.getTarget())) {
-                if (vista.tieneSubVistasAbiertas()) {
-                    if (vista.clearSubViews()) {
-                        recargarOpcionesFiltros();
-                        recargar();
+        // Return to the list when clicking any tab (including the already selected one).
+        view.getTabs().addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (isClickInsideTab(event.getTarget())) {
+                if (view.hasOpenSubViews()) {
+                    if (view.clearSubViews()) {
+                        reloadFilterOptions();
+                        reload();
                     }
-                } else if (vista.getBotonAjustes().isSelected()) {
-                    vista.getBotonAjustes().setSelected(false);
+                } else if (view.getSettingsButton().isSelected()) {
+                    view.getSettingsButton().setSelected(false);
                 }
             }
         });
 
-        vista.getSelectorModo().setOnChange(this::recargar);
+        view.getModeSelector().setOnChange(this::reload);
 
-        vista.getPestanas().getSelectionModel().selectedItemProperty()
-            .addListener((obs, anterior, nueva) -> {
-                if (vista.tieneSubVistasAbiertas()) {
-                    vista.clearSubViews();
+        view.getTabs().getSelectionModel().selectedItemProperty()
+            .addListener((obs, previous, next) -> {
+                if (view.hasOpenSubViews()) {
+                    view.clearSubViews();
                 }
-                if (vista.getBotonAjustes().isSelected()) {
-                    vista.getBotonAjustes().setSelected(false);
+                if (view.getSettingsButton().isSelected()) {
+                    view.getSettingsButton().setSelected(false);
                 }
-                recargarOpcionesFiltros();
-                recargar();
+                reloadFilterOptions();
+                reload();
             });
 
-        vista.getCampoBusqueda().textProperty()
-            .addListener((obs, anterior, nuevo) -> recargar());
+        view.getSearchField().textProperty()
+            .addListener((obs, previous, next) -> reload());
 
-        vista.getBotonFiltros().setOnAction(evento -> {
-            if (vista.estaPanelFiltrosAbierto()) {
-                vista.cerrarPanelFiltros();
+        view.getFiltersButton().setOnAction(event -> {
+            if (view.isFilterDrawerOpen()) {
+                view.closeFilterDrawer();
             } else {
-                vista.abrirPanelFiltros();
+                view.openFilterDrawer();
             }
         });
 
-        vista.getBotonLimpiarFiltros().setOnAction(evento -> limpiarFiltrosPanel());
+        view.getClearFiltersButton().setOnAction(event -> clearDrawerFilters());
 
-        vista.getFiltroCategoria().valueProperty()
-            .addListener((obs, anterior, nuevo) -> {
-                if (!actualizandoFiltros) {
-                    recargar();
+        view.getCategoryFilter().valueProperty()
+            .addListener((obs, previous, next) -> {
+                if (!updatingFilters) {
+                    reload();
                 }
             });
 
-        vista.getFiltroFranquicia().valueProperty()
-            .addListener((obs, anterior, nuevo) -> {
-                if (!actualizandoFiltros) {
-                    recargar();
+        view.getFranchiseFilter().valueProperty()
+            .addListener((obs, previous, next) -> {
+                if (!updatingFilters) {
+                    reload();
                 }
             });
 
-        vista.getFiltroPlataforma().valueProperty()
-            .addListener((obs, anterior, nuevo) -> {
-                if (!actualizandoFiltros) {
-                    recargar();
+        view.getPlatformFilter().valueProperty()
+            .addListener((obs, previous, next) -> {
+                if (!updatingFilters) {
+                    reload();
                 }
             });
 
-        vista.getFiltroAnio().valueProperty()
-            .addListener((obs, anterior, nuevo) -> {
-                if (!actualizandoFiltros) {
-                    recargar();
+        view.getYearFilter().valueProperty()
+            .addListener((obs, previous, next) -> {
+                if (!updatingFilters) {
+                    reload();
                 }
             });
 
-        vista.getFiltroMes().valueProperty()
-            .addListener((obs, anterior, nuevo) -> {
-                if (!actualizandoFiltros) {
-                    recargar();
+        view.getMonthFilter().valueProperty()
+            .addListener((obs, previous, next) -> {
+                if (!updatingFilters) {
+                    reload();
                 }
             });
 
-        vista.getVistaAjustes().setOnBack(() -> vista.getBotonAjustes().setSelected(false));
-        vista.getVistaAjustes().setOnHistoryOrderChanged(this::recargar);
-        vista.getVistaAjustes().setOnHistoryGroupingChanged(this::recargar);
+        view.getSettingsView().setOnBack(() -> view.getSettingsButton().setSelected(false));
+        view.getSettingsView().setOnHistoryOrderChanged(this::reload);
+        view.getSettingsView().setOnHistoryGroupingChanged(this::reload);
 
-        vista.getBotonNuevoRegistro().setOnAction(evento -> alPulsarNuevoRegistro());
+        view.getNewRecordButton().setOnAction(event -> onNewRecordClicked());
     }
 
-    private boolean clicDentroDePestana(Object target) {
+    private boolean isClickInsideTab(Object target) {
         if (!(target instanceof Node node)) {
             return false;
         }
-        Node actual = node;
-        while (actual != null && actual != vista.getPestanas()) {
-            if (actual.getStyleClass().contains("tab")) {
+        Node current = node;
+        while (current != null && current != view.getTabs()) {
+            if (current.getStyleClass().contains("tab")) {
                 return true;
             }
-            actual = actual.getParent();
+            current = current.getParent();
         }
         return false;
     }
 
-    private void limpiarFiltrosPanel() {
-        actualizandoFiltros = true;
+    private void clearDrawerFilters() {
+        updatingFilters = true;
         try {
-            vista.getFiltroCategoria().setValue(TODAS_CATEGORIAS);
-            vista.getFiltroFranquicia().setValue(TODAS_FRANQUICIAS);
-            vista.getFiltroPlataforma().setValue(TODAS_PLATAFORMAS);
-            vista.getFiltroAnio().setValue(TODOS_ANIOS);
-            vista.getFiltroMes().setValue(null);
+            view.getCategoryFilter().setValue(ALL_CATEGORIES);
+            view.getFranchiseFilter().setValue(ALL_FRANCHISES);
+            view.getPlatformFilter().setValue(ALL_PLATFORMS);
+            view.getYearFilter().setValue(ALL_YEARS);
+            view.getMonthFilter().setValue(null);
         } finally {
-            actualizandoFiltros = false;
+            updatingFilters = false;
         }
-        recargar();
+        reload();
     }
 
-    private void recargarOpcionesFiltros() {
-        actualizandoFiltros = true;
+    private void reloadFilterOptions() {
+        updatingFilters = true;
         try {
-            ArtworkType tipo = obtenerTipoActivo();
-            recargarCombo(vista.getFiltroCategoria(), TODAS_CATEGORIAS, artworkService.listCategories(tipo));
-            recargarCombo(vista.getFiltroFranquicia(), TODAS_FRANQUICIAS, artworkService.listFranchises(tipo));
+            ArtworkType type = getActiveType();
+            reloadCombo(view.getCategoryFilter(), ALL_CATEGORIES, artworkService.listCategories(type));
+            reloadCombo(view.getFranchiseFilter(), ALL_FRANCHISES, artworkService.listFranchises(type));
 
-            vista.configurarFiltroPlataformaPorTipo(tipo);
-            List<String> plataformas = tipo == ArtworkType.BOOK ? List.of() : artworkService.listPlatforms(tipo);
-            recargarCombo(vista.getFiltroPlataforma(), TODAS_PLATAFORMAS, plataformas);
+            view.configurePlatformFilterForType(type);
+            List<String> platforms = type == ArtworkType.BOOK ? List.of() : artworkService.listPlatforms(type);
+            reloadCombo(view.getPlatformFilter(), ALL_PLATFORMS, platforms);
 
-            List<String> anios = artworkService.listYears(tipo).stream().map(String::valueOf).toList();
-            recargarCombo(vista.getFiltroAnio(), TODOS_ANIOS, anios);
+            List<String> years = artworkService.listYears(type).stream().map(String::valueOf).toList();
+            reloadCombo(view.getYearFilter(), ALL_YEARS, years);
         } finally {
-            actualizandoFiltros = false;
+            updatingFilters = false;
         }
     }
 
-    private void recargarCombo(ComboBox<String> combo, String opcionTodas, List<String> opciones) {
-        String previo = combo.getValue();
-        List<String> todas = new ArrayList<>(opciones.size() + 1);
-        todas.add(opcionTodas);
-        todas.addAll(opciones);
-        combo.getItems().setAll(todas);
-        combo.setValue(previo != null && todas.contains(previo) ? previo : opcionTodas);
+    private void reloadCombo(ComboBox<String> combo, String allOption, List<String> options) {
+        String previous = combo.getValue();
+        List<String> all = new ArrayList<>(options.size() + 1);
+        all.add(allOption);
+        all.addAll(options);
+        combo.getItems().setAll(all);
+        combo.setValue(previous != null && all.contains(previous) ? previous : allOption);
     }
 
-    /** Reconsulta el servicio con los filtros actuales y actualiza la cuadrícula. */
-    public void recargar() {
-        ArtworkType tipo = obtenerTipoActivo();
-        boolean enPendientes = vista.isModoPendientes();
-        String textoBusqueda = vista.getCampoBusqueda().getText();
-        String categoria = vista.getFiltroCategoria().getValue();
-        String franquicia = vista.getFiltroFranquicia().getValue();
-        String plataforma = tipo == ArtworkType.BOOK ? TODAS_PLATAFORMAS : vista.getFiltroPlataforma().getValue();
-        Integer anio = parsearAnioSeleccionado();
-        Integer mes = vista.getFiltroMes().getValue();
+    /** Re-queries the service with active filters and refreshes the card grid. */
+    public void reload() {
+        ArtworkType type = getActiveType();
+        boolean pendingMode = view.isPendingMode();
+        String searchText = view.getSearchField().getText();
+        String category = view.getCategoryFilter().getValue();
+        String franchise = view.getFranchiseFilter().getValue();
+        String platform = type == ArtworkType.BOOK ? ALL_PLATFORMS : view.getPlatformFilter().getValue();
+        Integer year = parseSelectedYear();
+        Integer month = view.getMonthFilter().getValue();
 
-        vista.actualizarIndicadorFiltros(contarFiltrosPanelActivos(categoria, franquicia, plataforma, anio, mes));
+        view.updateFilterIndicator(countActiveDrawerFilters(category, franchise, platform, year, month));
 
-        List<CatalogEntry> entradas = artworkService.listEntries(
-                tipo,
-                textoBusqueda,
-                categoria,
-                franquicia,
-                plataforma,
-                anio,
-                mes,
-                enPendientes,
+        List<CatalogEntry> entries = artworkService.listEntries(
+                type,
+                searchText,
+                category,
+                franchise,
+                platform,
+                year,
+                month,
+                pendingMode,
                 AppPreferences.isHistoryNewestFirst());
 
-        if (entradas.isEmpty()) {
-            mostrarMensajeVacio(tipo, enPendientes, textoBusqueda, categoria, franquicia, plataforma, anio, mes);
+        if (entries.isEmpty()) {
+            showEmptyMessage(type, pendingMode, searchText, category, franchise, platform, year, month);
             return;
         }
 
-        boolean mostrarTipo = tipo == null;
-        if (enPendientes) {
-            List<ArtworkCard> enCurso = new ArrayList<>();
-            List<ArtworkCard> pendientes = new ArrayList<>();
-            for (CatalogEntry entrada : entradas) {
-                ArtworkCard tarjeta = new ArtworkCard(
-                        entrada.artwork(),
-                        Optional.ofNullable(entrada.record().rating()),
-                        Optional.of(entrada.record()),
+        boolean showType = type == null;
+        if (pendingMode) {
+            List<ArtworkCard> inProgress = new ArrayList<>();
+            List<ArtworkCard> pending = new ArrayList<>();
+            for (CatalogEntry entry : entries) {
+                ArtworkCard card = new ArtworkCard(
+                        entry.artwork(),
+                        Optional.ofNullable(entry.record().rating()),
+                        Optional.of(entry.record()),
                         true,
-                        mostrarTipo,
-                        this::alAbrirObra);
-                if (entrada.record().state() == ReviewState.WATCHING) {
-                    enCurso.add(tarjeta);
+                        showType,
+                        this::onOpenArtwork);
+                if (entry.record().state() == ReviewState.WATCHING) {
+                    inProgress.add(card);
                 } else {
-                    pendientes.add(tarjeta);
+                    pending.add(card);
                 }
             }
-            vista.mostrarSeccionesPendientes(enCurso, pendientes);
+            view.showPendingSections(inProgress, pending);
         } else {
-            HistoryGrouping agrupacion = AppPreferences.getHistoryGrouping();
-            if (agrupacion == HistoryGrouping.NONE) {
-                List<ArtworkCard> tarjetas = new ArrayList<>(entradas.size());
-                for (CatalogEntry entrada : entradas) {
-                    tarjetas.add(new ArtworkCard(
-                            entrada.artwork(),
-                            Optional.ofNullable(entrada.record().rating()),
-                            Optional.of(entrada.record()),
+            HistoryGrouping grouping = AppPreferences.getHistoryGrouping();
+            if (grouping == HistoryGrouping.NONE) {
+                List<ArtworkCard> cards = new ArrayList<>(entries.size());
+                for (CatalogEntry entry : entries) {
+                    cards.add(new ArtworkCard(
+                            entry.artwork(),
+                            Optional.ofNullable(entry.record().rating()),
+                            Optional.of(entry.record()),
                             false,
-                            mostrarTipo,
-                            this::alAbrirObra));
+                            showType,
+                            this::onOpenArtwork));
                 }
-                vista.mostrarTarjetas(tarjetas);
+                view.showCards(cards);
             } else {
-                Map<String, List<ArtworkCard>> secciones = new LinkedHashMap<>();
-                for (CatalogEntry entrada : entradas) {
-                    String etiqueta = Formats.formatHistorySectionLabel(entrada.record(), agrupacion);
-                    ArtworkCard tarjeta = new ArtworkCard(
-                            entrada.artwork(),
-                            Optional.ofNullable(entrada.record().rating()),
-                            Optional.of(entrada.record()),
+                Map<String, List<ArtworkCard>> sections = new LinkedHashMap<>();
+                for (CatalogEntry entry : entries) {
+                    String label = Formats.formatHistorySectionLabel(entry.record(), grouping);
+                    ArtworkCard card = new ArtworkCard(
+                            entry.artwork(),
+                            Optional.ofNullable(entry.record().rating()),
+                            Optional.of(entry.record()),
                             false,
-                            mostrarTipo,
-                            this::alAbrirObra);
-                    secciones.computeIfAbsent(etiqueta, k -> new ArrayList<>()).add(tarjeta);
+                            showType,
+                            this::onOpenArtwork);
+                    sections.computeIfAbsent(label, k -> new ArrayList<>()).add(card);
                 }
-                vista.mostrarSecciones(secciones);
+                view.showSections(sections);
             }
         }
     }
 
-    private Integer parsearAnioSeleccionado() {
-        String valor = vista.getFiltroAnio().getValue();
-        if (valor == null || TODOS_ANIOS.equals(valor)) {
+    private Integer parseSelectedYear() {
+        String value = view.getYearFilter().getValue();
+        if (value == null || ALL_YEARS.equals(value)) {
             return null;
         }
         try {
-            return Integer.parseInt(valor);
+            return Integer.parseInt(value);
         } catch (NumberFormatException ex) {
             return null;
         }
     }
 
-    private int contarFiltrosPanelActivos(
-            String categoria,
-            String franquicia,
-            String plataforma,
-            Integer anio,
-            Integer mes) {
-        int activos = 0;
-        if (categoria != null && !TODAS_CATEGORIAS.equals(categoria)) {
-            activos++;
+    private int countActiveDrawerFilters(
+            String category,
+            String franchise,
+            String platform,
+            Integer year,
+            Integer month) {
+        int active = 0;
+        if (category != null && !ALL_CATEGORIES.equals(category)) {
+            active++;
         }
-        if (franquicia != null && !TODAS_FRANQUICIAS.equals(franquicia)) {
-            activos++;
+        if (franchise != null && !ALL_FRANCHISES.equals(franchise)) {
+            active++;
         }
-        if (plataforma != null && !TODAS_PLATAFORMAS.equals(plataforma)) {
-            activos++;
+        if (platform != null && !ALL_PLATFORMS.equals(platform)) {
+            active++;
         }
-        if (anio != null) {
-            activos++;
+        if (year != null) {
+            active++;
         }
-        if (mes != null) {
-            activos++;
+        if (month != null) {
+            active++;
         }
-        return activos;
+        return active;
     }
 
-    private void mostrarMensajeVacio(
-            ArtworkType tipo,
-            boolean enPendientes,
-            String textoBusqueda,
-            String categoria,
-            String franquicia,
-            String plataforma,
-            Integer anio,
-            Integer mes) {
-        boolean hayFiltros = (textoBusqueda != null && !textoBusqueda.isBlank())
-            || contarFiltrosPanelActivos(categoria, franquicia, plataforma, anio, mes) > 0;
+    private void showEmptyMessage(
+            ArtworkType type,
+            boolean pendingMode,
+            String searchText,
+            String category,
+            String franchise,
+            String platform,
+            Integer year,
+            Integer month) {
+        boolean hasFilters = (searchText != null && !searchText.isBlank())
+            || countActiveDrawerFilters(category, franchise, platform, year, month) > 0;
 
-        if (hayFiltros) {
-            vista.mostrarEstadoVacio(
+        if (hasFilters) {
+            view.showEmptyState(
                 "No hay obras que coincidan con los filtros actuales",
                 "Prueba a cambiar la búsqueda o a limpiar los filtros del panel lateral."
             );
             return;
         }
 
-        String seccion = Formats.formatArtworkTypePluralLower(tipo);
-        String modo = enPendientes ? "pendientes" : "en el historial";
+        String section = Formats.formatArtworkTypePluralLower(type);
+        String mode = pendingMode ? "pendientes" : "en el historial";
 
-        String titulo = tipo == null
-            ? "Todavía no hay obras " + modo
-            : "Todavía no hay " + seccion + " " + modo;
+        String title = type == null
+            ? "Todavía no hay obras " + mode
+            : "Todavía no hay " + section + " " + mode;
 
-        String subtitulo = enPendientes
+        String subtitle = pendingMode
             ? "Las obras que marques como pendientes o en curso aparecerán aquí."
             : "Usa el botón «Nuevo registro» para añadir tu primer registro.";
 
-        vista.mostrarEstadoVacio(titulo, subtitulo);
+        view.showEmptyState(title, subtitle);
     }
 
-    private ArtworkType obtenerTipoActivo() {
-        Tab pestana = vista.getPestanas().getSelectionModel().getSelectedItem();
-        if (pestana == null || pestana.getUserData() == null) {
+    private ArtworkType getActiveType() {
+        Tab tab = view.getTabs().getSelectionModel().getSelectedItem();
+        if (tab == null || tab.getUserData() == null) {
             return null;
         }
-        return (ArtworkType) pestana.getUserData();
+        return (ArtworkType) tab.getUserData();
     }
 
-    private void alAbrirObra(Artwork obra) {
+    private void onOpenArtwork(Artwork artwork) {
         DetailView[] ref = new DetailView[1];
-        DetailView detalle = new DetailView(
+        DetailView detail = new DetailView(
                 artworkService,
                 reviewService,
-                obra.getArtworkId(),
-                vista::popSubView,
-                obraAEditar -> abrirEditorObra(obraAEditar, ref[0]),
-                obraParaRegistro -> abrirNuevoRegistroDeObra(obraParaRegistro, ref[0]));
-        ref[0] = detalle;
+                artwork.getArtworkId(),
+                view::popSubView,
+                artworkToEdit -> openArtworkEditor(artworkToEdit, ref[0]),
+                artworkForRecord -> openNewRecordForArtwork(artworkForRecord, ref[0]));
+        ref[0] = detail;
 
-        vista.pushSubView(detalle, () -> {
-            recargarOpcionesFiltros();
-            recargar();
+        view.pushSubView(detail, () -> {
+            reloadFilterOptions();
+            reload();
         }, () -> true);
     }
 
-    private void abrirEditorObra(Artwork obra, DetailView detalle) {
+    private void openArtworkEditor(Artwork artwork, DetailView detail) {
         ArtworkFormView[] ref = new ArtworkFormView[1];
-        ArtworkFormView formulario = ArtworkFormView.forEdit(
+        ArtworkFormView form = ArtworkFormView.forEdit(
                 artworkService,
-                obra,
-                guardada -> vista.popSubView(),
-                vista::popSubView);
-        ref[0] = formulario;
+                artwork,
+                saved -> view.popSubView(),
+                view::popSubView);
+        ref[0] = form;
 
-        vista.pushSubView(formulario, detalle::refrescar, () -> !ref[0].estaCopiando());
+        view.pushSubView(form, detail::refresh, () -> !ref[0].isCopying());
     }
 
-    private void abrirNuevoRegistroDeObra(Artwork obra, DetailView detalle) {
-        RecordFormView formulario = RecordFormView.forCreate(
+    private void openNewRecordForArtwork(Artwork artwork, DetailView detail) {
+        RecordFormView form = RecordFormView.forCreate(
                 reviewService,
-                obra,
-                guardado -> vista.popSubView(),
-                vista::popSubView);
-        vista.pushSubView(formulario, detalle::refrescar, () -> true);
+                artwork,
+                saved -> view.popSubView(),
+                view::popSubView);
+        view.pushSubView(form, detail::refresh, () -> true);
     }
 
-    private void alPulsarNuevoRegistro() {
-        if (!vista.puedeCerrarSubVistas()) {
+    private void onNewRecordClicked() {
+        if (!view.canCloseSubViews()) {
             return;
         }
-        ReviewState estadoInicial = vista.isModoPendientes()
+        ReviewState initialState = view.isPendingMode()
                 ? ReviewState.PENDING
                 : ReviewState.DONE;
 
-        RecordFormView[] refRegistro = new RecordFormView[1];
-        RecordFormView formularioRegistro = RecordFormView.forCreateFromCatalog(
+        RecordFormView[] recordFormRef = new RecordFormView[1];
+        RecordFormView recordForm = RecordFormView.forCreateFromCatalog(
                 artworkService,
                 reviewService,
-                estadoInicial,
-                () -> abrirNuevaObraDesdeRegistro(refRegistro[0]),
-                obraAEditar -> abrirEditarObraDesdeRegistro(obraAEditar, refRegistro[0]),
-                guardado -> vista.popSubView(),
-                vista::popSubView);
-        refRegistro[0] = formularioRegistro;
+                initialState,
+                () -> openNewArtworkFromRecord(recordFormRef[0]),
+                artworkToEdit -> openEditArtworkFromRecord(artworkToEdit, recordFormRef[0]),
+                saved -> view.popSubView(),
+                view::popSubView);
+        recordFormRef[0] = recordForm;
 
-        vista.pushSubView(formularioRegistro, () -> {
-            recargarOpcionesFiltros();
-            recargar();
+        view.pushSubView(recordForm, () -> {
+            reloadFilterOptions();
+            reload();
         }, () -> true);
     }
 
-    private void abrirNuevaObraDesdeRegistro(RecordFormView formularioRegistro) {
-        ArtworkFormView[] refObra = new ArtworkFormView[1];
-        ArtworkFormView formularioObra = ArtworkFormView.forCreate(
+    private void openNewArtworkFromRecord(RecordFormView recordForm) {
+        ArtworkFormView[] artworkFormRef = new ArtworkFormView[1];
+        ArtworkFormView artworkForm = ArtworkFormView.forCreate(
                 artworkService,
-                obtenerTipoActivo(),
-                creada -> {
-                    formularioRegistro.seleccionarObraCreada(creada);
-                    vista.popSubView();
+                getActiveType(),
+                created -> {
+                    recordForm.selectCreatedArtwork(created);
+                    view.popSubView();
                 },
-                vista::popSubView);
-        refObra[0] = formularioObra;
+                view::popSubView);
+        artworkFormRef[0] = artworkForm;
 
-        vista.pushSubView(formularioObra, null, () -> !refObra[0].estaCopiando());
+        view.pushSubView(artworkForm, null, () -> !artworkFormRef[0].isCopying());
     }
 
-    private void abrirEditarObraDesdeRegistro(Artwork obra, RecordFormView formularioRegistro) {
-        ArtworkFormView[] refObra = new ArtworkFormView[1];
-        ArtworkFormView formularioObra = ArtworkFormView.forEdit(
+    private void openEditArtworkFromRecord(Artwork artwork, RecordFormView recordForm) {
+        ArtworkFormView[] artworkFormRef = new ArtworkFormView[1];
+        ArtworkFormView artworkForm = ArtworkFormView.forEdit(
                 artworkService,
-                obra,
-                editada -> {
-                    formularioRegistro.refrescarObrasTrasEdicion(editada);
-                    vista.popSubView();
+                artwork,
+                edited -> {
+                    recordForm.refreshArtworksAfterEdit(edited);
+                    view.popSubView();
                 },
-                vista::popSubView);
-        refObra[0] = formularioObra;
+                view::popSubView);
+        artworkFormRef[0] = artworkForm;
 
-        vista.pushSubView(formularioObra, null, () -> !refObra[0].estaCopiando());
+        view.pushSubView(artworkForm, null, () -> !artworkFormRef[0].isCopying());
     }
 }

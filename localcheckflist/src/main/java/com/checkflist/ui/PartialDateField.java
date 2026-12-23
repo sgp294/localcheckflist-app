@@ -16,12 +16,12 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 /**
- * Selector de fecha con precisión variable: día completo ({@code YYYY-MM-DD}),
- * solo mes ({@code YYYY-MM}), solo año ({@code YYYY}) o desconocida ({@code ""}).
+ * Variable-precision date selector: full day ({@code YYYY-MM-DD}), month only
+ * ({@code YYYY-MM}), year only ({@code YYYY}), or unknown ({@code ""}).
  */
 public class PartialDateField extends VBox {
 
-    /** Precisiones soportadas para una fecha de consumo. */
+    /** Supported precisions for a consumption date. */
     public enum Precision {
         FULL_DAY("Día completo"),
         MONTH_ONLY("Solo mes"),
@@ -48,106 +48,106 @@ public class PartialDateField extends VBox {
     private static final Pattern YEAR_MONTH = Pattern.compile("^(\\d{4})-(\\d{2})$");
     private static final Pattern YEAR_ONLY = Pattern.compile("^(\\d{4})$");
 
-    private final ComboBox<Precision> comboPrecision = new ComboBox<>();
-    private final HBox contenedorValor = new HBox(8);
+    private final ComboBox<Precision> precisionCombo = new ComboBox<>();
+    private final HBox valueContainer = new HBox(8);
 
-    private final DatePicker selectorDia = new DatePicker();
-    private final ComboBox<Integer> comboMes = new ComboBox<>();
-    private final TextField campoAnio = new TextField();
+    private final DatePicker dayPicker = new DatePicker();
+    private final ComboBox<Integer> monthCombo = new ComboBox<>();
+    private final TextField yearField = new TextField();
 
     private Runnable onChange;
-    private boolean actualizando;
+    private boolean updating;
 
-    /** Crea un selector de fecha parcial inicializado en «Sin fecha». */
+    /** Creates a partial date field initialized to "Sin fecha". */
     public PartialDateField() {
         super(6);
 
-        configurarComboPrecision();
-        configurarControles();
+        configurePrecisionCombo();
+        configureControls();
 
-        contenedorValor.setAlignment(Pos.CENTER_LEFT);
-        getChildren().addAll(comboPrecision, contenedorValor);
+        valueContainer.setAlignment(Pos.CENTER_LEFT);
+        getChildren().addAll(precisionCombo, valueContainer);
 
         setDateValue("");
     }
 
-    private void configurarComboPrecision() {
-        comboPrecision.getItems().setAll(Precision.values());
-        comboPrecision.setMaxWidth(Double.MAX_VALUE);
-        comboPrecision.setAccessibleText("Precisión de la fecha");
-        UiUtils.configureComboBox(comboPrecision, precision -> precision == null ? "" : precision.getLabel());
-        comboPrecision.valueProperty().addListener((obs, anterior, nueva) -> {
-            if (!actualizando) {
-                actualizarControlesPorPrecision(nueva, true);
-                notificarCambio();
+    private void configurePrecisionCombo() {
+        precisionCombo.getItems().setAll(Precision.values());
+        precisionCombo.setMaxWidth(Double.MAX_VALUE);
+        precisionCombo.setAccessibleText("Precisión de la fecha");
+        UiUtils.configureComboBox(precisionCombo, precision -> precision == null ? "" : precision.getLabel());
+        precisionCombo.valueProperty().addListener((obs, previous, next) -> {
+            if (!updating) {
+                updateControlsForPrecision(next, true);
+                notifyChange();
             }
         });
     }
 
-    private void configurarControles() {
-        selectorDia.setMaxWidth(Double.MAX_VALUE);
-        selectorDia.setPromptText("Elige un día");
-        selectorDia.setAccessibleText("Día");
-        selectorDia.valueProperty().addListener((obs, anterior, nuevo) -> notificarCambio());
-        HBox.setHgrow(selectorDia, Priority.ALWAYS);
+    private void configureControls() {
+        dayPicker.setMaxWidth(Double.MAX_VALUE);
+        dayPicker.setPromptText("Elige un día");
+        dayPicker.setAccessibleText("Día");
+        dayPicker.valueProperty().addListener((obs, previous, next) -> notifyChange());
+        HBox.setHgrow(dayPicker, Priority.ALWAYS);
 
-        for (int mes = 1; mes <= 12; mes++) {
-            comboMes.getItems().add(mes);
+        for (int month = 1; month <= 12; month++) {
+            monthCombo.getItems().add(month);
         }
-        comboMes.setPrefWidth(140);
-        comboMes.setMaxWidth(Double.MAX_VALUE);
-        comboMes.setAccessibleText("Mes");
-        UiUtils.configureComboBox(comboMes, mes -> (mes != null && mes >= 1 && mes <= 12) ? MONTH_NAMES[mes - 1] : "");
-        comboMes.valueProperty().addListener((obs, anterior, nuevo) -> notificarCambio());
-        HBox.setHgrow(comboMes, Priority.ALWAYS);
+        monthCombo.setPrefWidth(140);
+        monthCombo.setMaxWidth(Double.MAX_VALUE);
+        monthCombo.setAccessibleText("Mes");
+        UiUtils.configureComboBox(monthCombo, month -> (month != null && month >= 1 && month <= 12) ? MONTH_NAMES[month - 1] : "");
+        monthCombo.valueProperty().addListener((obs, previous, next) -> notifyChange());
+        HBox.setHgrow(monthCombo, Priority.ALWAYS);
 
-        campoAnio.setPromptText("Año");
-        campoAnio.setAccessibleText("Año");
-        campoAnio.textProperty().addListener((obs, anterior, nuevo) -> notificarCambio());
+        yearField.setPromptText("Año");
+        yearField.setAccessibleText("Año");
+        yearField.textProperty().addListener((obs, previous, next) -> notifyChange());
     }
 
-    private void actualizarControlesPorPrecision(Precision precision, boolean precargarSiVacio) {
-        contenedorValor.getChildren().clear();
+    private void updateControlsForPrecision(Precision precision, boolean preloadIfEmpty) {
+        valueContainer.getChildren().clear();
         if (precision == null || precision == Precision.UNKNOWN) {
-            contenedorValor.setVisible(false);
-            contenedorValor.setManaged(false);
+            valueContainer.setVisible(false);
+            valueContainer.setManaged(false);
             return;
         }
-        contenedorValor.setVisible(true);
-        contenedorValor.setManaged(true);
-        LocalDate hoy = LocalDate.now();
+        valueContainer.setVisible(true);
+        valueContainer.setManaged(true);
+        LocalDate today = LocalDate.now();
         switch (precision) {
             case FULL_DAY -> {
-                if (precargarSiVacio && selectorDia.getValue() == null) {
-                    selectorDia.setValue(hoy);
+                if (preloadIfEmpty && dayPicker.getValue() == null) {
+                    dayPicker.setValue(today);
                 }
-                contenedorValor.getChildren().add(selectorDia);
+                valueContainer.getChildren().add(dayPicker);
             }
             case MONTH_ONLY -> {
-                if (precargarSiVacio) {
-                    if (comboMes.getValue() == null) {
-                        comboMes.setValue(hoy.getMonthValue());
+                if (preloadIfEmpty) {
+                    if (monthCombo.getValue() == null) {
+                        monthCombo.setValue(today.getMonthValue());
                     }
-                    if (campoAnio.getText() == null || campoAnio.getText().isBlank()) {
-                        campoAnio.setText(String.valueOf(hoy.getYear()));
+                    if (yearField.getText() == null || yearField.getText().isBlank()) {
+                        yearField.setText(String.valueOf(today.getYear()));
                     }
                 }
-                campoAnio.setPrefWidth(84);
-                campoAnio.setMaxWidth(96);
-                HBox.setHgrow(campoAnio, Priority.NEVER);
-                campoAnio.setPromptText("Año");
-        campoAnio.setAccessibleText("Año");
-                contenedorValor.getChildren().addAll(comboMes, campoAnio);
+                yearField.setPrefWidth(84);
+                yearField.setMaxWidth(96);
+                HBox.setHgrow(yearField, Priority.NEVER);
+                yearField.setPromptText("Año");
+                yearField.setAccessibleText("Año");
+                valueContainer.getChildren().addAll(monthCombo, yearField);
             }
             case YEAR_ONLY -> {
-                if (precargarSiVacio && (campoAnio.getText() == null || campoAnio.getText().isBlank())) {
-                    campoAnio.setText(String.valueOf(hoy.getYear()));
+                if (preloadIfEmpty && (yearField.getText() == null || yearField.getText().isBlank())) {
+                    yearField.setText(String.valueOf(today.getYear()));
                 }
-                campoAnio.setPrefWidth(Control.USE_COMPUTED_SIZE);
-                campoAnio.setMaxWidth(Double.MAX_VALUE);
-                HBox.setHgrow(campoAnio, Priority.ALWAYS);
-                campoAnio.setPromptText("Ej.: 2024");
-                contenedorValor.getChildren().add(campoAnio);
+                yearField.setPrefWidth(Control.USE_COMPUTED_SIZE);
+                yearField.setMaxWidth(Double.MAX_VALUE);
+                HBox.setHgrow(yearField, Priority.ALWAYS);
+                yearField.setPromptText("Ej.: 2024");
+                valueContainer.getChildren().add(yearField);
             }
             case UNKNOWN -> {
             }
@@ -155,85 +155,85 @@ public class PartialDateField extends VBox {
     }
 
     /**
-     * Carga una fecha en formato {@code YYYY-MM-DD}, {@code YYYY-MM},
-     * {@code YYYY} o cadena vacía.
+     * Loads a date formatted as {@code YYYY-MM-DD}, {@code YYYY-MM},
+     * {@code YYYY}, or an empty string.
      */
     public void setDateValue(String raw) {
-        actualizando = true;
+        updating = true;
         try {
             if (raw == null || raw.isBlank()) {
-                selectorDia.setValue(null);
-                comboMes.setValue(null);
-                campoAnio.clear();
-                comboPrecision.setValue(Precision.UNKNOWN);
-                actualizarControlesPorPrecision(Precision.UNKNOWN, false);
+                dayPicker.setValue(null);
+                monthCombo.setValue(null);
+                yearField.clear();
+                precisionCombo.setValue(Precision.UNKNOWN);
+                updateControlsForPrecision(Precision.UNKNOWN, false);
                 return;
             }
 
-            String valor = raw.trim();
-            Matcher full = FULL_DATE.matcher(valor);
+            String value = raw.trim();
+            Matcher full = FULL_DATE.matcher(value);
             if (full.matches()) {
                 try {
-                    LocalDate fecha = LocalDate.parse(valor);
-                    selectorDia.setValue(fecha);
-                    comboMes.setValue(fecha.getMonthValue());
-                    campoAnio.setText(String.valueOf(fecha.getYear()));
-                    comboPrecision.setValue(Precision.FULL_DAY);
-                    actualizarControlesPorPrecision(Precision.FULL_DAY, false);
+                    LocalDate date = LocalDate.parse(value);
+                    dayPicker.setValue(date);
+                    monthCombo.setValue(date.getMonthValue());
+                    yearField.setText(String.valueOf(date.getYear()));
+                    precisionCombo.setValue(Precision.FULL_DAY);
+                    updateControlsForPrecision(Precision.FULL_DAY, false);
                     return;
                 } catch (DateTimeParseException ignored) {
-                    // Si el texto no representa una fecha real, se trata como desconocida.
+                    // If the text does not represent a valid calendar date, treat it as unknown.
                 }
             }
 
-            Matcher ym = YEAR_MONTH.matcher(valor);
+            Matcher ym = YEAR_MONTH.matcher(value);
             if (ym.matches()) {
                 int year = Integer.parseInt(ym.group(1));
                 int month = Integer.parseInt(ym.group(2));
                 if (month >= 1 && month <= 12) {
-                    selectorDia.setValue(null);
-                    comboMes.setValue(month);
-                    campoAnio.setText(String.valueOf(year));
-                    comboPrecision.setValue(Precision.MONTH_ONLY);
-                    actualizarControlesPorPrecision(Precision.MONTH_ONLY, false);
+                    dayPicker.setValue(null);
+                    monthCombo.setValue(month);
+                    yearField.setText(String.valueOf(year));
+                    precisionCombo.setValue(Precision.MONTH_ONLY);
+                    updateControlsForPrecision(Precision.MONTH_ONLY, false);
                     return;
                 }
             }
 
-            Matcher y = YEAR_ONLY.matcher(valor);
+            Matcher y = YEAR_ONLY.matcher(value);
             if (y.matches()) {
-                selectorDia.setValue(null);
-                comboMes.setValue(null);
-                campoAnio.setText(y.group(1));
-                comboPrecision.setValue(Precision.YEAR_ONLY);
-                actualizarControlesPorPrecision(Precision.YEAR_ONLY, false);
+                dayPicker.setValue(null);
+                monthCombo.setValue(null);
+                yearField.setText(y.group(1));
+                precisionCombo.setValue(Precision.YEAR_ONLY);
+                updateControlsForPrecision(Precision.YEAR_ONLY, false);
                 return;
             }
 
-            selectorDia.setValue(null);
-            comboMes.setValue(null);
-            campoAnio.clear();
-            comboPrecision.setValue(Precision.UNKNOWN);
-            actualizarControlesPorPrecision(Precision.UNKNOWN, false);
+            dayPicker.setValue(null);
+            monthCombo.setValue(null);
+            yearField.clear();
+            precisionCombo.setValue(Precision.UNKNOWN);
+            updateControlsForPrecision(Precision.UNKNOWN, false);
         } finally {
-            actualizando = false;
+            updating = false;
         }
     }
 
     /**
-     * Devuelve la fecha introducida como texto normalizado ({@code YYYY-MM-DD},
-     * {@code YYYY-MM}, {@code YYYY} o {@code ""}).
+     * Returns the entered date as normalized text ({@code YYYY-MM-DD},
+     * {@code YYYY-MM}, {@code YYYY}, or {@code ""}).
      */
     public String getDateValue() {
-        Precision precision = comboPrecision.getValue();
+        Precision precision = precisionCombo.getValue();
         if (precision == null || precision == Precision.UNKNOWN) {
             return "";
         }
         return switch (precision) {
-            case FULL_DAY -> selectorDia.getValue() != null ? selectorDia.getValue().toString() : "";
+            case FULL_DAY -> dayPicker.getValue() != null ? dayPicker.getValue().toString() : "";
             case MONTH_ONLY -> {
                 Integer year = parseYear();
-                Integer month = comboMes.getValue();
+                Integer month = monthCombo.getValue();
                 if (year == null || month == null) {
                     yield "";
                 }
@@ -247,54 +247,54 @@ public class PartialDateField extends VBox {
         };
     }
 
-    /** Devuelve la fecha completa si la precisión actual es día completo. */
+    /** Returns the full date if the current precision is {@link Precision#FULL_DAY}. */
     public Optional<LocalDate> getFullDate() {
-        if (comboPrecision.getValue() == Precision.FULL_DAY && selectorDia.getValue() != null) {
-            return Optional.of(selectorDia.getValue());
+        if (precisionCombo.getValue() == Precision.FULL_DAY && dayPicker.getValue() != null) {
+            return Optional.of(dayPicker.getValue());
         }
         return Optional.empty();
     }
 
     /**
-     * Valida la entrada según la precisión activa y devuelve un mensaje de
-     * error en español si no es válida.
+     * Validates the input for the active precision and returns a user-facing
+     * Spanish error message when invalid.
      */
-    public Optional<String> validate(String nombreCampo) {
-        Precision precision = comboPrecision.getValue();
+    public Optional<String> validate(String fieldName) {
+        Precision precision = precisionCombo.getValue();
         if (precision == null || precision == Precision.UNKNOWN) {
             return Optional.empty();
         }
         return switch (precision) {
-            case FULL_DAY -> selectorDia.getValue() == null
-                    ? Optional.of("Indica un día válido en " + nombreCampo + ".")
+            case FULL_DAY -> dayPicker.getValue() == null
+                    ? Optional.of("Indica un día válido en " + fieldName + ".")
                     : Optional.empty();
             case MONTH_ONLY -> {
-                if (comboMes.getValue() == null) {
-                    yield Optional.of("Selecciona un mes en " + nombreCampo + ".");
+                if (monthCombo.getValue() == null) {
+                    yield Optional.of("Selecciona un mes en " + fieldName + ".");
                 }
                 yield parseYear() == null
-                        ? Optional.of("Indica un año válido de 4 cifras en " + nombreCampo + ".")
+                        ? Optional.of("Indica un año válido de 4 cifras en " + fieldName + ".")
                         : Optional.empty();
             }
             case YEAR_ONLY -> parseYear() == null
-                    ? Optional.of("Indica un año válido de 4 cifras en " + nombreCampo + ".")
+                    ? Optional.of("Indica un año válido de 4 cifras en " + fieldName + ".")
                     : Optional.empty();
             case UNKNOWN -> Optional.empty();
         };
     }
 
-    /** Devuelve el control principal para asociar con {@code Label.setLabelFor}. */
+    /** Returns the primary control for pairing with {@code Label.setLabelFor}. */
     public Control getFocusControl() {
-        return comboPrecision;
+        return precisionCombo;
     }
 
-    /** Registra un callback opcional cuando cambian la precisión o el valor. */
+    /** Registers an optional callback invoked when precision or value changes. */
     public void setOnChange(Runnable onChange) {
         this.onChange = onChange;
     }
 
     private Integer parseYear() {
-        String raw = campoAnio.getText();
+        String raw = yearField.getText();
         if (raw == null || raw.isBlank()) {
             return null;
         }
@@ -306,8 +306,8 @@ public class PartialDateField extends VBox {
         return (year >= 1000 && year <= 9999) ? year : null;
     }
 
-    private void notificarCambio() {
-        if (!actualizando && onChange != null) {
+    private void notifyChange() {
+        if (!updating && onChange != null) {
             onChange.run();
         }
     }

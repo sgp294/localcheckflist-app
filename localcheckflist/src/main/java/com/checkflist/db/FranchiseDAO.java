@@ -19,7 +19,7 @@ import com.checkflist.model.Franchise;
  */
 public class FranchiseDAO {
     
-    private static final String COLUMNAS = "franchise_id, name";
+    private static final String COLUMNS = "franchise_id, name";
 
     // ---------------------------------------------------------------
     // Read operations
@@ -32,16 +32,16 @@ public class FranchiseDAO {
      * @throws SQLException if a database error occurs
      */
     public List<Franchise> findAll() throws SQLException {
-        String sql = "SELECT " + COLUMNAS + " FROM franchise ORDER BY name";
+        String sql = "SELECT " + COLUMNS + " FROM franchise ORDER BY name";
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
 
-            List<Franchise> lista = new ArrayList<>();
+            List<Franchise> list = new ArrayList<>();
             while (rs.next()) {
-                lista.add(deFila(rs));
+                list.add(fromRow(rs));
             }
-            return lista;
+            return list;
         }
     }
 
@@ -67,11 +67,11 @@ public class FranchiseDAO {
      * @throws SQLException if a database error occurs
      */
     public Franchise findById(Connection conn, int id) throws SQLException {
-        String sql = "SELECT " + COLUMNAS + " FROM franchise WHERE franchise_id = ?";
+        String sql = "SELECT " + COLUMNS + " FROM franchise WHERE franchise_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? deFila(rs) : null;
+                return rs.next() ? fromRow(rs) : null;
             }
         }
     }
@@ -101,11 +101,11 @@ public class FranchiseDAO {
         if (name == null) {
             return null;
         }
-        String sql = "SELECT " + COLUMNAS + " FROM franchise WHERE name = ? COLLATE NOCASE";
+        String sql = "SELECT " + COLUMNS + " FROM franchise WHERE name = ? COLLATE NOCASE";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, name.trim());
             try (ResultSet rs = ps.executeQuery()) {
-                return rs.next() ? deFila(rs) : null;
+                return rs.next() ? fromRow(rs) : null;
             }
         }
     }
@@ -140,19 +140,19 @@ public class FranchiseDAO {
      */
     public Franchise insert(Connection conn, String name) throws SQLException {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("El nombre de la franquicia no puede estar vacío");
+            throw new IllegalArgumentException("The franchise name cannot be null or blank");
         }
 
-        String limpio = name.trim();
+        String trimmed = name.trim();
         String sql = "INSERT INTO franchise (name) VALUES (?)";
         try (PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
-            ps.setString(1, limpio);
+            ps.setString(1, trimmed);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 if (!keys.next()) {
-                    throw new SQLException("No se obtuvo el id de la franquicia insertada");
+                    throw new SQLException("Could not retrieve the generated franchise ID");
                 }
-                return new Franchise(keys.getInt(1), limpio);
+                return new Franchise(keys.getInt(1), trimmed);
             }
         }
     }
@@ -184,11 +184,11 @@ public class FranchiseDAO {
      */
     public Franchise findOrCreate(Connection conn, String name) throws SQLException {
         if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("El nombre de la franquicia no puede estar vacío");
+            throw new IllegalArgumentException("The franchise name cannot be null or blank");
         }
-        String limpio = name.trim();
-        Franchise existente = findByName(conn, limpio);
-        return existente != null ? existente : insert(conn, limpio);
+        String trimmed = name.trim();
+        Franchise existing = findByName(conn, trimmed);
+        return existing != null ? existing : insert(conn, trimmed);
     }
 
     /**
@@ -201,10 +201,10 @@ public class FranchiseDAO {
      */
     public boolean update(Franchise franchise) throws SQLException {
         if (franchise == null) {
-            throw new IllegalArgumentException("La franquicia no puede ser null");
+            throw new IllegalArgumentException("The franchise cannot be null");
         }
         if (franchise.getFranchise() == null || franchise.getFranchise().isBlank()) {
-            throw new IllegalArgumentException("El nombre de la franquicia no puede estar vacío");
+            throw new IllegalArgumentException("The franchise name cannot be null or blank");
         }
 
         String sql = "UPDATE franchise SET name = ? WHERE franchise_id = ?";
@@ -238,7 +238,7 @@ public class FranchiseDAO {
     // ---------------------------------------------------------------
 
     /** Maps the current result-set row to a franchise. */
-    private Franchise deFila(ResultSet rs) throws SQLException {
+    private Franchise fromRow(ResultSet rs) throws SQLException {
         return new Franchise(rs.getInt("franchise_id"), rs.getString("name"));
     }
 

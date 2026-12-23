@@ -28,8 +28,8 @@ import com.checkflist.model.Videogame;
 import com.checkflist.model.WhereToSee;
 
 /**
- * Servicio provisional en memoria para consultar, filtrar, guardar y borrar
- * obras junto con sus categorías, franquicias y plataformas.
+ * Provisional in-memory service for querying, filtering, saving, and deleting
+ * artworks together with their categories, franchises, and platforms.
  */
 public class ArtworkService {
 
@@ -43,19 +43,19 @@ public class ArtworkService {
 
     private final InMemoryStore store;
 
-    /** Crea el servicio apoyado en un almacén en memoria. */
+    /** Creates the service backed by an in-memory store. */
     public ArtworkService(InMemoryStore store) {
-        this.store = Objects.requireNonNull(store, "El almacén es obligatorio");
+        this.store = Objects.requireNonNull(store, "Store is required");
     }
 
-    /** Devuelve todas las obras ordenadas alfabéticamente en español. */
+    /** Returns all artworks sorted alphabetically using Spanish collation. */
     public List<Artwork> listAll() {
         return sortEntities(store.artworks().values(), Artwork::getTitle);
     }
 
     /**
-     * Devuelve entradas de catálogo basadas en registros, filtrando además por
-     * plataforma de visualización o de juego cuando se indica.
+     * Returns record-backed catalog entries, also filtering by viewing or game
+     * platform when specified.
      */
     public List<CatalogEntry> listEntries(
             ArtworkType type,
@@ -125,8 +125,8 @@ public class ArtworkService {
     }
 
     /**
-     * Lista los años únicos presentes en las fechas de los registros de las
-     * obras del tipo indicado, ordenados del más reciente al más antiguo.
+     * Lists unique years present in record dates for artworks of the specified
+     * type, ordered newest to oldest.
      */
     public List<Integer> listYears(ArtworkType type) {
         Set<Integer> years = new TreeSet<>(Comparator.reverseOrder());
@@ -141,19 +141,19 @@ public class ArtworkService {
         return new ArrayList<>(years);
     }
 
-    /** Busca una obra por su identificador. */
+    /** Finds an artwork by its identifier. */
     public Optional<Artwork> findById(int artworkId) {
         return Optional.ofNullable(store.artworks().get(artworkId));
     }
 
     /**
-     * Guarda una obra nueva o actualiza una existente, reutilizando categorías,
-     * franquicias y plataformas sin distinguir mayúsculas y eliminando duplicados.
+     * Saves a new artwork or updates an existing one, reusing categories,
+     * franchises, and platforms case-insensitively and removing duplicates.
      */
     public Artwork save(Artwork artwork) {
-        Objects.requireNonNull(artwork, "La obra es obligatoria");
+        Objects.requireNonNull(artwork, "Artwork is required");
         if (artwork.getTitle() == null || artwork.getTitle().isBlank()) {
-            throw new IllegalArgumentException("El título es obligatorio.");
+            throw new IllegalArgumentException("Title is required.");
         }
         artwork.setTitle(artwork.getTitle().trim());
         artwork.setCategories(store.normalizeCategories(artwork.getCategories()));
@@ -180,7 +180,7 @@ public class ArtworkService {
         return artwork;
     }
 
-    /** Borra una obra, todos sus registros y su imagen local si no se usa en otro sitio. */
+    /** Deletes an artwork, all of its records, and its local image if unused elsewhere. */
     public void delete(int artworkId) {
         Artwork removed = store.artworks().remove(artworkId);
         store.records().values().removeIf(r -> r.artworkId() == artworkId);
@@ -189,22 +189,22 @@ public class ArtworkService {
         }
     }
 
-    /** Lista los nombres únicos de categorías presentes en las obras del tipo indicado. */
+    /** Lists unique category names present in artworks of the specified type. */
     public List<String> listCategories(ArtworkType type) {
         return collectArtworkNames(type, Artwork::getCategories, Category::getCategory);
     }
 
-    /** Lista los nombres únicos de franquicias presentes en las obras del tipo indicado. */
+    /** Lists unique franchise names present in artworks of the specified type. */
     public List<String> listFranchises(ArtworkType type) {
         return collectArtworkNames(type, Artwork::getFranchises, Franchise::getFranchise);
     }
 
-    /** Lista todas las categorías del catálogo ordenadas en español. */
+    /** Lists all catalog categories sorted using Spanish collation. */
     public List<String> listAllCategories() {
         return listCatalogNames(store.categoriesMap().values(), Category::getCategory);
     }
 
-    /** Lista todas las franquicias del catálogo ordenadas en español. */
+    /** Lists all catalog franchises sorted using Spanish collation. */
     public List<String> listAllFranchises() {
         return listCatalogNames(store.franchisesMap().values(), Franchise::getFranchise);
     }
@@ -241,31 +241,31 @@ public class ArtworkService {
         return resolveNames(names, store::getOrCreateGamePlatform, store::normalizeGamePlatforms);
     }
 
-    /** Añade una categoría nueva (o devuelve la existente sin distinguir mayúsculas). */
+    /** Adds a new category (or returns the existing one case-insensitively). */
     public Category addCategory(String name) {
-        requireNonBlank(name, "El nombre de la categoría es obligatorio.");
+        requireNonBlank(name, "Category name is required.");
         return store.getOrCreateCategory(name);
     }
 
-    /** Añade una franquicia nueva (o devuelve la existente sin distinguir mayúsculas). */
+    /** Adds a new franchise (or returns the existing one case-insensitively). */
     public Franchise addFranchise(String name) {
-        requireNonBlank(name, "El nombre de la franquicia es obligatorio.");
+        requireNonBlank(name, "Franchise name is required.");
         return store.getOrCreateFranchise(name);
     }
 
-    /** Elimina una categoría del catálogo y de las obras asociadas. */
+    /** Deletes a category from the catalog and detaches it from associated artworks. */
     public boolean deleteCategory(String name) {
         return store.deleteCategory(name);
     }
 
-    /** Elimina una franquicia del catálogo y de las obras asociadas. */
+    /** Deletes a franchise from the catalog and detaches it from associated artworks. */
     public boolean deleteFranchise(String name) {
         return store.deleteFranchise(name);
     }
 
     /**
-     * Lista los nombres únicos de plataformas (servicios «Dónde ver» y
-     * plataformas de videojuegos) presentes en las obras del tipo indicado.
+     * Lists unique platform names (streaming services and game platforms)
+     * present in artworks of the specified type.
      */
     public List<String> listPlatforms(ArtworkType type) {
         Set<String> names = new LinkedHashSet<>();
@@ -282,44 +282,44 @@ public class ArtworkService {
         return sortSpanish(names);
     }
 
-    /** Lista todas las plataformas de streaming/visualización ordenadas en español. */
+    /** Lists all streaming/viewing services sorted using Spanish collation. */
     public List<WhereToSee> listWhereToSee() {
         return sortEntities(store.whereToSeeMap().values(), WhereToSee::getWhereToSee);
     }
 
-    /** Lista todas las plataformas de videojuegos ordenadas en español. */
+    /** Lists all game platforms sorted using Spanish collation. */
     public List<GamePlatform> listGamePlatforms() {
         return sortEntities(store.gamePlatformsMap().values(), GamePlatform::getGameplatform);
     }
 
-    /** Crea o actualiza la imagen asociada a un servicio de streaming. */
+    /** Creates or updates the image associated with a streaming service. */
     public WhereToSee saveWhereToSee(String name, String imagePath) {
-        requireNonBlank(name, "El nombre de la plataforma es obligatorio.");
+        requireNonBlank(name, "Platform name is required.");
         return store.saveWhereToSee(name, imagePath);
     }
 
-    /** Crea o actualiza la imagen asociada a una plataforma de videojuegos. */
+    /** Creates or updates the image associated with a game platform. */
     public GamePlatform saveGamePlatform(String name, String imagePath) {
-        requireNonBlank(name, "El nombre de la plataforma es obligatorio.");
+        requireNonBlank(name, "Platform name is required.");
         return store.saveGamePlatform(name, imagePath);
     }
 
-    /** Renombra un servicio «Dónde ver» existente en el catálogo. */
+    /** Renames an existing viewing service in the catalog. */
     public WhereToSee renameWhereToSee(String oldName, String newName) {
         return store.renameWhereToSee(oldName, newName);
     }
 
-    /** Renombra una plataforma de videojuegos existente en el catálogo. */
+    /** Renames an existing game platform in the catalog. */
     public GamePlatform renameGamePlatform(String oldName, String newName) {
         return store.renameGamePlatform(oldName, newName);
     }
 
-    /** Elimina un servicio «Dónde ver» del catálogo y de las obras asociadas. */
+    /** Deletes a viewing service from the catalog and detaches it from associated artworks. */
     public boolean deleteWhereToSee(String name) {
         return store.deleteWhereToSee(name);
     }
 
-    /** Elimina una plataforma de videojuegos del catálogo y de las obras asociadas. */
+    /** Deletes a game platform from the catalog and detaches it from associated artworks. */
     public boolean deleteGamePlatform(String name) {
         return store.deleteGamePlatform(name);
     }

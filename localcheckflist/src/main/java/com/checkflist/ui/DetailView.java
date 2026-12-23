@@ -35,471 +35,471 @@ import javafx.scene.layout.VBox;
 import javafx.stage.Window;
 
 /**
- * Vista integrada maestro-detalle de una obra: lista desplazable de registros
- * a la izquierda (con «Añadir registro» encima) y ficha de obra + editor del
- * registro seleccionado a la derecha.
+ * Integrated master-detail view for an artwork: scrollable records list on the
+ * left (with "Añadir registro" above) and artwork header + selected record
+ * editor on the right.
  */
 public class DetailView extends StackPane {
 
-    private static final double ANCHO_COLUMNA_REGISTROS = 270;
+    private static final double RECORDS_COLUMN_WIDTH = 270;
 
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
     private final int artworkId;
-    private final Runnable alVolver;
-    private final Consumer<Artwork> alEditarObraCallback;
-    private final Consumer<Artwork> alAnadirRegistroCallback;
+    private final Runnable onBack;
+    private final Consumer<Artwork> onEditArtworkCallback;
+    private final Consumer<Artwork> onAddRecordCallback;
 
-    private final BorderPane contenidoPrincipal = new BorderPane();
-    private final Button botonAnadirRegistro = new Button("Añadir registro");
-    private final Label tituloListaRegistros = new Label("Registros");
-    private final VBox listaRegistros = new VBox(8);
+    private final BorderPane mainContent = new BorderPane();
+    private final Button addRecordButton = new Button("Añadir registro");
+    private final Label recordsListTitle = new Label("Registros");
+    private final VBox recordsList = new VBox(8);
 
-    private final VBox contenedorCabecera = new VBox();
-    private final VBox contenedorRegistroSeleccionado = new VBox();
-    private final CoverLightbox visorPortada = new CoverLightbox();
+    private final VBox headerContainer = new VBox();
+    private final VBox selectedRecordContainer = new VBox();
+    private final CoverLightbox coverLightbox = new CoverLightbox();
 
-    private Artwork obraActual;
-    private Integer registroSeleccionadoId;
-    private boolean editandoRegistroCompletado;
+    private Artwork currentArtwork;
+    private Integer selectedRecordId;
+    private boolean editingCompletedRecord;
 
-    /** Crea la vista integrada maestro-detalle para la obra indicada. */
+    /** Creates the integrated master-detail view for the given artwork. */
     public DetailView(
             ArtworkService artworkService,
             ReviewService reviewService,
             int artworkId,
-            Runnable alVolver,
-            Consumer<Artwork> alEditarObra,
-            Consumer<Artwork> alAnadirRegistro) {
-        this.artworkService = Objects.requireNonNull(artworkService, "El servicio de obras es obligatorio");
-        this.reviewService = Objects.requireNonNull(reviewService, "El servicio de registros es obligatorio");
+            Runnable onBack,
+            Consumer<Artwork> onEditArtwork,
+            Consumer<Artwork> onAddRecord) {
+        this.artworkService = Objects.requireNonNull(artworkService, "Artwork service is required");
+        this.reviewService = Objects.requireNonNull(reviewService, "Review service is required");
         this.artworkId = artworkId;
-        this.alVolver = Objects.requireNonNull(alVolver, "La acción de volver es obligatoria");
-        this.alEditarObraCallback = Objects.requireNonNull(alEditarObra, "La acción de editar obra es obligatoria");
-        this.alAnadirRegistroCallback = Objects.requireNonNull(alAnadirRegistro, "La acción de añadir registro es obligatoria");
+        this.onBack = Objects.requireNonNull(onBack, "Back callback is required");
+        this.onEditArtworkCallback = Objects.requireNonNull(onEditArtwork, "Edit artwork callback is required");
+        this.onAddRecordCallback = Objects.requireNonNull(onAddRecord, "Add record callback is required");
 
-        construirEstructura();
-        refrescar();
+        buildLayout();
+        refresh();
     }
 
-    private void construirEstructura() {
-        Button botonVolver = new Button("← Volver");
-        botonVolver.setMaxWidth(Double.MAX_VALUE);
-        botonVolver.setAccessibleText("Volver a la lista de obras");
-        botonVolver.setOnAction(evento -> alVolver.run());
+    private void buildLayout() {
+        Button backButton = new Button("← Volver");
+        backButton.setMaxWidth(Double.MAX_VALUE);
+        backButton.setAccessibleText("Volver a la lista de obras");
+        backButton.setOnAction(event -> onBack.run());
 
-        botonAnadirRegistro.getStyleClass().add("boton-principal");
-        botonAnadirRegistro.setMaxWidth(Double.MAX_VALUE);
-        botonAnadirRegistro.setAccessibleText("Añadir un nuevo registro a esta obra");
-        botonAnadirRegistro.setOnAction(evento -> alAnadirRegistro());
+        addRecordButton.getStyleClass().add("primary-button");
+        addRecordButton.setMaxWidth(Double.MAX_VALUE);
+        addRecordButton.setAccessibleText("Añadir un nuevo registro a esta obra");
+        addRecordButton.setOnAction(event -> handleAddRecord());
 
-        tituloListaRegistros.getStyleClass().add("subtitulo-seccion");
+        recordsListTitle.getStyleClass().add("section-subtitle");
 
-        ScrollPane scrollRegistros = UiUtils.createVerticalScroll(listaRegistros, false);
-        VBox.setVgrow(scrollRegistros, Priority.ALWAYS);
+        ScrollPane recordsScroll = UiUtils.createVerticalScroll(recordsList, false);
+        VBox.setVgrow(recordsScroll, Priority.ALWAYS);
 
-        VBox columnaIzquierda = new VBox(10, botonAnadirRegistro, tituloListaRegistros, scrollRegistros, botonVolver);
-        columnaIzquierda.setMinWidth(ANCHO_COLUMNA_REGISTROS);
-        columnaIzquierda.setPrefWidth(ANCHO_COLUMNA_REGISTROS);
-        columnaIzquierda.setMaxWidth(ANCHO_COLUMNA_REGISTROS);
-        columnaIzquierda.setMinHeight(0);
+        VBox leftColumn = new VBox(10, addRecordButton, recordsListTitle, recordsScroll, backButton);
+        leftColumn.setMinWidth(RECORDS_COLUMN_WIDTH);
+        leftColumn.setPrefWidth(RECORDS_COLUMN_WIDTH);
+        leftColumn.setMaxWidth(RECORDS_COLUMN_WIDTH);
+        leftColumn.setMinHeight(0);
 
-        VBox.setVgrow(contenedorRegistroSeleccionado, Priority.ALWAYS);
-        contenedorCabecera.setMinHeight(Region.USE_PREF_SIZE);
+        VBox.setVgrow(selectedRecordContainer, Priority.ALWAYS);
+        headerContainer.setMinHeight(Region.USE_PREF_SIZE);
 
-        VBox columnaDerecha = new VBox(12, contenedorCabecera, contenedorRegistroSeleccionado);
-        columnaDerecha.setMinWidth(0);
+        VBox rightColumn = new VBox(12, headerContainer, selectedRecordContainer);
+        rightColumn.setMinWidth(0);
 
-        ScrollPane scrollDerecha = UiUtils.createVerticalScroll(columnaDerecha, true);
-        scrollDerecha.setMinWidth(0);
-        HBox.setHgrow(scrollDerecha, Priority.ALWAYS);
+        ScrollPane rightScroll = UiUtils.createVerticalScroll(rightColumn, true);
+        rightScroll.setMinWidth(0);
+        HBox.setHgrow(rightScroll, Priority.ALWAYS);
 
-        HBox maestroDetalle = new HBox(16, columnaIzquierda, scrollDerecha);
-        maestroDetalle.getStyleClass().add("ficha-maestro-detalle");
-        maestroDetalle.setMinHeight(0);
+        HBox masterDetail = new HBox(16, leftColumn, rightScroll);
+        masterDetail.getStyleClass().add("master-detail-pane");
+        masterDetail.setMinHeight(0);
 
-        contenidoPrincipal.setCenter(maestroDetalle);
-        getChildren().setAll(contenidoPrincipal, visorPortada);
+        mainContent.setCenter(masterDetail);
+        getChildren().setAll(mainContent, coverLightbox);
     }
 
-    /** Vuelve a consultar los servicios y actualiza toda la ficha. */
-    public void refrescar() {
-        visorPortada.close();
-        Optional<Artwork> optObra = artworkService.findById(artworkId);
-        if (optObra.isEmpty()) {
-            alVolver.run();
+    /** Re-queries the services and refreshes the entire detail view. */
+    public void refresh() {
+        coverLightbox.close();
+        Optional<Artwork> artworkOpt = artworkService.findById(artworkId);
+        if (artworkOpt.isEmpty()) {
+            onBack.run();
             return;
         }
-        obraActual = optObra.get();
+        currentArtwork = artworkOpt.get();
 
-        List<ReviewRecord> registros = reviewService.listByArtwork(artworkId);
-        Optional<ReviewRecord> registroActivo = reviewService.getActivePendingRecord(artworkId);
+        List<ReviewRecord> records = reviewService.listByArtwork(artworkId);
+        Optional<ReviewRecord> activeRecord = reviewService.getActivePendingRecord(artworkId);
 
-        botonAnadirRegistro.setDisable(registroActivo.isPresent());
-        botonAnadirRegistro.setTooltip(registroActivo.isPresent()
+        addRecordButton.setDisable(activeRecord.isPresent());
+        addRecordButton.setTooltip(activeRecord.isPresent()
                 ? new Tooltip("Completa o borra el registro actual antes de añadir otro.")
                 : null);
 
-        resolverRegistroSeleccionado(registros, registroActivo);
-        actualizarCabecera();
-        actualizarListaRegistros(registros);
-        actualizarPanelRegistroSeleccionado(registros, registroActivo);
+        resolveSelectedRecord(records, activeRecord);
+        updateHeader();
+        updateRecordsList(records);
+        updateSelectedRecordPanel(records, activeRecord);
     }
 
-    private void resolverRegistroSeleccionado(
-            List<ReviewRecord> registros,
-            Optional<ReviewRecord> registroActivo) {
-        if (registros.isEmpty()) {
-            registroSeleccionadoId = null;
+    private void resolveSelectedRecord(
+            List<ReviewRecord> records,
+            Optional<ReviewRecord> activeRecord) {
+        if (records.isEmpty()) {
+            selectedRecordId = null;
             return;
         }
-        if (registroSeleccionadoId != null
-                && registros.stream().anyMatch(r -> r.id() == registroSeleccionadoId)) {
+        if (selectedRecordId != null
+                && records.stream().anyMatch(r -> r.id() == selectedRecordId)) {
             return;
         }
-        registroSeleccionadoId = registroActivo.isPresent()
-                ? registroActivo.get().id()
-                : registros.get(0).id();
+        selectedRecordId = activeRecord.isPresent()
+                ? activeRecord.get().id()
+                : records.get(0).id();
     }
 
-    private void actualizarCabecera() {
-        CoverView portada = new CoverView(
-                obraActual.getTitle(),
-                obraActual.getType(),
-                obraActual.getImage(),
+    private void updateHeader() {
+        CoverView cover = new CoverView(
+                currentArtwork.getTitle(),
+                currentArtwork.getType(),
+                currentArtwork.getImage(),
                 CoverView.Size.DETAIL);
 
-        int veces = reviewService.countTimes(artworkId);
-        portada.addCornerBadge(
-                Formats.formatTimes(veces),
+        int times = reviewService.countTimes(artworkId);
+        cover.addCornerBadge(
+                Formats.formatTimes(times),
                 Pos.BOTTOM_RIGHT,
                 Insets.EMPTY,
-                "chip-tipo",
-                "chip-veces-portada");
+                "type-chip",
+                "cover-times-chip");
 
-        Node nodoPortada = portada;
-        if (portada.hasImage()) {
-            Button botonPortada = new Button();
-            botonPortada.setGraphic(portada);
-            botonPortada.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-            botonPortada.getStyleClass().add("boton-portada-ampliable");
-            botonPortada.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
-            botonPortada.setTooltip(new Tooltip("Ver portada ampliada"));
-            botonPortada.setAccessibleText("Ver portada ampliada de " + obraActual.getTitle());
-            botonPortada.setOnAction(evento ->
-                    visorPortada.open(portada.getLoadedImage(), obraActual.getTitle(), this, botonPortada));
-            nodoPortada = botonPortada;
+        Node coverNode = cover;
+        if (cover.hasImage()) {
+            Button coverButton = new Button();
+            coverButton.setGraphic(cover);
+            coverButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            coverButton.getStyleClass().add("zoomable-cover-button");
+            coverButton.setMinSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
+            coverButton.setTooltip(new Tooltip("Ver portada ampliada"));
+            coverButton.setAccessibleText("Ver portada ampliada de " + currentArtwork.getTitle());
+            coverButton.setOnAction(event ->
+                    coverLightbox.open(cover.getLoadedImage(), currentArtwork.getTitle(), this, coverButton));
+            coverNode = coverButton;
         }
 
-        Label titulo = new Label(obraActual.getTitle());
-        titulo.getStyleClass().add("titulo-modal");
-        titulo.setWrapText(true);
+        Label title = new Label(currentArtwork.getTitle());
+        title.getStyleClass().add("modal-title");
+        title.setWrapText(true);
 
-        StringBuilder resumen = new StringBuilder()
-                .append(Formats.formatArtworkType(obraActual.getType()));
-        String detalles = Formats.formatArtworkDetails(obraActual);
-        if (!detalles.isEmpty()) {
-            resumen.append(" · ").append(detalles);
+        StringBuilder summary = new StringBuilder()
+                .append(Formats.formatArtworkType(currentArtwork.getType()));
+        String details = Formats.formatArtworkDetails(currentArtwork);
+        if (!details.isEmpty()) {
+            summary.append(" · ").append(details);
         }
-        Label lineaResumen = new Label(resumen.toString());
-        lineaResumen.getStyleClass().add("texto-atenuado");
-        lineaResumen.setWrapText(true);
+        Label summaryLabel = new Label(summary.toString());
+        summaryLabel.getStyleClass().add("muted-text");
+        summaryLabel.setWrapText(true);
 
-        VBox columnaDatos = new VBox(6, titulo, lineaResumen);
-        columnaDatos.setAlignment(Pos.TOP_LEFT);
-        columnaDatos.setMinWidth(0);
-        HBox.setHgrow(columnaDatos, Priority.ALWAYS);
+        VBox infoColumn = new VBox(6, title, summaryLabel);
+        infoColumn.setAlignment(Pos.TOP_LEFT);
+        infoColumn.setMinWidth(0);
+        HBox.setHgrow(infoColumn, Priority.ALWAYS);
 
-        if (obraActual.getFranchises() != null && !obraActual.getFranchises().isEmpty()) {
-            FlowPane franquicias = new FlowPane(6, 6);
-            franquicias.setAlignment(Pos.CENTER_LEFT);
-            for (Franchise franquicia : obraActual.getFranchises()) {
-                Label chip = new Label(franquicia.getFranchise());
-                chip.getStyleClass().add("chip-franquicia");
-                franquicias.getChildren().add(chip);
+        if (currentArtwork.getFranchises() != null && !currentArtwork.getFranchises().isEmpty()) {
+            FlowPane franchisesPane = new FlowPane(6, 6);
+            franchisesPane.setAlignment(Pos.CENTER_LEFT);
+            for (Franchise franchise : currentArtwork.getFranchises()) {
+                Label chip = new Label(franchise.getFranchise());
+                chip.getStyleClass().add("franchise-chip");
+                franchisesPane.getChildren().add(chip);
             }
-            columnaDatos.getChildren().add(franquicias);
+            infoColumn.getChildren().add(franchisesPane);
         }
 
-        crearBloqueOrigen(obraActual).ifPresent(columnaDatos.getChildren()::add);
+        createOriginBlock(currentArtwork).ifPresent(infoColumn.getChildren()::add);
 
-        Button botonEditarObra = new Button("Editar obra");
-        botonEditarObra.setMaxWidth(Double.MAX_VALUE);
-        botonEditarObra.setAccessibleText("Editar datos de la obra");
-        botonEditarObra.setOnAction(evento -> alEditarObraCallback.accept(obraActual));
+        Button editArtworkButton = new Button("Editar obra");
+        editArtworkButton.setMaxWidth(Double.MAX_VALUE);
+        editArtworkButton.setAccessibleText("Editar datos de la obra");
+        editArtworkButton.setOnAction(event -> onEditArtworkCallback.accept(currentArtwork));
 
-        Button botonBorrarObra = new Button("Borrar obra");
-        botonBorrarObra.getStyleClass().add("boton-peligro");
-        botonBorrarObra.setMaxWidth(Double.MAX_VALUE);
-        botonBorrarObra.setAccessibleText("Borrar esta obra y todos sus registros");
-        botonBorrarObra.setOnAction(evento -> alBorrarObra());
+        Button deleteArtworkButton = new Button("Borrar obra");
+        deleteArtworkButton.getStyleClass().add("danger-button");
+        deleteArtworkButton.setMaxWidth(Double.MAX_VALUE);
+        deleteArtworkButton.setAccessibleText("Borrar esta obra y todos sus registros");
+        deleteArtworkButton.setOnAction(event -> handleDeleteArtwork());
 
-        VBox columnaAccionesObra = new VBox(8, botonEditarObra, botonBorrarObra);
-        columnaAccionesObra.setAlignment(Pos.TOP_RIGHT);
-        columnaAccionesObra.setMinWidth(Region.USE_PREF_SIZE);
+        VBox actionsColumn = new VBox(8, editArtworkButton, deleteArtworkButton);
+        actionsColumn.setAlignment(Pos.TOP_RIGHT);
+        actionsColumn.setMinWidth(Region.USE_PREF_SIZE);
 
-        HBox filaSuperior = new HBox(14, nodoPortada, columnaDatos, columnaAccionesObra);
-        filaSuperior.setAlignment(Pos.TOP_LEFT);
+        HBox topRow = new HBox(14, coverNode, infoColumn, actionsColumn);
+        topRow.setAlignment(Pos.TOP_LEFT);
 
-        VBox cabecera = new VBox(10, filaSuperior);
-        cabecera.getStyleClass().add("formulario-panel");
+        VBox header = new VBox(10, topRow);
+        header.getStyleClass().add("form-panel");
 
-        if (obraActual.getCategories() != null && !obraActual.getCategories().isEmpty()) {
-            FlowPane filaCategorias = new FlowPane(6, 6);
-            filaCategorias.setAlignment(Pos.CENTER_LEFT);
-            filaCategorias.setMaxWidth(Double.MAX_VALUE);
-            filaCategorias.getStyleClass().add("fila-categorias-tarjeta");
-            for (Category categoria : obraActual.getCategories()) {
-                Label chip = new Label(categoria.getCategory());
-                chip.getStyleClass().add("chip-categoria");
-                filaCategorias.getChildren().add(chip);
+        if (currentArtwork.getCategories() != null && !currentArtwork.getCategories().isEmpty()) {
+            FlowPane categoriesRow = new FlowPane(6, 6);
+            categoriesRow.setAlignment(Pos.CENTER_LEFT);
+            categoriesRow.setMaxWidth(Double.MAX_VALUE);
+            categoriesRow.getStyleClass().add("card-categories-row");
+            for (Category category : currentArtwork.getCategories()) {
+                Label chip = new Label(category.getCategory());
+                chip.getStyleClass().add("category-chip");
+                categoriesRow.getChildren().add(chip);
             }
-            cabecera.getChildren().add(filaCategorias);
+            header.getChildren().add(categoriesRow);
         }
 
-        contenedorCabecera.getChildren().setAll(cabecera);
+        headerContainer.getChildren().setAll(header);
     }
 
-    private Optional<VBox> crearBloqueOrigen(Artwork obra) {
-        if (obra instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
+    private Optional<VBox> createOriginBlock(Artwork artwork) {
+        if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
             List<Node> pills = audioVisual.getWhereToSee().stream()
                     .filter(s -> s != null && s.getWhereToSee() != null && !s.getWhereToSee().isBlank())
                     .<Node>map(s -> PlatformBadge.createPill(s.getWhereToSee(), s.getImage()))
                     .toList();
-            return pills.isEmpty() ? Optional.empty() : Optional.of(crearBloqueInsignias("Dónde ver", pills));
+            return pills.isEmpty() ? Optional.empty() : Optional.of(createBadgesBlock("Dónde ver", pills));
         }
-        if (obra instanceof Videogame videogame && videogame.getPlatform() != null) {
+        if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
             List<Node> pills = videogame.getPlatform().stream()
                     .filter(p -> p != null && p.getGameplatform() != null && !p.getGameplatform().isBlank())
                     .<Node>map(p -> PlatformBadge.createPill(p.getGameplatform(), p.getImage()))
                     .toList();
-            return pills.isEmpty() ? Optional.empty() : Optional.of(crearBloqueInsignias("Jugado en", pills));
+            return pills.isEmpty() ? Optional.empty() : Optional.of(createBadgesBlock("Jugado en", pills));
         }
-        if (obra instanceof Book book && book.getFormats() != null) {
+        if (artwork instanceof Book book && book.getFormats() != null) {
             List<Node> pills = book.getFormats().stream()
                     .filter(Objects::nonNull)
                     .<Node>map(PlatformBadge::createBookFormatPill)
                     .toList();
-            return pills.isEmpty() ? Optional.empty() : Optional.of(crearBloqueInsignias("Formatos", pills));
+            return pills.isEmpty() ? Optional.empty() : Optional.of(createBadgesBlock("Formatos", pills));
         }
         return Optional.empty();
     }
 
-    private VBox crearBloqueInsignias(String etiqueta, List<? extends Node> insignias) {
-        Label label = new Label(etiqueta);
-        label.getStyleClass().add("texto-secundario");
-        FlowPane fila = new FlowPane(6, 6);
-        fila.setAlignment(Pos.CENTER_LEFT);
-        fila.getChildren().setAll(insignias);
-        return new VBox(4, label, fila);
+    private VBox createBadgesBlock(String labelText, List<? extends Node> badges) {
+        Label label = new Label(labelText);
+        label.getStyleClass().add("secondary-text");
+        FlowPane row = new FlowPane(6, 6);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getChildren().setAll(badges);
+        return new VBox(4, label, row);
     }
 
-    private void actualizarListaRegistros(List<ReviewRecord> registros) {
-        tituloListaRegistros.setText("Registros (" + registros.size() + ")");
-        listaRegistros.getChildren().clear();
+    private void updateRecordsList(List<ReviewRecord> records) {
+        recordsListTitle.setText("Registros (" + records.size() + ")");
+        recordsList.getChildren().clear();
 
-        if (registros.isEmpty()) {
-            Label vacio = new Label("Sin registros todavía.");
-            vacio.getStyleClass().add("texto-atenuado");
-            listaRegistros.getChildren().add(vacio);
+        if (records.isEmpty()) {
+            Label empty = new Label("Sin registros todavía.");
+            empty.getStyleClass().add("muted-text");
+            recordsList.getChildren().add(empty);
             return;
         }
 
-        for (ReviewRecord registro : registros) {
-            listaRegistros.getChildren().add(crearItemListaRegistro(registro));
+        for (ReviewRecord record : records) {
+            recordsList.getChildren().add(createRecordListItem(record));
         }
     }
 
-    private Button crearItemListaRegistro(ReviewRecord registro) {
-        Label estado = new Label(Formats.formatReviewState(registro.state()));
-        estado.getStyleClass().add("registro-estado");
+    private Button createRecordListItem(ReviewRecord record) {
+        Label stateLabel = new Label(Formats.formatReviewState(record.state()));
+        stateLabel.getStyleClass().add("record-status");
 
-        Region espaciador = new Region();
-        HBox.setHgrow(espaciador, Priority.ALWAYS);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Label valoracion = new Label(registro.rating() != null ? "★ " + registro.rating() + "/10" : "Sin valorar");
-        valoracion.getStyleClass().add(registro.rating() != null ? "tarjeta-valoracion" : "texto-secundario");
-        valoracion.setMinWidth(Region.USE_PREF_SIZE);
+        Label ratingLabel = new Label(record.rating() != null ? "★ " + record.rating() + "/10" : "Sin valorar");
+        ratingLabel.getStyleClass().add(record.rating() != null ? "card-rating" : "secondary-text");
+        ratingLabel.setMinWidth(Region.USE_PREF_SIZE);
 
-        HBox filaSuperior = new HBox(6, estado, espaciador, valoracion);
-        filaSuperior.setAlignment(Pos.CENTER_LEFT);
+        HBox topRow = new HBox(6, stateLabel, spacer, ratingLabel);
+        topRow.setAlignment(Pos.CENTER_LEFT);
 
-        Label fechas = new Label(Formats.formatRecordDateRange(registro));
-        fechas.getStyleClass().add("texto-secundario");
-        fechas.setTextOverrun(OverrunStyle.ELLIPSIS);
+        Label datesLabel = new Label(Formats.formatRecordDateRange(record));
+        datesLabel.getStyleClass().add("secondary-text");
+        datesLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
 
-        VBox contenido = new VBox(4, filaSuperior, fechas);
-        contenido.setMaxWidth(Double.MAX_VALUE);
+        VBox content = new VBox(4, topRow, datesLabel);
+        content.setMaxWidth(Double.MAX_VALUE);
 
-        if (!registro.review().isBlank()) {
-            Label avance = new Label(registro.review().replace('\n', ' '));
-            avance.getStyleClass().add("texto-atenuado");
-            avance.setTextOverrun(OverrunStyle.ELLIPSIS);
-            contenido.getChildren().add(avance);
+        if (!record.review().isBlank()) {
+            Label preview = new Label(record.review().replace('\n', ' '));
+            preview.getStyleClass().add("muted-text");
+            preview.setTextOverrun(OverrunStyle.ELLIPSIS);
+            content.getChildren().add(preview);
         }
 
         Button item = new Button();
-        item.setGraphic(contenido);
+        item.setGraphic(content);
         item.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
         item.setMaxWidth(Double.MAX_VALUE);
-        item.getStyleClass().add("item-lista-lateral");
-        if (registroSeleccionadoId != null && registro.id() == registroSeleccionadoId) {
-            item.getStyleClass().add("item-lista-lateral-seleccionado");
+        item.getStyleClass().add("side-list-item");
+        if (selectedRecordId != null && record.id() == selectedRecordId) {
+            item.getStyleClass().add("side-list-item-selected");
         }
-        item.setAccessibleText(Formats.formatReviewState(registro.state())
-                + ", " + Formats.formatRecordDateRange(registro));
-        item.setOnAction(evento -> {
-            if (registroSeleccionadoId == null || registroSeleccionadoId != registro.id()) {
-                registroSeleccionadoId = registro.id();
-                editandoRegistroCompletado = false;
-                List<ReviewRecord> actuales = reviewService.listByArtwork(artworkId);
-                Optional<ReviewRecord> activo = reviewService.getActivePendingRecord(artworkId);
-                actualizarListaRegistros(actuales);
-                actualizarPanelRegistroSeleccionado(actuales, activo);
+        item.setAccessibleText(Formats.formatReviewState(record.state())
+                + ", " + Formats.formatRecordDateRange(record));
+        item.setOnAction(event -> {
+            if (selectedRecordId == null || selectedRecordId != record.id()) {
+                selectedRecordId = record.id();
+                editingCompletedRecord = false;
+                List<ReviewRecord> current = reviewService.listByArtwork(artworkId);
+                Optional<ReviewRecord> active = reviewService.getActivePendingRecord(artworkId);
+                updateRecordsList(current);
+                updateSelectedRecordPanel(current, active);
             }
         });
         return item;
     }
 
-    private void actualizarPanelRegistroSeleccionado(
-            List<ReviewRecord> registros,
-            Optional<ReviewRecord> registroActivoOpt) {
-        Optional<ReviewRecord> seleccionadoOpt = registros.stream()
-                .filter(r -> registroSeleccionadoId != null && r.id() == registroSeleccionadoId)
+    private void updateSelectedRecordPanel(
+            List<ReviewRecord> records,
+            Optional<ReviewRecord> activeRecordOpt) {
+        Optional<ReviewRecord> selectedOpt = records.stream()
+                .filter(r -> selectedRecordId != null && r.id() == selectedRecordId)
                 .findFirst();
 
-        if (seleccionadoOpt.isEmpty()) {
-            Label tituloVacio = new Label("Sin registros todavía");
-            tituloVacio.getStyleClass().add("subtitulo-seccion");
-            Label ayuda = new Label("Pulsa «Añadir registro» a la izquierda para registrar la primera vez.");
-            ayuda.getStyleClass().add("texto-atenuado");
-            ayuda.setWrapText(true);
+        if (selectedOpt.isEmpty()) {
+            Label emptyTitle = new Label("Sin registros todavía");
+            emptyTitle.getStyleClass().add("section-subtitle");
+            Label hint = new Label("Pulsa «Añadir registro» a la izquierda para registrar la primera vez.");
+            hint.getStyleClass().add("muted-text");
+            hint.setWrapText(true);
 
-            VBox panelVacio = new VBox(8, tituloVacio, ayuda);
-            panelVacio.setAlignment(Pos.CENTER);
-            panelVacio.getStyleClass().addAll("formulario-panel", "ficha-panel-vacio");
-            VBox.setVgrow(panelVacio, Priority.ALWAYS);
+            VBox emptyPanel = new VBox(8, emptyTitle, hint);
+            emptyPanel.setAlignment(Pos.CENTER);
+            emptyPanel.getStyleClass().addAll("form-panel", "detail-empty-panel");
+            VBox.setVgrow(emptyPanel, Priority.ALWAYS);
 
-            contenedorRegistroSeleccionado.getChildren().setAll(panelVacio);
+            selectedRecordContainer.getChildren().setAll(emptyPanel);
             return;
         }
 
-        ReviewRecord registro = seleccionadoOpt.get();
-        boolean bloqueado = registro.state() == ReviewState.DONE && !editandoRegistroCompletado;
-        Label tituloPanel = new Label(switch (registro.state()) {
+        ReviewRecord record = selectedOpt.get();
+        boolean readOnly = record.state() == ReviewState.DONE && !editingCompletedRecord;
+        Label panelTitle = new Label(switch (record.state()) {
             case WATCHING -> "Registro en curso";
             case PENDING -> "Registro pendiente";
             case DONE -> "Registro terminado";
         });
-        tituloPanel.getStyleClass().add("subtitulo-seccion");
+        panelTitle.getStyleClass().add("section-subtitle");
 
         RecordEditorPane editor = new RecordEditorPane();
-        editor.loadRecord(registro);
-        editor.setReadOnly(bloqueado);
+        editor.loadRecord(record);
+        editor.setReadOnly(readOnly);
 
-        Button botonBorrar = new Button("Borrar registro");
-        botonBorrar.getStyleClass().add("boton-peligro");
-        botonBorrar.setOnAction(evento -> {
-            reviewService.delete(registro.id());
-            registroSeleccionadoId = null;
-            editandoRegistroCompletado = false;
-            refrescar();
+        Button deleteButton = new Button("Borrar registro");
+        deleteButton.getStyleClass().add("danger-button");
+        deleteButton.setOnAction(event -> {
+            reviewService.delete(record.id());
+            selectedRecordId = null;
+            editingCompletedRecord = false;
+            refresh();
         });
 
-        Region espaciador = new Region();
-        HBox.setHgrow(espaciador, Priority.ALWAYS);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        HBox filaBotones = new HBox(8, botonBorrar, espaciador);
-        filaBotones.setAlignment(Pos.CENTER_LEFT);
+        HBox buttonsRow = new HBox(8, deleteButton, spacer);
+        buttonsRow.setAlignment(Pos.CENTER_LEFT);
 
-        if (bloqueado) {
-            Button botonEditar = new Button("Editar");
-            botonEditar.getStyleClass().add("boton-principal");
-            botonEditar.setOnAction(evento -> {
-                editandoRegistroCompletado = true;
-                actualizarPanelRegistroSeleccionado(registros, registroActivoOpt);
+        if (readOnly) {
+            Button editButton = new Button("Editar");
+            editButton.getStyleClass().add("primary-button");
+            editButton.setOnAction(event -> {
+                editingCompletedRecord = true;
+                updateSelectedRecordPanel(records, activeRecordOpt);
             });
-            filaBotones.getChildren().add(botonEditar);
+            buttonsRow.getChildren().add(editButton);
         } else {
-            if (editandoRegistroCompletado) {
-                Button botonCancelar = new Button("Cancelar");
-                botonCancelar.setOnAction(evento -> {
-                    editandoRegistroCompletado = false;
-                    actualizarPanelRegistroSeleccionado(registros, registroActivoOpt);
+            if (editingCompletedRecord) {
+                Button cancelButton = new Button("Cancelar");
+                cancelButton.setOnAction(event -> {
+                    editingCompletedRecord = false;
+                    updateSelectedRecordPanel(records, activeRecordOpt);
                 });
-                filaBotones.getChildren().add(botonCancelar);
+                buttonsRow.getChildren().add(cancelButton);
             }
 
-            Button botonGuardar = new Button("Guardar cambios");
-            botonGuardar.getStyleClass().add("boton-principal");
-            botonGuardar.setOnAction(evento -> {
-                Optional<RecordEditorPane.Values> valoresOpt = editor.validateAndCollect();
-                if (valoresOpt.isEmpty()) {
+            Button saveButton = new Button("Guardar cambios");
+            saveButton.getStyleClass().add("primary-button");
+            saveButton.setOnAction(event -> {
+                Optional<RecordEditorPane.Values> valuesOpt = editor.validateAndCollect();
+                if (valuesOpt.isEmpty()) {
                     return;
                 }
-                RecordEditorPane.Values valores = valoresOpt.get();
-                boolean pasaAPendiente = valores.state() == ReviewState.PENDING
-                        || valores.state() == ReviewState.WATCHING;
-                if (pasaAPendiente
-                        && registroActivoOpt.isPresent()
-                        && registroActivoOpt.get().id() != registro.id()) {
+                RecordEditorPane.Values values = valuesOpt.get();
+                boolean movingToPending = values.state() == ReviewState.PENDING
+                        || values.state() == ReviewState.WATCHING;
+                if (movingToPending
+                        && activeRecordOpt.isPresent()
+                        && activeRecordOpt.get().id() != record.id()) {
                     editor.showError(
                             "Ya existe otro registro pendiente o en curso en esta obra. Complétalo o bórralo antes.",
                             editor.getStateFocusControl());
                     return;
                 }
                 reviewService.update(
-                        registro.id(),
-                        valores.state(),
-                        valores.beginDate(),
-                        valores.endDate(),
-                        valores.rating(),
-                        valores.review());
-                registroSeleccionadoId = registro.id();
-                editandoRegistroCompletado = false;
-                refrescar();
+                        record.id(),
+                        values.state(),
+                        values.beginDate(),
+                        values.endDate(),
+                        values.rating(),
+                        values.review());
+                selectedRecordId = record.id();
+                editingCompletedRecord = false;
+                refresh();
             });
-            filaBotones.getChildren().add(botonGuardar);
+            buttonsRow.getChildren().add(saveButton);
         }
 
-        VBox panel = new VBox(10, tituloPanel, editor, filaBotones);
-        panel.getStyleClass().add("formulario-panel");
+        VBox panel = new VBox(10, panelTitle, editor, buttonsRow);
+        panel.getStyleClass().add("form-panel");
         VBox.setVgrow(panel, Priority.ALWAYS);
-        contenedorRegistroSeleccionado.getChildren().setAll(panel);
+        selectedRecordContainer.getChildren().setAll(panel);
     }
 
-    /** Indica si el visor ampliado de la portada está abierto. */
-    public boolean estaVisorPortadaAbierto() {
-        return visorPortada.isOpen();
+    /** Indicates whether the enlarged cover lightbox is currently open. */
+    public boolean isCoverLightboxOpen() {
+        return coverLightbox.isOpen();
     }
 
-    /** Cierra el visor ampliado de la portada y restaura el foco. */
-    public void cerrarVisorPortada() {
-        visorPortada.close();
+    /** Closes the enlarged cover lightbox and restores focus. */
+    public void closeCoverLightbox() {
+        coverLightbox.close();
     }
 
-    private void alBorrarObra() {
-        boolean confirmar = ConfirmDialog.show(
-                obtenerVentana(),
+    private void handleDeleteArtwork() {
+        boolean confirmed = ConfirmDialog.show(
+                getOwnerWindow(),
                 "¿Borrar la obra?",
                 "Se borrarán también todos sus registros y sus relaciones con categorías, franquicias y formatos.",
                 "Cancelar",
                 "Borrar obra",
                 true);
-        if (confirmar) {
+        if (confirmed) {
             artworkService.delete(artworkId);
-            alVolver.run();
+            onBack.run();
         }
     }
 
-    private void alAnadirRegistro() {
+    private void handleAddRecord() {
         if (reviewService.isCurrentlyPending(artworkId)) {
             return;
         }
-        alAnadirRegistroCallback.accept(obraActual);
+        onAddRecordCallback.accept(currentArtwork);
     }
 
-    private Window obtenerVentana() {
+    private Window getOwnerWindow() {
         return getScene() != null ? getScene().getWindow() : null;
     }
 }

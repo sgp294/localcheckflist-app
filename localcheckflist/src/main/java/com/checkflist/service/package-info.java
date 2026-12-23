@@ -1,7 +1,7 @@
 /**
- * Servicios de aplicación para gestionar obras y registros de consumo.
+ * Application services for managing artworks and consumption records.
  *
- * <p>En esta fase se prepara el paquete para su exportación modular; las
- * implementaciones provisionales en memoria se incorporan en la fase 2.</p>
+ * <p>This package currently provides provisional in-memory implementations
+ * alongside local image storage and web cover search helpers.</p>
  */
 package com.checkflist.service;

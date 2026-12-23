@@ -17,8 +17,8 @@ import com.checkflist.model.Videogame;
 import com.checkflist.service.ReviewRecord;
 
 /**
- * Utilidades de formateo en español para fechas parciales, recuentos, tipos,
- * estados y formatos de libro.
+ * Spanish display-formatting utilities for partial dates, counts, artwork
+ * types, review states, and book formats.
  */
 public final class Formats {
 
@@ -40,8 +40,8 @@ public final class Formats {
     }
 
     /**
-     * Formatea una fecha parcial ({@code YYYY-MM-DD}, {@code YYYY-MM},
-     * {@code YYYY} o vacía) al estilo español compacto.
+     * Formats a partial date ({@code YYYY-MM-DD}, {@code YYYY-MM},
+     * {@code YYYY}, or empty) using compact Spanish style.
      */
     public static String formatPartialDate(String raw, String emptyFallback) {
         if (raw == null || raw.isBlank()) {
@@ -77,8 +77,8 @@ public final class Formats {
     }
 
     /**
-     * Formatea la fecha/estado que se muestra en una tarjeta según el modo
-     * activo ({@code Pendientes} o {@code Historial}).
+     * Formats the date/status shown on an artwork card for the active mode
+     * ("Pendientes" or "Historial").
      */
     public static String formatCardDate(Optional<ReviewRecord> recordOpt, boolean pendingOnly) {
         if (pendingOnly) {
@@ -106,8 +106,8 @@ public final class Formats {
     }
 
     /**
-     * Formatea la etiqueta de sección para agrupar registros en el historial
-     * según el modo elegido ({@code MONTH}, {@code YEAR} o {@code NONE}).
+     * Formats the section header label used to group history records under the
+     * selected mode ({@code MONTH}, {@code YEAR}, or {@code NONE}).
      */
     public static String formatHistorySectionLabel(
             ReviewRecord record,
@@ -161,14 +161,14 @@ public final class Formats {
         return "Sin fecha";
     }
 
-    /** Formatea un número de veces en singular o plural. */
+    /** Formats a completion count using singular or plural Spanish wording. */
     public static String formatTimes(int count) {
         return count == 1 ? "1 vez" : count + " veces";
     }
 
     /**
-     * Construye una línea con los datos propios del tipo de obra separados por
-     * « · », omitiendo los campos nulos o vacíos.
+     * Builds a single line with type-specific artwork details separated by
+     * " · ", omitting null or empty fields.
      */
     public static String formatArtworkDetails(Artwork artwork) {
         if (artwork == null) {
@@ -209,10 +209,7 @@ public final class Formats {
         return String.join(" · ", parts);
     }
 
-    /**
-     * Formatea el rango de fechas de un registro para la lista de la ficha de
-     * obra.
-     */
+    /** Formats a record's date range for the artwork detail view list. */
     public static String formatRecordDateRange(ReviewRecord record) {
         if (record == null) {
             return "Sin fecha";
@@ -238,7 +235,7 @@ public final class Formats {
         }
     }
 
-    /** Devuelve el nombre en español de un tipo de obra. */
+    /** Returns the Spanish display name for an artwork type. */
     public static String formatArtworkType(ArtworkType type) {
         if (type == null) {
             return "Obra";
@@ -251,7 +248,7 @@ public final class Formats {
         };
     }
 
-    /** Devuelve el nombre plural en minúscula de un tipo de obra. */
+    /** Returns the lowercase plural Spanish name for an artwork type. */
     public static String formatArtworkTypePluralLower(ArtworkType type) {
         if (type == null) {
             return "obras";
@@ -264,7 +261,7 @@ public final class Formats {
         };
     }
 
-    /** Devuelve el nombre en español de un estado de consumo. */
+    /** Returns the Spanish display name for a consumption state. */
     public static String formatReviewState(ReviewState state) {
         if (state == null) {
             return "";
@@ -276,7 +273,7 @@ public final class Formats {
         };
     }
 
-    /** Devuelve el nombre en español de un formato de libro. */
+    /** Returns the Spanish display name for a book format. */
     public static String formatBookFormat(BookFormat format) {
         if (format == null) {
             return "";
@@ -288,7 +285,7 @@ public final class Formats {
         };
     }
 
-    /** Color hexadecimal asociado a cada tipo de obra según la paleta. */
+    /** Hexadecimal color associated with each artwork type in the default palette. */
     public static String typeColorHex(ArtworkType type) {
         if (type == null) {
             return "#f5c518";
@@ -301,16 +298,16 @@ public final class Formats {
         };
     }
 
-    /** Clase CSS de etiqueta rellena correspondiente al tipo de obra. */
+    /** CSS badge class corresponding to the given artwork type. */
     public static String typeChipStyleClass(ArtworkType type) {
         if (type == null) {
-            return "etiqueta-tipo-pelicula";
+            return "type-badge-film";
         }
         return switch (type) {
-            case FILM -> "etiqueta-tipo-pelicula";
-            case SERIE -> "etiqueta-tipo-serie";
-            case VIDEOGAME -> "etiqueta-tipo-videojuego";
-            case BOOK -> "etiqueta-tipo-libro";
+            case FILM -> "type-badge-film";
+            case SERIE -> "type-badge-serie";
+            case VIDEOGAME -> "type-badge-videogame";
+            case BOOK -> "type-badge-book";
         };
     }
 }

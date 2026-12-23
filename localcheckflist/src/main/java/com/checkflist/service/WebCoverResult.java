@@ -1,13 +1,13 @@
 package com.checkflist.service;
 
 /**
- * Resultado de búsqueda de una portada en internet.
+ * Search result for a cover image found on the web.
  *
- * @param title título descriptivo devuelto por la fuente
- * @param source nombre de la fuente pública (p. ej. {@code iTunes}, {@code TVMaze})
- * @param thumbnailUrl URL rápida para la previsualización
- * @param fullUrl URL de mayor resolución para descargar a {@code covers/}
- * @param fallbackUrl URL alternativa si la principal no responde
+ * @param title descriptive title returned by the source
+ * @param source name of the public source (e.g. {@code iTunes}, {@code TVMaze})
+ * @param thumbnailUrl fast preview image URL
+ * @param fullUrl higher-resolution image URL for downloading to {@code covers/}
+ * @param fallbackUrl alternative URL if the primary one fails
  */
 public record WebCoverResult(
         String title,

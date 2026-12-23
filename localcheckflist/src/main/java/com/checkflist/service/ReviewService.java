@@ -8,25 +8,25 @@ import java.util.Optional;
 import com.checkflist.model.ReviewState;
 
 /**
- * Servicio provisional en memoria para gestionar múltiples registros de consumo
- * por obra y cálculos derivados.
+ * Provisional in-memory service for managing multiple consumption records per
+ * artwork and derived metrics.
  */
 public class ReviewService {
 
     private final InMemoryStore store;
 
     /**
-     * Crea el servicio apoyado en un almacén en memoria.
+     * Creates the service backed by an in-memory store.
      *
-     * @param store almacén compartido con {@link ArtworkService}
+     * @param store store shared with {@link ArtworkService}
      */
     public ReviewService(InMemoryStore store) {
-        this.store = Objects.requireNonNull(store, "El almacén es obligatorio");
+        this.store = Objects.requireNonNull(store, "Store is required");
     }
 
     /**
-     * Lista todos los registros de una obra ordenados del más reciente al más
-     * antiguo según orden de creación.
+     * Lists all records for an artwork ordered newest to oldest by creation
+     * order.
      */
     public List<ReviewRecord> listByArtwork(int artworkId) {
         return store.records().values().stream()
@@ -36,7 +36,7 @@ public class ReviewService {
     }
 
     /**
-     * Crea un nuevo registro para la obra indicada.
+     * Creates a new record for the specified artwork.
      */
     public ReviewRecord create(
             int artworkId,
@@ -47,7 +47,7 @@ public class ReviewService {
             String review) {
         ensureArtworkExists(artworkId);
         if (isCurrentlyPending(artworkId)) {
-            throw new IllegalStateException("Esta obra ya tiene un registro pendiente o en curso.");
+            throw new IllegalStateException("This artwork already has a pending or in-progress record.");
         }
         int id = store.nextRecordId();
         ReviewRecord created = new ReviewRecord(
@@ -64,7 +64,7 @@ public class ReviewService {
     }
 
     /**
-     * Actualiza un registro existente preservando su orden de creación.
+     * Updates an existing record while preserving its creation order.
      */
     public ReviewRecord update(
             int recordId,
@@ -75,19 +75,19 @@ public class ReviewService {
             String review) {
         ReviewRecord existing = store.records().get(recordId);
         if (existing == null) {
-            throw new IllegalArgumentException("No existe el registro con id " + recordId);
+            throw new IllegalArgumentException("Record not found with id " + recordId);
         }
         ReviewRecord updated = existing.withDetails(state, beginDate, endDate, rating, review);
         store.records().put(recordId, updated);
         return updated;
     }
 
-    /** Elimina un registro concreto. */
+    /** Deletes a single record. */
     public void delete(int recordId) {
         store.records().remove(recordId);
     }
 
-    /** Devuelve el último registro creado para la obra, si existe. */
+    /** Returns the most recently created record for the artwork, if any. */
     public Optional<ReviewRecord> getLatestRecord(int artworkId) {
         return store.records().values().stream()
                 .filter(r -> r.artworkId() == artworkId)
@@ -95,20 +95,20 @@ public class ReviewService {
     }
 
     /**
-     * Devuelve el último registro de la obra únicamente si su estado actual es
-     * {@code PENDING} o {@code WATCHING}.
+     * Returns the latest record for the artwork only if its current state is
+     * {@code PENDING} or {@code WATCHING}.
      */
     public Optional<ReviewRecord> getActivePendingRecord(int artworkId) {
         return getLatestRecord(artworkId)
                 .filter(r -> r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING);
     }
 
-    /** Indica si la obra tiene actualmente un registro pendiente o en curso. */
+    /** Indicates whether the artwork currently has a pending or in-progress record. */
     public boolean isCurrentlyPending(int artworkId) {
         return getActivePendingRecord(artworkId).isPresent();
     }
 
-    /** Cuenta cuántas veces se ha terminado la obra (registros {@code DONE}). */
+    /** Counts how many times the artwork has been completed ({@code DONE} records). */
     public int countTimes(int artworkId) {
         return (int) store.records().values().stream()
                 .filter(r -> r.artworkId() == artworkId && r.state() == ReviewState.DONE)
@@ -117,7 +117,7 @@ public class ReviewService {
 
     private void ensureArtworkExists(int artworkId) {
         if (!store.artworks().containsKey(artworkId)) {
-            throw new IllegalArgumentException("No existe la obra con id " + artworkId);
+            throw new IllegalArgumentException("Artwork not found with id " + artworkId);
         }
     }
 }

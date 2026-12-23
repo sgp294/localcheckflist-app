@@ -18,13 +18,13 @@ import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.SVGPath;
 
 /**
- * Componente visual para representar una plataforma de streaming, consola o
- * formato de libro con logotipo/imagen (si existe) o emblema estilizado desde
- * {@code estilos.css}.
+ * Visual component representing a streaming service, game console, or book
+ * format using a logo image (when available) or a styled badge from
+ * {@code styles.css}.
  */
 public final class PlatformBadge {
 
-    /** Entrada genérica de plataforma con nombre y ruta/URL de imagen opcional. */
+    /** Generic platform entry with name and optional image path/URL. */
     public record Item(String name, String image) {
     }
 
@@ -32,45 +32,45 @@ public final class PlatformBadge {
     }
 
     private static final int NUM_GENERIC_COLORS = 4;
-    private static final String SVG_PAPEL =
+    private static final String SVG_PAPER =
             "M 1 2.5 Q 3.5 1.5 6 3 Q 8.5 1.5 11 2.5 L 11 10 Q 8.5 9 6 10.5 Q 3.5 9 1 10 Z M 6 3 L 6 10.5";
     private static final String SVG_DIGITAL =
             "M 2.5 1 L 9.5 1 L 9.5 11 L 2.5 11 Z M 4.2 3.2 L 7.8 3.2 M 4.2 5.2 L 7.8 5.2 M 4.2 7.2 L 6.6 7.2 M 5.8 9.4 L 6.2 9.4";
-    private static final String SVG_AUDIOLIBRO =
+    private static final String SVG_AUDIOBOOK =
             "M 2 7 C 2 2.5 10 2.5 10 7 M 1.5 6.5 L 3.3 6.5 L 3.3 10.2 L 1.5 10.2 Z M 8.7 6.5 L 10.5 6.5 L 10.5 10.2 L 8.7 10.2 Z";
 
     private static final List<BrandSpec> BRAND_SPECS = List.of(
-            new BrandSpec("plataforma-netflix", "N", k -> k.contains("netflix")),
-            new BrandSpec("plataforma-prime", "PV", k -> k.contains("prime")),
-            new BrandSpec("plataforma-disney", "D+", k -> k.contains("disney")),
-            new BrandSpec("plataforma-max", "MAX", k -> k.contains("hbo") || k.equals("max") || k.contains(" max")),
-            new BrandSpec("plataforma-appletv", "tv+", k -> k.contains("apple tv") || k.contains("appletv")),
-            new BrandSpec("plataforma-filmin", "F", k -> k.contains("filmin")),
-            new BrandSpec("plataforma-crunchyroll", "CR", k -> k.contains("crunchyroll")),
-            new BrandSpec("plataforma-movistar", "M+", k -> k.contains("movistar")),
-            new BrandSpec("plataforma-steam", "SD", k -> k.contains("steam deck")),
-            new BrandSpec("plataforma-steam", "ST", k -> k.contains("steam")),
-            new BrandSpec("plataforma-playstation", "PS5", k -> k.contains("playstation 5") || k.equals("ps5")),
-            new BrandSpec("plataforma-playstation", "PS4", k -> k.contains("playstation 4") || k.equals("ps4")),
-            new BrandSpec("plataforma-playstation", "PS", k -> k.contains("playstation") || k.equals("ps3")),
-            new BrandSpec("plataforma-switch", "SW", k -> k.contains("switch")),
-            new BrandSpec("plataforma-switch", null, k -> k.contains("nintendo")),
-            new BrandSpec("plataforma-xbox", "XB", k -> k.contains("xbox")),
-            new BrandSpec("plataforma-epic", "EG", k -> k.contains("epic")),
-            new BrandSpec("plataforma-gog", "GOG", k -> k.contains("gog")),
-            new BrandSpec("plataforma-pc", "PC", k -> k.equals("pc")),
-            new BrandSpec("plataforma-pc", null, k -> k.contains("windows")));
+            new BrandSpec("platform-netflix", "N", k -> k.contains("netflix")),
+            new BrandSpec("platform-prime", "PV", k -> k.contains("prime")),
+            new BrandSpec("platform-disney", "D+", k -> k.contains("disney")),
+            new BrandSpec("platform-max", "MAX", k -> k.contains("hbo") || k.equals("max") || k.contains(" max")),
+            new BrandSpec("platform-appletv", "tv+", k -> k.contains("apple tv") || k.contains("appletv")),
+            new BrandSpec("platform-filmin", "F", k -> k.contains("filmin")),
+            new BrandSpec("platform-crunchyroll", "CR", k -> k.contains("crunchyroll")),
+            new BrandSpec("platform-movistar", "M+", k -> k.contains("movistar")),
+            new BrandSpec("platform-steam", "SD", k -> k.contains("steam deck")),
+            new BrandSpec("platform-steam", "ST", k -> k.contains("steam")),
+            new BrandSpec("platform-playstation", "PS5", k -> k.contains("playstation 5") || k.equals("ps5")),
+            new BrandSpec("platform-playstation", "PS4", k -> k.contains("playstation 4") || k.equals("ps4")),
+            new BrandSpec("platform-playstation", "PS", k -> k.contains("playstation") || k.equals("ps3")),
+            new BrandSpec("platform-switch", "SW", k -> k.contains("switch")),
+            new BrandSpec("platform-switch", null, k -> k.contains("nintendo")),
+            new BrandSpec("platform-xbox", "XB", k -> k.contains("xbox")),
+            new BrandSpec("platform-epic", "EG", k -> k.contains("epic")),
+            new BrandSpec("platform-gog", "GOG", k -> k.contains("gog")),
+            new BrandSpec("platform-pc", "PC", k -> k.equals("pc")),
+            new BrandSpec("platform-pc", null, k -> k.contains("windows")));
 
     private PlatformBadge() {
     }
 
-    /** Crea un icono cuadrado redondeado de {@code size × size} con tooltip. */
+    /** Creates a rounded square icon of {@code size × size} with a tooltip. */
     public static StackPane createIcon(String name, String imagePath, double size) {
         String safeName = (name == null || name.isBlank()) ? "Plataforma" : name.trim();
         StackPane icon = createIconBase(size);
         Image image = UiUtils.tryLoadImage(imagePath);
         if (image != null) {
-            icon.getStyleClass().add("plataforma-icono-imagen");
+            icon.getStyleClass().add("platform-icon-image");
             ImageView imageView = new ImageView(image);
             double inner = Math.max(12, size - 2);
             imageView.setFitWidth(inner);
@@ -83,33 +83,33 @@ public final class PlatformBadge {
             BrandSpec spec = findBrand(key);
             icon.getStyleClass().add(spec != null
                     ? spec.cssClass()
-                    : "plataforma-generica-" + Math.floorMod(key.hashCode(), NUM_GENERIC_COLORS));
+                    : "platform-generic-" + Math.floorMod(key.hashCode(), NUM_GENERIC_COLORS));
             String text = (spec != null && spec.label() != null) ? spec.label() : fallbackInitials(safeName);
             Label badgeText = new Label(text);
-            badgeText.getStyleClass().add("plataforma-icono-texto");
-            badgeText.getStyleClass().add(size <= 22 ? "plataforma-icono-pequeno" : "plataforma-icono-medio");
+            badgeText.getStyleClass().add("platform-icon-text");
+            badgeText.getStyleClass().add(size <= 22 ? "platform-icon-small" : "platform-icon-medium");
             icon.getChildren().add(badgeText);
         }
         Tooltip.install(icon, new Tooltip(safeName));
         return icon;
     }
 
-    /** Crea un icono cuadrado redondeado para un formato de libro. */
+    /** Creates a rounded square icon for a book format. */
     public static StackPane createBookFormatIcon(BookFormat format, double size) {
         String label = Formats.formatBookFormat(format);
         StackPane icon = createIconBase(size);
         icon.getStyleClass().add(switch (format) {
-            case PAPER -> "formato-papel";
-            case DIGITAL -> "formato-digital";
-            case AUDIOBOOK -> "formato-audiolibro";
+            case PAPER -> "format-paper";
+            case DIGITAL -> "format-digital";
+            case AUDIOBOOK -> "format-audiobook";
         });
         SVGPath svg = new SVGPath();
         svg.setContent(switch (format) {
-            case PAPER -> SVG_PAPEL;
+            case PAPER -> SVG_PAPER;
             case DIGITAL -> SVG_DIGITAL;
-            case AUDIOBOOK -> SVG_AUDIOLIBRO;
+            case AUDIOBOOK -> SVG_AUDIOBOOK;
         });
-        svg.getStyleClass().add("icono-formato-svg");
+        svg.getStyleClass().add("format-svg-icon");
         double scale = (size * 0.62) / 12.0;
         svg.setScaleX(scale);
         svg.setScaleY(scale);
@@ -118,13 +118,13 @@ public final class PlatformBadge {
         return icon;
     }
 
-    /** Crea una cápsula compacta con icono + nombre para la ficha de detalle. */
+    /** Creates a compact pill with icon + name for detail views. */
     public static HBox createPill(String name, String imagePath) {
         String safeName = (name == null || name.isBlank()) ? "Plataforma" : name.trim();
         return createPillBase(createIcon(safeName, imagePath, 20), safeName);
     }
 
-    /** Crea una cápsula compacta con icono SVG + nombre para un formato de libro. */
+    /** Creates a compact pill with SVG icon + name for a book format. */
     public static HBox createBookFormatPill(BookFormat format) {
         return createPillBase(createBookFormatIcon(format, 20), Formats.formatBookFormat(format));
     }
@@ -135,7 +135,7 @@ public final class PlatformBadge {
         icon.setMinSize(size, size);
         icon.setPrefSize(size, size);
         icon.setMaxSize(size, size);
-        icon.getStyleClass().add("plataforma-icono");
+        icon.getStyleClass().add("platform-icon");
 
         double arc = size >= 26 ? 10 : 8;
         Rectangle clip = new Rectangle(size, size);
@@ -147,10 +147,10 @@ public final class PlatformBadge {
 
     private static HBox createPillBase(StackPane icon, String text) {
         Label label = new Label(text);
-        label.getStyleClass().add("chip-plataforma-texto");
+        label.getStyleClass().add("platform-chip-text");
         HBox pill = new HBox(7, icon, label);
         pill.setAlignment(Pos.CENTER_LEFT);
-        pill.getStyleClass().add("chip-plataforma");
+        pill.getStyleClass().add("platform-chip");
         return pill;
     }
 

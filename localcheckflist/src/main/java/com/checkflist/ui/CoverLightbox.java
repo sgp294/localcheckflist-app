@@ -18,8 +18,8 @@ import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
 /**
- * Capa superpuesta integrada para visualizar una portada ampliada con
- * transición suave y cierre mediante clic en el fondo, botón «Cerrar» o tecla
+ * Embedded overlay for displaying an enlarged cover with a smooth fade
+ * transition, dismissible via backdrop click, the "Cerrar" button, or
  * {@code Esc}.
  */
 public class CoverLightbox extends StackPane {
@@ -33,9 +33,9 @@ public class CoverLightbox extends StackPane {
     private FadeTransition animation;
     private Node focusOrigin;
 
-    /** Construye el visor ampliado inicialmente oculto. */
+    /** Builds the lightbox overlay, initially hidden. */
     public CoverLightbox() {
-        titleLabel.getStyleClass().add("subtitulo-seccion");
+        titleLabel.getStyleClass().add("section-subtitle");
         titleLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         titleLabel.setMinWidth(0);
 
@@ -53,15 +53,15 @@ public class CoverLightbox extends StackPane {
         enlargedImage.setSmooth(true);
 
         StackPane frame = new StackPane(enlargedImage);
-        frame.getStyleClass().add("visor-portada-marco");
+        frame.getStyleClass().add("cover-lightbox-frame");
         frame.setAlignment(Pos.CENTER);
 
         VBox card = new VBox(12, header, frame);
-        card.getStyleClass().add("visor-portada-tarjeta");
+        card.getStyleClass().add("cover-lightbox-card");
         card.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         card.addEventHandler(MouseEvent.MOUSE_CLICKED, MouseEvent::consume);
 
-        getStyleClass().add("visor-portada-fondo");
+        getStyleClass().add("cover-lightbox-backdrop");
         setAlignment(Pos.CENTER);
         setVisible(false);
         setManaged(false);
@@ -69,12 +69,12 @@ public class CoverLightbox extends StackPane {
         setOnMouseClicked(event -> close());
     }
 
-    /** Indica si el visor ampliado está visible actualmente. */
+    /** Indicates whether the lightbox overlay is currently visible. */
     public boolean isOpen() {
         return isVisible();
     }
 
-    /** Abre el visor mostrando {@code image} ajustada al tamaño de {@code hostBounds}. */
+    /** Opens the lightbox displaying {@code image} fitted to {@code hostBounds}. */
     public void open(Image image, String title, Region hostBounds, Node focusOrigin) {
         if (image == null) {
             return;
@@ -106,7 +106,7 @@ public class CoverLightbox extends StackPane {
         closeButton.requestFocus();
     }
 
-    /** Cierra el visor ampliado, libera la imagen y restaura el foco previo. */
+    /** Closes the lightbox overlay, releases the image, and restores previous focus. */
     public void close() {
         stopAnimation();
         enlargedImage.fitWidthProperty().unbind();

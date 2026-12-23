@@ -19,7 +19,7 @@ import javafx.stage.Window;
 import javafx.util.StringConverter;
 
 /**
- * Utilidades compartidas entre las vistas de {@code com.checkflist.ui}.
+ * Shared utilities across views in {@code com.checkflist.ui}.
  */
 public final class UiUtils {
 
@@ -27,8 +27,8 @@ public final class UiUtils {
     }
 
     /**
-     * Carga una imagen local o remota si existe y es válida; devuelve {@code null}
-     * cuando la ruta está vacía o no se puede cargar.
+     * Loads a local or remote image if it exists and is valid; returns
+     * {@code null} when the path is blank or loading fails.
      */
     public static Image tryLoadImage(String imagePath) {
         if (imagePath == null || imagePath.isBlank()) {
@@ -53,20 +53,20 @@ public final class UiUtils {
         }
     }
 
-    /** Crea un bloque etiqueta + control asociando el foco a {@code content}. */
+    /** Creates a label + control group bound to {@code content}. */
     public static VBox createFieldGroup(String labelText, Node content) {
         return createFieldGroup(labelText, content, content);
     }
 
-    /** Crea un bloque etiqueta + control asociando el foco a {@code focusTarget}. */
+    /** Creates a label + control group bound to {@code focusTarget}. */
     public static VBox createFieldGroup(String labelText, Node content, Node focusTarget) {
         Label label = new Label(labelText);
-        label.getStyleClass().add("etiqueta-campo");
+        label.getStyleClass().add("field-label");
         label.setLabelFor(focusTarget);
         return new VBox(5, label, content);
     }
 
-    /** Crea un {@link ScrollPane} vertical estándar sin barra horizontal. */
+    /** Creates a standard vertical {@link ScrollPane} with no horizontal scrollbar. */
     public static ScrollPane createVerticalScroll(Node content, boolean fitToHeight) {
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
@@ -74,11 +74,11 @@ public final class UiUtils {
         scroll.setFocusTraversable(false);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.getStyleClass().add("zona-desplazamiento");
+        scroll.getStyleClass().add("scroll-area");
         return scroll;
     }
 
-    /** Muestra un mensaje de error en la etiqueta indicada y enfoca el control opcional. */
+    /** Displays an error message in {@code label} and optionally focuses {@code focusNode}. */
     public static void showError(Label label, String message, Node focusNode) {
         label.setText(message);
         label.setVisible(true);
@@ -88,14 +88,14 @@ public final class UiUtils {
         }
     }
 
-    /** Limpia y oculta una etiqueta de error. */
+    /** Clears and hides an error label. */
     public static void hideError(Label label) {
         label.setText("");
         label.setVisible(false);
         label.setManaged(false);
     }
 
-    /** Configura {@code StringConverter}, {@code cellFactory} y {@code buttonCell} en un {@link ComboBox}. */
+    /** Configures {@code StringConverter}, {@code cellFactory}, and {@code buttonCell} on a {@link ComboBox}. */
     public static <T> void configureComboBox(ComboBox<T> combo, Function<T, String> formatter) {
         combo.setConverter(new StringConverter<>() {
             @Override
@@ -122,7 +122,7 @@ public final class UiUtils {
         };
     }
 
-    /** Abre un selector nativo de archivos de imagen estándar. */
+    /** Opens a native file chooser filtered to standard image formats. */
     public static File chooseImageFile(Window owner, String title) {
         FileChooser chooser = new FileChooser();
         chooser.setTitle(title);
@@ -132,14 +132,14 @@ public final class UiUtils {
         return chooser.showOpenDialog(owner);
     }
 
-    /** Ejecuta una tarea JavaFX en un hilo daemon con el nombre indicado. */
+    /** Runs a JavaFX task on a daemon thread with the given name. */
     public static void runDaemonTask(Task<?> task, String threadName) {
         Thread thread = new Thread(task, threadName);
         thread.setDaemon(true);
         thread.start();
     }
 
-    /** Normaliza una cadena para búsquedas y claves insensibles a mayúsculas. */
+    /** Normalizes text for case-insensitive lookups and map keys. */
     public static String normalizeKey(String text) {
         return text == null ? "" : text.trim().toLowerCase(Locale.ROOT);
     }

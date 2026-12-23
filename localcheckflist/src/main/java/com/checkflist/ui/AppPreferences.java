@@ -5,29 +5,28 @@ import java.util.prefs.Preferences;
 import com.checkflist.model.ArtworkType;
 
 /**
- * Persistencia local de preferencias de interfaz usando
- * {@link Preferences} del JDK estándar.
+ * Local persistence for UI preferences using standard JDK {@link Preferences}.
  */
 public final class AppPreferences {
 
-    /** Modo de separación visual en la lista de historial. */
+    /** Visual section grouping mode for the history list. */
     public enum HistoryGrouping {
         NONE,
         MONTH,
         YEAR
     }
 
-    private static final String KEY_DEFAULT_TAB = "pestana_inicial";
-    private static final String KEY_DEFAULT_PENDING = "vista_inicial_pendientes";
-    private static final String KEY_HISTORY_NEWEST = "historial_mas_recientes";
-    private static final String KEY_HISTORY_GROUPING = "historial_agrupacion";
+    private static final String KEY_DEFAULT_TAB = "default_tab";
+    private static final String KEY_DEFAULT_PENDING = "default_pending";
+    private static final String KEY_HISTORY_NEWEST = "history_newest_first";
+    private static final String KEY_HISTORY_GROUPING = "history_grouping";
 
     private static final String TAB_ALL = "ALL";
 
     private AppPreferences() {
     }
 
-    /** Devuelve el tipo de pestaña inicial ({@code null} representa «Todo»). */
+    /** Returns the initial tab artwork type ({@code null} represents "Todo"). */
     public static ArtworkType getDefaultTab() {
         try {
             String value = prefs().get(KEY_DEFAULT_TAB, TAB_ALL);
@@ -40,7 +39,7 @@ public final class AppPreferences {
         }
     }
 
-    /** Guarda el tipo de pestaña inicial ({@code null} representa «Todo»). */
+    /** Saves the initial tab artwork type ({@code null} represents "Todo"). */
     public static void setDefaultTab(ArtworkType type) {
         try {
             prefs().put(KEY_DEFAULT_TAB, type == null ? TAB_ALL : type.name());
@@ -48,7 +47,7 @@ public final class AppPreferences {
         }
     }
 
-    /** Indica si la vista inicial al abrir la app es «Pendientes» (por defecto sí). */
+    /** Indicates whether the initial view on startup is "Pendientes" (defaults to {@code true}). */
     public static boolean isDefaultPending() {
         try {
             return prefs().getBoolean(KEY_DEFAULT_PENDING, true);
@@ -57,7 +56,7 @@ public final class AppPreferences {
         }
     }
 
-    /** Guarda si la vista inicial debe ser «Pendientes» o «Historial». */
+    /** Saves whether the initial view should be "Pendientes" or "Historial". */
     public static void setDefaultPending(boolean pending) {
         try {
             prefs().putBoolean(KEY_DEFAULT_PENDING, pending);
@@ -65,7 +64,7 @@ public final class AppPreferences {
         }
     }
 
-    /** Indica si el historial ordena de más reciente a más antiguo (por defecto sí). */
+    /** Indicates whether history sorts newest to oldest (defaults to {@code true}). */
     public static boolean isHistoryNewestFirst() {
         try {
             return prefs().getBoolean(KEY_HISTORY_NEWEST, true);
@@ -74,7 +73,7 @@ public final class AppPreferences {
         }
     }
 
-    /** Guarda el orden cronológico del historial. */
+    /** Saves the chronological sort order of the history list. */
     public static void setHistoryNewestFirst(boolean newestFirst) {
         try {
             prefs().putBoolean(KEY_HISTORY_NEWEST, newestFirst);
@@ -82,7 +81,7 @@ public final class AppPreferences {
         }
     }
 
-    /** Devuelve el modo de separadores del historial (por defecto por mes). */
+    /** Returns the history grouping mode (defaults to {@link HistoryGrouping#MONTH}). */
     public static HistoryGrouping getHistoryGrouping() {
         try {
             String value = prefs().get(KEY_HISTORY_GROUPING, HistoryGrouping.MONTH.name());
@@ -92,7 +91,7 @@ public final class AppPreferences {
         }
     }
 
-    /** Guarda el modo de separadores del historial. */
+    /** Saves the history grouping mode. */
     public static void setHistoryGrouping(HistoryGrouping grouping) {
         try {
             HistoryGrouping safe = grouping == null ? HistoryGrouping.NONE : grouping;

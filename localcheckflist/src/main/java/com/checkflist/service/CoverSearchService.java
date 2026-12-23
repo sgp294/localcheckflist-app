@@ -23,9 +23,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import com.checkflist.model.ArtworkType;
 
 /**
- * Busca portadas en fuentes públicas sin clave API y descarga la imagen elegida
- * a la carpeta local {@code covers/}, usando únicamente {@link HttpClient} del
- * JDK estándar.
+ * Searches for cover images across keyless public APIs and downloads the chosen
+ * image into the local {@code covers/} directory using only standard JDK
+ * {@link HttpClient}.
  */
 public class CoverSearchService {
 
@@ -53,7 +53,7 @@ public class CoverSearchService {
 
     private final HttpClient client;
 
-    /** Crea el servicio con timeouts razonables y seguimiento de redirecciones. */
+    /** Creates the service with reasonable timeouts and redirect following. */
     public CoverSearchService() {
         this.client = HttpClient.newBuilder()
                 .connectTimeout(TIMEOUT)
@@ -62,10 +62,10 @@ public class CoverSearchService {
     }
 
     /**
-     * Busca portadas en internet según el tipo de obra consultando las fuentes
-     * en paralelo para minimizar la latencia. Si la consulta es una URL directa
-     * ({@code http://} o {@code https://}), la devuelve como único resultado
-     * para permitir descargarla directamente.
+     * Searches the web for cover images according to the artwork type by
+     * querying sources in parallel to minimize latency. If the query is a
+     * direct URL ({@code http://} or {@code https://}), it is returned as a
+     * single result so it can be downloaded directly.
      */
     public List<WebCoverResult> search(String query, ArtworkType type)
             throws IOException, InterruptedException {
@@ -91,7 +91,7 @@ public class CoverSearchService {
                 } catch (IOException ex) {
                     return new SourceOutcome(List.of(), ex, null);
                 } catch (RuntimeException ex) {
-                    return new SourceOutcome(List.of(), new IOException("Respuesta inesperada de la fuente.", ex), null);
+                    return new SourceOutcome(List.of(), new IOException("Unexpected response from source.", ex), null);
                 }
             }, SEARCH_EXECUTOR));
         }
@@ -128,9 +128,9 @@ public class CoverSearchService {
     }
 
     /**
-     * Descarga los bytes de una imagen desde {@code imageUrl} (o {@code fallbackUrl}
-     * si la primera falla) enviando un {@code User-Agent} de aplicación para evitar
-     * bloqueos HTTP 403 en servidores como Wikimedia.
+     * Downloads raw image bytes from {@code imageUrl} (or {@code fallbackUrl}
+     * if the primary request fails), sending an application {@code User-Agent}
+     * header to avoid HTTP 403 blocks on servers such as Wikimedia.
      */
     public byte[] fetchImageBytes(String imageUrl, String fallbackUrl)
             throws IOException, InterruptedException {
@@ -138,10 +138,11 @@ public class CoverSearchService {
     }
 
     /**
-     * Descarga la imagen desde {@code imageUrl} (o {@code fallbackUrl} si la
-     * primera falla) y la guarda con nombre único dentro de {@code covers/}.
+     * Downloads the image from {@code imageUrl} (or {@code fallbackUrl} if the
+     * primary request fails) and saves it under a unique name inside
+     * {@code covers/}.
      *
-     * @return la ruta local del archivo guardado
+     * @return the local path of the saved file
      */
     public String downloadToCovers(String imageUrl, String fallbackUrl, String suggestedTitle)
             throws IOException, InterruptedException {
@@ -149,10 +150,11 @@ public class CoverSearchService {
     }
 
     /**
-     * Descarga la imagen desde {@code imageUrl} (o {@code fallbackUrl} si la
-     * primera falla) y la guarda con nombre único dentro de {@code targetFolder}.
+     * Downloads the image from {@code imageUrl} (or {@code fallbackUrl} if the
+     * primary request fails) and saves it under a unique name inside
+     * {@code targetFolder}.
      *
-     * @return la ruta local del archivo guardado
+     * @return the local path of the saved file
      */
     public String downloadToFolder(
             String imageUrl,
@@ -219,7 +221,7 @@ public class CoverSearchService {
         if (lastError != null) {
             throw lastError;
         }
-        throw new IOException("No se pudo descargar la imagen seleccionada.");
+        throw new IOException("Could not download the selected image.");
     }
 
     private FetchedImage tryFetchImage(String url) throws IOException, InterruptedException {
@@ -490,7 +492,7 @@ public class CoverSearchService {
                 .build();
         HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (response.statusCode() != 200) {
-            throw new IOException("Respuesta HTTP " + response.statusCode() + " al consultar portadas.");
+            throw new IOException("HTTP " + response.statusCode() + " response while querying covers.");
         }
         return response.body();
     }

@@ -5,8 +5,8 @@ import java.util.Objects;
 import com.checkflist.model.ReviewState;
 
 /**
- * Representación de un registro de consumo con fechas parciales en texto
- * ({@code YYYY-MM-DD}, {@code YYYY-MM}, {@code YYYY} o cadena vacía).
+ * Representation of a consumption record with partial text dates
+ * ({@code YYYY-MM-DD}, {@code YYYY-MM}, {@code YYYY}, or an empty string).
  */
 public record ReviewRecord(
         int id,
@@ -19,13 +19,13 @@ public record ReviewRecord(
         long creationOrder) {
 
     public ReviewRecord {
-        Objects.requireNonNull(state, "El estado del registro es obligatorio");
+        Objects.requireNonNull(state, "Record state is required");
         beginDate = normalizeDate(beginDate);
         endDate = normalizeDate(endDate);
         review = review == null ? "" : review;
     }
 
-    /** Devuelve una copia del registro actualizando sus datos editables. */
+    /** Returns a copy of this record with updated editable fields. */
     public ReviewRecord withDetails(
             ReviewState newState,
             String newBeginDate,

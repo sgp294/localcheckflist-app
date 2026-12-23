@@ -9,16 +9,16 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Utilidad para gestionar el almacenamiento y la limpieza segura de imágenes
- * locales dentro de {@code covers/} (incluyendo {@code covers/platforms/}),
- * evitando tocar rutas externas o URLs web.
+ * Utility for managing safe storage and cleanup of local images inside
+ * {@code covers/} (including {@code covers/platforms/}), without touching
+ * external paths or web URLs.
  */
 public final class LocalImageStorage {
 
-    /** Carpeta gestionada para portadas de obras. */
+    /** Managed folder for artwork covers. */
     public static final Path COVERS_DIR = Path.of("covers");
 
-    /** Carpeta gestionada para iconos de plataformas y servicios. */
+    /** Managed folder for platform and streaming service icons. */
     public static final Path PLATFORM_ICONS_DIR = Path.of("covers", "platforms");
 
     private static final Path MANAGED_ROOT = COVERS_DIR.toAbsolutePath().normalize();
@@ -27,11 +27,11 @@ public final class LocalImageStorage {
     }
 
     /**
-     * Normaliza un texto a un identificador apto para nombres de archivo,
-     * usando {@code fallback} si no quedan caracteres alfanuméricos.
+     * Normalizes text into a filename-safe slug, using {@code fallback} when no
+     * alphanumeric characters remain.
      */
     public static String buildSlug(String text, String fallback) {
-        String safeFallback = (fallback == null || fallback.isBlank()) ? "portada" : fallback;
+        String safeFallback = (fallback == null || fallback.isBlank()) ? "cover" : fallback;
         if (text == null || text.isBlank()) {
             return safeFallback;
         }
@@ -45,15 +45,15 @@ public final class LocalImageStorage {
         return sanitized.length() > 40 ? sanitized.substring(0, 40) : sanitized;
     }
 
-    /** Construye un nombre de archivo único combinando un prefijo UUID y un slug. */
+    /** Builds a unique filename combining a short UUID prefix and a slug. */
     public static String uniqueFileName(String baseName, String extension) {
         String ext = extension == null ? "" : extension;
-        return UUID.randomUUID().toString().substring(0, 8) + "-" + buildSlug(baseName, "portada") + ext;
+        return UUID.randomUUID().toString().substring(0, 8) + "-" + buildSlug(baseName, "cover") + ext;
     }
 
     /**
-     * Copia un archivo local a {@code targetFolder} asignándole un nombre único
-     * y devuelve la ruta de destino resultante.
+     * Copies a local file into {@code targetFolder} under a unique filename and
+     * returns the resulting destination path.
      */
     public static String copyToManagedFolder(File source, Path targetFolder) throws IOException {
         String originalName = source.getName();
@@ -67,8 +67,8 @@ public final class LocalImageStorage {
     }
 
     /**
-     * Devuelve la ruta absoluta normalizada si {@code imagePath} apunta a un
-     * archivo dentro de {@code covers/}; en caso contrario devuelve {@code null}.
+     * Returns the normalized absolute path if {@code imagePath} points to a
+     * file inside {@code covers/}; otherwise returns {@code null}.
      */
     static Path normalizeManagedPath(String imagePath) {
         if (imagePath == null || imagePath.isBlank()) {
@@ -90,7 +90,7 @@ public final class LocalImageStorage {
         }
     }
 
-    /** Elimina el archivo físico si está dentro de {@code covers/} y existe. */
+    /** Deletes the physical file if it exists inside {@code covers/}. */
     static void deleteIfManaged(String imagePath) {
         Path target = normalizeManagedPath(imagePath);
         if (target == null) {
@@ -101,7 +101,7 @@ public final class LocalImageStorage {
                 Files.deleteIfExists(target);
             }
         } catch (IOException ignored) {
-            // Si el archivo está bloqueado o no puede borrarse, no interrumpir la operación principal.
+            // If the file is locked or cannot be deleted, do not abort the main operation.
         }
     }
 }

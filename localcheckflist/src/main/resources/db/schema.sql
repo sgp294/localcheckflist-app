@@ -1,5 +1,5 @@
 -------------------------------------------------------------------
--- Tablas SIN dependencias
+-- Tables WITHOUT dependencies
 -------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS artwork (
@@ -8,10 +8,10 @@ CREATE TABLE IF NOT EXISTS artwork (
   title TEXT NOT NULL,
   image TEXT,
   duration REAL,          -- Film, Serie, Videogame
-  num_season INTEGER,     -- solo Serie
-  num_episode INTEGER,    -- solo Serie
-  pages INTEGER,          -- solo Book
-  chapters INTEGER,       -- solo Book
+  num_season INTEGER,     -- Serie only
+  num_episode INTEGER,    -- Serie only
+  pages INTEGER,          -- Book only
+  chapters INTEGER,       -- Book only
   CHECK (type = 'SERIE' OR (num_season IS NULL AND num_episode IS NULL)),
   CHECK (type = 'BOOK'  OR (pages IS NULL AND chapters IS NULL))
 );
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS whereToSee (
 );
 
 ---------------------------------------------------------------------
--- Tablas CON dependencias
+-- Tables WITH dependencies
 ---------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS Review (
@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS Review (
 );
 
 ---------------------------------------------------------------------
--- Tablas Intermedias
+-- Join tables
 ---------------------------------------------------------------------
 
 CREATE TABLE IF NOT EXISTS artwork_category (

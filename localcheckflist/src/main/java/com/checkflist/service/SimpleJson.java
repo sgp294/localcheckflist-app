@@ -6,8 +6,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Parser JSON minimalista (RFC 8259) sin dependencias externas para interpretar
- * las respuestas de las APIs públicas de portadas.
+ * Minimalist JSON parser (RFC 8259) with no external dependencies, used to
+ * parse responses from public cover-search APIs.
  */
 final class SimpleJson {
 
@@ -61,7 +61,7 @@ final class SimpleJson {
                 if (c == '-' || Character.isDigit(c)) {
                     yield readNumber();
                 }
-                throw new IllegalArgumentException("Carácter JSON inesperado '" + c + "' en posición " + pos);
+                throw new IllegalArgumentException("Unexpected JSON character '" + c + "' at position " + pos);
             }
         };
     }
@@ -121,7 +121,7 @@ final class SimpleJson {
             }
             if (c == '\\') {
                 if (pos >= input.length()) {
-                    throw new IllegalArgumentException("Escape JSON truncado");
+                    throw new IllegalArgumentException("Truncated JSON escape sequence");
                 }
                 char esc = input.charAt(pos++);
                 switch (esc) {
@@ -135,7 +135,7 @@ final class SimpleJson {
                     case 't' -> sb.append('\t');
                     case 'u' -> {
                         if (pos + 4 > input.length()) {
-                            throw new IllegalArgumentException("Secuencia unicode JSON inválida");
+                            throw new IllegalArgumentException("Invalid JSON unicode escape sequence");
                         }
                         String hex = input.substring(pos, pos + 4);
                         sb.append((char) Integer.parseInt(hex, 16));
@@ -147,7 +147,7 @@ final class SimpleJson {
                 sb.append(c);
             }
         }
-        throw new IllegalArgumentException("Cadena JSON sin cerrar");
+        throw new IllegalArgumentException("Unterminated JSON string");
     }
 
     private Number readNumber() {
@@ -189,7 +189,7 @@ final class SimpleJson {
 
     private Object readLiteral(String expected, Object value) {
         if (!input.startsWith(expected, pos)) {
-            throw new IllegalArgumentException("Literal JSON inválido en posición " + pos);
+            throw new IllegalArgumentException("Invalid JSON literal at position " + pos);
         }
         pos += expected.length();
         return value;
@@ -197,7 +197,7 @@ final class SimpleJson {
 
     private void expect(char expected) {
         if (pos >= input.length() || input.charAt(pos) != expected) {
-            throw new IllegalArgumentException("Se esperaba '" + expected + "' en posición " + pos);
+            throw new IllegalArgumentException("Expected '" + expected + "' at position " + pos);
         }
         pos++;
     }

@@ -13,14 +13,14 @@ import javafx.scene.Scene;
 import javafx.stage.Stage;
 
 /**
- * Punto de entrada de la aplicación de escritorio LocalCheckflist.
+ * Entry point for the LocalCheckflist desktop application.
  */
 public class App extends Application {
 
-    private static final double ANCHO_INICIAL = 1100;
-    private static final double ALTO_INICIAL = 760;
-    private static final double ANCHO_MINIMO = 820;
-    private static final double ALTO_MINIMO = 560;
+    private static final double INITIAL_WIDTH = 1100;
+    private static final double INITIAL_HEIGHT = 760;
+    private static final double MIN_WIDTH = 820;
+    private static final double MIN_HEIGHT = 560;
 
     @Override
     public void start(Stage stage) {
@@ -33,13 +33,13 @@ public class App extends Application {
         MainView mainView = new MainView();
         MainController controller = new MainController(mainView, artworkService, reviewService);
 
-        Scene scene = new Scene(mainView, ANCHO_INICIAL, ALTO_INICIAL);
+        Scene scene = new Scene(mainView, INITIAL_WIDTH, INITIAL_HEIGHT);
         ThemeManager.apply(scene, stage);
-        controller.instalarAtajos(scene);
+        controller.installShortcuts(scene);
 
         stage.setTitle("LocalCheckflist");
-        stage.setMinWidth(ANCHO_MINIMO);
-        stage.setMinHeight(ALTO_MINIMO);
+        stage.setMinWidth(MIN_WIDTH);
+        stage.setMinHeight(MIN_HEIGHT);
         stage.setScene(scene);
         stage.show();
     }
