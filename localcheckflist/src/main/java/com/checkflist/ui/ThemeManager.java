@@ -12,6 +12,7 @@ import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.image.Image;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
 import javafx.stage.WindowEvent;
@@ -77,6 +78,7 @@ public final class ThemeManager {
     }
 
     private static final String RUTA_ESTILOS = "/ui/estilos.css";
+    private static final String RUTA_ICONO_APP = "/ui/app-icon.png";
     private static final String CLASE_OSCURO = "tema-oscuro";
     private static final String CLAVE_MODO = "tema_modo";
 
@@ -104,6 +106,8 @@ public final class ThemeManager {
             ColorPreset.YELLOW.getDark(),
             new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518"));
     private static boolean listenerSistemaRegistrado;
+    private static Image iconoApp;
+    private static boolean iconoAppCargado;
 
     private static final ChangeListener<ColorScheme> LISTENER_SISTEMA = (obs, anterior, nuevo) -> {
         if (modoActual == ThemeMode.SYSTEM) {
@@ -219,10 +223,32 @@ public final class ThemeManager {
         aplicarAEscena(scene, stage);
 
         if (stage != null) {
+            aplicarIcono(stage);
             stage.addEventHandler(WindowEvent.WINDOW_SHOWN,
                     evento -> Platform.runLater(() -> aplicarAEscena(scene, stage)));
             stage.addEventHandler(WindowEvent.WINDOW_HIDDEN, evento -> ESCENAS_ACTIVAS.remove(scene));
         }
+    }
+
+    private static void aplicarIcono(Stage stage) {
+        Image icono = obtenerIconoApp();
+        if (icono != null && !stage.getIcons().contains(icono)) {
+            stage.getIcons().add(icono);
+        }
+    }
+
+    private static Image obtenerIconoApp() {
+        if (!iconoAppCargado) {
+            iconoAppCargado = true;
+            URL urlIcono = ThemeManager.class.getResource(RUTA_ICONO_APP);
+            if (urlIcono != null) {
+                Image imagen = new Image(urlIcono.toExternalForm());
+                if (!imagen.isError()) {
+                    iconoApp = imagen;
+                }
+            }
+        }
+        return iconoApp;
     }
 
     private static void asegurarListenerSistema() {
