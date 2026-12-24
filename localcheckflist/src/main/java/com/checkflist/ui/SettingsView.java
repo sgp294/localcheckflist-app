@@ -1,16 +1,20 @@
 package com.checkflist.ui;
 
+import java.io.File;
+import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
 import com.checkflist.model.ArtworkType;
+import com.checkflist.service.BackupService;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
 import com.checkflist.ui.SegmentedSelector.Option;
 import com.checkflist.ui.ThemeManager.ColorPreset;
 import com.checkflist.ui.ThemeManager.PaletteColors;
 import com.checkflist.ui.ThemeManager.ThemeMode;
 
+import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.control.Button;
@@ -19,6 +23,7 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
@@ -30,6 +35,8 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.SVGPath;
+import javafx.stage.FileChooser;
+import javafx.stage.Window;
 
 /**
  * Master-detail settings view shown in the main workspace when the "Ajustes"
@@ -53,6 +60,11 @@ public class SettingsView extends BorderPane {
             + "L 12.1 10.7 A 2.4 2.4 0 0 0 14.5 8.3 C 14.5 4.4 11.6 1.5 8 1.5 Z "
             + "M 4.7 7.6 L 4.75 7.6 M 6.3 4.7 L 6.35 4.7 M 9.7 4.7 L 9.75 4.7 M 11.3 7.3 L 11.35 7.3";
 
+    private static final String BACKUP_ICON_SVG =
+            "M 2.5 4 A 5.5 1.9 0 1 1 13.5 4 A 5.5 1.9 0 1 1 2.5 4 Z "
+            + "M 2.5 4 L 2.5 12 A 5.5 1.9 0 0 0 13.5 12 L 13.5 4 "
+            + "M 2.5 8 A 5.5 1.9 0 0 0 13.5 8";
+
     private static final String KEYBOARD_ICON_SVG =
             "M 2.6 3.2 L 13.4 3.2 A 1.4 1.4 0 0 1 14.8 4.6 L 14.8 11.4 "
             + "A 1.4 1.4 0 0 1 13.4 12.8 L 2.6 12.8 A 1.4 1.4 0 0 1 1.2 11.4 "
@@ -63,6 +75,7 @@ public class SettingsView extends BorderPane {
     private enum Section {
         STARTUP_AND_LISTS("Inicio y listas", GEAR_ICON_SVG),
         APPEARANCE("Apariencia", PALETTE_ICON_SVG),
+        DATA_AND_BACKUPS("Datos y copias de seguridad", BACKUP_ICON_SVG),
         SHORTCUTS("Atajos de teclado", KEYBOARD_ICON_SVG);
 
         private final String label;
@@ -114,15 +127,23 @@ public class SettingsView extends BorderPane {
             new Option<>(HistoryGrouping.YEAR, "Año", "Separar el historial por año")),
             AppPreferences.getHistoryGrouping());
 
+    private final BackupService backupService = new BackupService();
+    private final Button exportBackupButton = new Button("Exportar copia…");
+    private final Button restoreBackupButton = new Button("Restaurar copia…");
+    private final Label backupStatusLabel = new Label();
+
     private Runnable onBack;
     private Runnable onHistoryOrderChanged;
     private Runnable onHistoryGroupingChanged;
+    private Runnable onDataRestored;
     private boolean syncing;
+    private boolean backupInProgress;
 
     /** Builds the settings view with side navigation and content panel. */
     public SettingsView() {
         sectionPanels.put(Section.STARTUP_AND_LISTS, buildStartupAndListsSection());
         sectionPanels.put(Section.APPEARANCE, buildAppearanceSection());
+        sectionPanels.put(Section.DATA_AND_BACKUPS, buildDataAndBackupsSection());
         sectionPanels.put(Section.SHORTCUTS, buildShortcutsSection());
 
         VBox optionsColumn = buildOptionsColumn();
@@ -155,10 +176,18 @@ public class SettingsView extends BorderPane {
         this.onHistoryGroupingChanged = onHistoryGroupingChanged;
     }
 
+    /** Callback invoked after a backup archive has been restored successfully. */
+    public void setOnDataRestored(Runnable onDataRestored) {
+        this.onDataRestored = onDataRestored;
+    }
+
     /** Opens settings on the default section and syncs controls with saved preferences. */
     public void open() {
         selectSection(Section.STARTUP_AND_LISTS);
         contentScroll.setVvalue(0);
+        if (!backupInProgress) {
+            UiUtils.hideError(backupStatusLabel);
+        }
         syncWithPreferences();
     }
 
@@ -414,6 +443,142 @@ public class SettingsView extends BorderPane {
                     ThemeManager.toHex(darkSurfacePicker.getValue()),
                     ThemeManager.toHex(darkStarsPicker.getValue())));
         }
+    }
+
+    private VBox buildDataAndBackupsSection() {
+        Label sectionTitle = new Label("Datos y copias de seguridad");
+        sectionTitle.getStyleClass().add("section-subtitle");
+
+        TextField dataDirField = new TextField(backupService.getDataDirectory().toString());
+        dataDirField.setEditable(false);
+        dataDirField.setAccessibleText("Ruta de datos locales de LocalCheckflist");
+
+        Label description = new Label(
+                "Exporta una copia en formato .zip con la base de datos SQLite y las portadas e iconos locales, "
+                        + "o restaura una copia anterior.");
+        description.getStyleClass().add("muted-text");
+        description.setWrapText(true);
+
+        exportBackupButton.getStyleClass().add("primary-button");
+        exportBackupButton.setOnAction(event -> handleExportBackup());
+
+        restoreBackupButton.getStyleClass().add("danger-button");
+        restoreBackupButton.setOnAction(event -> handleRestoreBackup());
+
+        HBox actions = new HBox(10, exportBackupButton, restoreBackupButton);
+        actions.setAlignment(Pos.CENTER_LEFT);
+
+        backupStatusLabel.setWrapText(true);
+        UiUtils.hideError(backupStatusLabel);
+
+        VBox card = new VBox(14,
+                sectionTitle,
+                UiUtils.createFieldGroup("Ubicación de datos locales", dataDirField),
+                description,
+                actions,
+                backupStatusLabel);
+        card.getStyleClass().add("form-panel");
+        return card;
+    }
+
+    private void handleExportBackup() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Exportar copia de seguridad");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Copia de seguridad (*.zip)", "*.zip"));
+        chooser.setInitialFileName("localcheckflist-backup-" + LocalDate.now() + ".zip");
+        File file = chooser.showSaveDialog(getOwnerWindow());
+        if (file == null) {
+            return;
+        }
+
+        setBackupBusy(true, "Exportando copia de seguridad…");
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                backupService.exportBackup(file.toPath());
+                return null;
+            }
+        };
+        task.setOnSucceeded(event -> {
+            setBackupBusy(false, null);
+            showBackupStatus("Copia de seguridad guardada en: " + file.getAbsolutePath(), false);
+        });
+        task.setOnFailed(event -> {
+            setBackupBusy(false, null);
+            String message = "No se pudo exportar la copia de seguridad.";
+            showBackupStatus(message, true);
+            ConfirmDialog.showError(getOwnerWindow(), "Error al exportar", message);
+        });
+        UiUtils.runDaemonTask(task, "backup-export");
+    }
+
+    private void handleRestoreBackup() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Seleccionar copia de seguridad");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Copia de seguridad (*.zip)", "*.zip"));
+        File file = chooser.showOpenDialog(getOwnerWindow());
+        if (file == null) {
+            return;
+        }
+
+        boolean confirmed = ConfirmDialog.show(
+                getOwnerWindow(),
+                "¿Restaurar copia de seguridad?",
+                "Se sustituirán todos los datos actuales (obras, registros, plataformas y portadas locales) "
+                        + "por el contenido de «" + file.getName() + "».\n\nEsta acción no se puede deshacer.",
+                "Cancelar",
+                "Restaurar copia",
+                true);
+        if (!confirmed) {
+            return;
+        }
+
+        setBackupBusy(true, "Restaurando copia de seguridad…");
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                backupService.restoreBackup(file.toPath());
+                return null;
+            }
+        };
+        task.setOnSucceeded(event -> {
+            setBackupBusy(false, null);
+            showBackupStatus("Copia de seguridad restaurada correctamente.", false);
+            if (onDataRestored != null) {
+                onDataRestored.run();
+            }
+        });
+        task.setOnFailed(event -> {
+            setBackupBusy(false, null);
+            Throwable cause = task.getException();
+            String message = cause instanceof IllegalArgumentException
+                    ? "El archivo seleccionado no es una copia de seguridad válida de LocalCheckflist."
+                    : "No se pudo restaurar la copia de seguridad.";
+            showBackupStatus(message, true);
+            ConfirmDialog.showError(getOwnerWindow(), "Error al restaurar", message);
+        });
+        UiUtils.runDaemonTask(task, "backup-restore");
+    }
+
+    private void setBackupBusy(boolean busy, String statusMessage) {
+        backupInProgress = busy;
+        exportBackupButton.setDisable(busy);
+        restoreBackupButton.setDisable(busy);
+        if (statusMessage != null) {
+            showBackupStatus(statusMessage, false);
+        }
+    }
+
+    private void showBackupStatus(String message, boolean isError) {
+        backupStatusLabel.setText(message);
+        backupStatusLabel.getStyleClass().removeAll("secondary-text", "error-message");
+        backupStatusLabel.getStyleClass().add(isError ? "error-message" : "secondary-text");
+        backupStatusLabel.setVisible(true);
+        backupStatusLabel.setManaged(true);
+    }
+
+    private Window getOwnerWindow() {
+        return getScene() != null ? getScene().getWindow() : null;
     }
 
     private VBox buildShortcutsSection() {

@@ -211,6 +211,10 @@ public class MainController {
         view.getSettingsView().setOnBack(() -> view.getSettingsButton().setSelected(false));
         view.getSettingsView().setOnHistoryOrderChanged(this::reload);
         view.getSettingsView().setOnHistoryGroupingChanged(this::reload);
+        view.getSettingsView().setOnDataRestored(() -> {
+            reloadFilterOptions();
+            reload();
+        });
 
         view.getNewRecordButton().setOnAction(event -> onNewRecordClicked());
     }
