@@ -1,43 +1,55 @@
 @startuml usecase
 
-    Actor GeneralUser as gu
-    Actor UserRegister as ur
-    Actor UserNonRegister as unr
-    Actor User as u
-    Actor Admin as a
+left to right direction
 
-    (catalogo obras "registrado") as cor
-    (catalogo obras) as co
-    (marcar obra) as ma
-    (Vista obra) as vo
-    (vista reseñas personales) as vr
+skinparam backgroundColor #F8FAFC
+skinparam shadowing false
+skinparam packageStyle rectangle
 
-    cor --|> co
-    gu --> co
-    ur -> cor
-    cor <-- ma : <<exclude>>
-    ma <- (Reseñar) : <<exclude>>
-    ma <- (Valorar) : <<exclude>>
-    ma -> (añadir fecha) : <<include>>
+actor "Usuario" as u
 
-    u --> vo
-    vo -> (ver reseñas publicas) : <<include>>
-    vo -> (ver valoraciones) : <<include>>
+rectangle "LocalCheckflist" {
+    usecase uc_browse as "Explorar catálogo
+    (Historial y Pendientes)
+    --
+    extension points
+    Filtrado y búsqueda"
+    usecase "Buscar y filtrar obras\n(tipo, categoría, franquicia,\nplataforma, año, mes)" as uc_filter
+    usecase "Crear, editar y borrar obras\n(Película, Serie, Videojuego, Libro)" as uc_artwork
+    usecase uc_cover as "Gestionar portadas
+    --
+    extension points
+    Búsqueda web
+    Selección local
+    Vista ampliada"
+    usecase "Buscar portada en internet" as uc_cover_web
+    usecase "Elegir imagen local" as uc_cover_local
+    usecase "Ampliar portada" as uc_cover_zoom
+    usecase uc_record as "Registrar consumo
+    (Pendiente, En curso, Terminado)
+    --
+    extension points
+    Detalles opcionales"
+    usecase "Añadir fechas parciales,\nvaloración y reseña" as uc_record_details
+    usecase "Editar y borrar registros" as uc_record_edit
+    usecase "Gestionar categorías y franquicias" as uc_taxonomy
+    usecase "Gestionar plataformas y servicios\n(renombrar e iconos)" as uc_platforms
+    usecase "Configurar ajustes\n(tema, paleta, orden y agrupación)" as uc_settings
+}
 
-    u --> vr
+u --> uc_browse
+u --> uc_artwork
+u --> uc_record
+u --> uc_record_edit
+u --> uc_settings
 
-    vr <- (Eliminar reseña) : <<exclude>>
-    vr <-- (Modificar estado reseña) : <<exclude>>
-
-    a --> (vetar usuario)
-    a --> (ver usuarios)
-    
-    a --|> ur
-    u --|> ur
-    unr --|> gu
-    ur --|> gu
-
-    unr -> (registrarse) 
-    unr -> (iniciar sesión)
+uc_browse <.. uc_filter : <<extend>>\n(Filtrado y búsqueda)
+uc_artwork ..> uc_cover : <<include>>
+uc_artwork ..> uc_taxonomy : <<include>>
+uc_artwork ..> uc_platforms : <<include>>
+uc_cover <.. uc_cover_web : <<extend>>\n(Búsqueda web)
+uc_cover <.. uc_cover_local : <<extend>>\n(Selección local)
+uc_cover <.. uc_cover_zoom : <<extend>>\n(Vista ampliada)
+uc_record <.. uc_record_details : <<extend>>\n(Detalles opcionales)
 
 @enduml
