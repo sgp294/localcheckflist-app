@@ -127,6 +127,34 @@ class BackupServiceTest {
         assertEquals("Existing Film", remaining.getFirst().getTitle());
     }
 
+    @Test
+    void resetDatabaseClearsAllDataAndCovers() throws IOException {
+        Path cover = coversDir.resolve("cover.jpg");
+        Files.writeString(cover, "img");
+        Artwork film = artworkService.save(new Film(
+                null, "To Delete", cover.toString(),
+                artworkService.resolveCategories("Drama"),
+                artworkService.resolveFranchises("Saga"),
+                110f,
+                artworkService.resolveWhereToSee("Netflix")));
+        artworkService.saveGamePlatform("PC", null);
+        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2024", 8, "Note");
+
+        backupService.resetDatabase();
+
+        assertTrue(artworkService.listAll().isEmpty());
+        assertTrue(artworkService.listAllCategories().isEmpty());
+        assertTrue(artworkService.listAllFranchises().isEmpty());
+        assertTrue(artworkService.listWhereToSee().isEmpty());
+        assertTrue(artworkService.listGamePlatforms().isEmpty());
+        assertFalse(Files.exists(cover));
+        assertTrue(Files.isDirectory(coversDir));
+
+        // Database remains usable after reset.
+        Artwork fresh = artworkService.save(new Film(null, "Fresh Film", null, List.of(), List.of(), null, List.of()));
+        assertEquals("Fresh Film", artworkService.findById(fresh.getArtworkId()).orElseThrow().getTitle());
+    }
+
     private Set<String> listZipEntries(Path zipFile) throws IOException {
         Set<String> names = new HashSet<>();
         try (ZipInputStream zis = new ZipInputStream(Files.newInputStream(zipFile))) {

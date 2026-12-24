@@ -29,7 +29,6 @@ public class App extends Application {
         try {
             Database.init();
             artworkService = new ArtworkService();
-            artworkService.seedDefaultPlatformsIfEmpty();
         } catch (IllegalStateException | PersistenceException ex) {
             ConfirmDialog.showError(
                     stage,

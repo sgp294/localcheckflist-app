@@ -120,6 +120,23 @@ public class BackupService {
         }
     }
 
+    /**
+     * Deletes the active SQLite database (and sidecar files), removes all
+     * managed cover/icon files, and reinitializes a fresh empty schema.
+     */
+    public void resetDatabase() throws IOException {
+        Path targetDb = Database.getDatabaseFile();
+        Files.deleteIfExists(targetDb);
+        deleteSqliteSidecars(targetDb);
+
+        if (Files.exists(coversDir)) {
+            deleteRecursively(coversDir);
+        }
+        Files.createDirectories(coversDir);
+
+        Database.init();
+    }
+
     private void createSqliteSnapshot(Path snapshotFile) {
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement("VACUUM INTO ?")) {

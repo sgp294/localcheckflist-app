@@ -6,9 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.function.Consumer;
 
-import com.checkflist.model.GamePlatform;
-import com.checkflist.model.WhereToSee;
+import com.checkflist.model.Artwork;
+import com.checkflist.model.ArtworkType;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.CoverSearchService;
 import com.checkflist.service.LocalImageStorage;
@@ -18,6 +19,7 @@ import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
@@ -34,14 +36,16 @@ import javafx.stage.Window;
 
 /**
  * Master-detail catalog management view shown when the "Catálogo" button in
- * the top bar is toggled on. Allows creating, renaming, editing icons, and
- * deleting categories, franchises, streaming services, and game platforms
- * without opening an artwork form.
+ * the top bar is toggled on. Allows managing artworks, categories, franchises,
+ * streaming services, and game platforms without opening a record form.
  */
 public class CatalogView extends BorderPane {
 
     private static final double OPTIONS_COLUMN_WIDTH = 270;
     private static final double SECTION_ICON_SIZE = 18;
+
+    private static final String ARTWORKS_ICON_SVG =
+            "M 2.5 2 L 13.5 2 L 13.5 14 L 2.5 14 Z M 5.5 2 L 5.5 14 M 2.5 6 L 5.5 6 M 2.5 10 L 5.5 10";
 
     private static final String TAG_ICON_SVG =
             "M 2 2 L 8.5 2 L 14.5 8 L 8.5 14 L 2 7.5 Z M 5.5 5.5 A 1 1 0 1 1 5.49 5.5";
@@ -61,6 +65,7 @@ public class CatalogView extends BorderPane {
             + "M 4.5 7 L 4.5 9 M 3.5 8 L 5.5 8 M 11 7.5 L 11.01 7.5 M 12.2 8.7 L 12.21 8.7";
 
     private enum Section {
+        ARTWORKS("Obras", ARTWORKS_ICON_SVG, "Buscar obra por título", "obra"),
         CATEGORIES("Categorías", TAG_ICON_SVG, "Filtrar o nueva categoría", "categoría"),
         FRANCHISES("Franquicias", LAYERS_ICON_SVG, "Filtrar o nueva franquicia", "franquicia"),
         STREAMING("Servicios de streaming", TV_ICON_SVG, "Filtrar o nuevo servicio", "servicio"),
@@ -91,14 +96,18 @@ public class CatalogView extends BorderPane {
 
     private final Map<Section, Button> sectionButtons = new EnumMap<>(Section.class);
     private final Label sectionTitleLabel = new Label();
+    private final ComboBox<ArtworkType> artworkTypeFilter = new ComboBox<>();
     private final TextField filterField = new TextField();
+    private final Button primaryActionButton = new Button("+ Añadir");
     private final Label statusLabel = new Label();
     private final VBox listPane = new VBox(6);
     private final ScrollPane contentScroll;
 
-    private Section activeSection = Section.CATEGORIES;
+    private Section activeSection = Section.ARTWORKS;
     private String editingItemName;
     private Runnable onBack;
+    private Consumer<ArtworkType> onCreateArtwork;
+    private Consumer<Artwork> onEditArtwork;
 
     /** Creates the catalog management view backed by {@code artworkService}. */
     public CatalogView(ArtworkService artworkService) {
@@ -116,7 +125,7 @@ public class CatalogView extends BorderPane {
         masterDetail.setMinHeight(0);
         setCenter(masterDetail);
 
-        selectSection(Section.CATEGORIES);
+        selectSection(Section.ARTWORKS);
     }
 
     /** Callback invoked when the "← Volver" button is clicked. */
@@ -124,9 +133,18 @@ public class CatalogView extends BorderPane {
         this.onBack = onBack;
     }
 
-    /** Resets transient state and refreshes the active catalog section. */
+    /** Callback invoked when the user clicks "+ Nueva obra" inside the artworks section. */
+    public void setOnCreateArtwork(Consumer<ArtworkType> onCreateArtwork) {
+        this.onCreateArtwork = onCreateArtwork;
+    }
+
+    /** Callback invoked when the user clicks "Editar" on an artwork row. */
+    public void setOnEditArtwork(Consumer<Artwork> onEditArtwork) {
+        this.onEditArtwork = onEditArtwork;
+    }
+
+    /** Resets transient editing state and refreshes the active catalog section. */
     public void open() {
-        filterField.clear();
         editingItemName = null;
         UiUtils.hideError(statusLabel);
         contentScroll.setVvalue(0);
@@ -197,16 +215,37 @@ public class CatalogView extends BorderPane {
     private VBox buildContentPanel() {
         sectionTitleLabel.getStyleClass().add("section-subtitle");
 
-        Button addButton = new Button("+ Añadir");
-        addButton.getStyleClass().add("primary-button");
-        addButton.setMinWidth(Region.USE_PREF_SIZE);
-        addButton.setOnAction(event -> handleAdd());
+        artworkTypeFilter.getItems().addAll(
+                null,
+                ArtworkType.FILM,
+                ArtworkType.SERIE,
+                ArtworkType.VIDEOGAME,
+                ArtworkType.BOOK);
+        artworkTypeFilter.setValue(null);
+        artworkTypeFilter.setAccessibleText("Filtrar obras por tipo");
+        artworkTypeFilter.setMinWidth(Region.USE_PREF_SIZE);
+        UiUtils.configureComboBox(
+                artworkTypeFilter,
+                type -> type == null ? "Todos los tipos" : Formats.formatArtworkType(type));
+        artworkTypeFilter.valueProperty().addListener((obs, previous, next) -> {
+            if (activeSection == Section.ARTWORKS) {
+                refreshList();
+            }
+        });
 
-        filterField.setOnAction(event -> handleAdd());
+        primaryActionButton.getStyleClass().add("primary-button");
+        primaryActionButton.setMinWidth(Region.USE_PREF_SIZE);
+        primaryActionButton.setOnAction(event -> handleAdd());
+
+        filterField.setOnAction(event -> {
+            if (activeSection != Section.ARTWORKS) {
+                handleAdd();
+            }
+        });
         filterField.textProperty().addListener((obs, previous, next) -> refreshList());
         HBox.setHgrow(filterField, Priority.ALWAYS);
 
-        HBox actionBar = new HBox(8, filterField, addButton);
+        HBox actionBar = new HBox(8, artworkTypeFilter, filterField, primaryActionButton);
         actionBar.setAlignment(Pos.CENTER_LEFT);
 
         statusLabel.setWrapText(true);
@@ -229,6 +268,11 @@ public class CatalogView extends BorderPane {
         sectionTitleLabel.setText(section.label);
         UiUtils.hideError(statusLabel);
 
+        boolean isArtworks = section == Section.ARTWORKS;
+        artworkTypeFilter.setVisible(isArtworks);
+        artworkTypeFilter.setManaged(isArtworks);
+        primaryActionButton.setText(isArtworks ? "+ Nueva obra" : "+ Añadir");
+
         for (Map.Entry<Section, Button> entry : sectionButtons.entrySet()) {
             Button button = entry.getValue();
             if (entry.getKey() == section) {
@@ -245,6 +289,11 @@ public class CatalogView extends BorderPane {
 
     private void refreshList() {
         listPane.getChildren().clear();
+        if (activeSection == Section.ARTWORKS) {
+            refreshArtworksList();
+            return;
+        }
+
         List<EntryItem> allItems;
         try {
             allItems = loadSectionItems(activeSection);
@@ -272,6 +321,112 @@ public class CatalogView extends BorderPane {
         }
     }
 
+    private void refreshArtworksList() {
+        List<Artwork> allArtworks;
+        try {
+            allArtworks = artworkService.listAll();
+        } catch (PersistenceException ex) {
+            showStatus("No se pudieron cargar las obras desde la base de datos.", true);
+            return;
+        }
+
+        ArtworkType typeFilter = artworkTypeFilter.getValue();
+        String textFilter = UiUtils.normalizeKey(filterField.getText());
+        List<Artwork> filtered = allArtworks.stream()
+                .filter(a -> typeFilter == null || a.getType() == typeFilter)
+                .filter(a -> textFilter.isEmpty() || UiUtils.normalizeKey(a.getTitle()).contains(textFilter))
+                .toList();
+
+        if (filtered.isEmpty()) {
+            Label empty = new Label((textFilter.isEmpty() && typeFilter == null)
+                    ? "Todavía no hay obras en el catálogo."
+                    : "No hay obras que coincidan con el filtro.");
+            empty.getStyleClass().add("secondary-text");
+            listPane.getChildren().add(empty);
+            return;
+        }
+
+        for (Artwork artwork : filtered) {
+            listPane.getChildren().add(buildArtworkRow(artwork));
+        }
+    }
+
+    private HBox buildArtworkRow(Artwork artwork) {
+        CoverView cover = new CoverView(
+                artwork.getTitle(),
+                artwork.getType(),
+                artwork.getImage(),
+                CoverView.Size.COMPACT);
+
+        Label titleLabel = new Label(artwork.getTitle());
+        titleLabel.getStyleClass().add("section-subtitle");
+        titleLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
+        titleLabel.setMaxWidth(Double.MAX_VALUE);
+
+        Label typeBadge = new Label(Formats.formatArtworkType(artwork.getType()));
+        typeBadge.getStyleClass().addAll("type-chip", Formats.typeChipStyleClass(artwork.getType()));
+
+        HBox metaRow = new HBox(6, typeBadge);
+        metaRow.setAlignment(Pos.CENTER_LEFT);
+        String details = Formats.formatArtworkDetails(artwork);
+        if (!details.isBlank()) {
+            Label detailsLabel = new Label(details);
+            detailsLabel.getStyleClass().add("secondary-text");
+            detailsLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
+            metaRow.getChildren().add(detailsLabel);
+        }
+
+        VBox info = new VBox(4, titleLabel, metaRow);
+        info.setAlignment(Pos.CENTER_LEFT);
+        info.setMinWidth(0);
+        HBox.setHgrow(info, Priority.ALWAYS);
+
+        Button editButton = new Button("Editar");
+        editButton.getStyleClass().add("item-edit-button");
+        editButton.setMinWidth(Region.USE_PREF_SIZE);
+        editButton.setAccessibleText("Editar " + artwork.getTitle());
+        editButton.setOnAction(event -> {
+            if (onEditArtwork != null) {
+                onEditArtwork.accept(artwork);
+            }
+        });
+
+        Button deleteButton = new Button("Eliminar");
+        deleteButton.getStyleClass().addAll("danger-button", "item-edit-button");
+        deleteButton.setMinWidth(Region.USE_PREF_SIZE);
+        deleteButton.setAccessibleText("Eliminar " + artwork.getTitle());
+        deleteButton.setOnAction(event -> handleDeleteArtwork(artwork));
+
+        HBox row = new HBox(10, cover, info, editButton, deleteButton);
+        row.setAlignment(Pos.CENTER_LEFT);
+        row.getStyleClass().add("checklist-item-row");
+        return row;
+    }
+
+    private void handleDeleteArtwork(Artwork artwork) {
+        boolean confirmed = ConfirmDialog.show(
+                getOwnerWindow(),
+                "¿Borrar la obra?",
+                "Se borrarán «" + artwork.getTitle()
+                        + "», todos sus registros y su portada local si no se usa en ningún otro sitio.",
+                "Cancelar",
+                "Borrar obra",
+                true);
+        if (!confirmed) {
+            return;
+        }
+        try {
+            artworkService.delete(artwork.getArtworkId());
+            UiUtils.hideError(statusLabel);
+            refreshList();
+        } catch (PersistenceException ex) {
+            ConfirmDialog.showError(
+                    getOwnerWindow(),
+                    "Error al borrar la obra",
+                    "No se pudo borrar la obra en la base de datos.");
+        }
+    }
+
     private List<EntryItem> loadSectionItems(Section section) {
         return switch (section) {
             case CATEGORIES -> artworkService.listAllCategories().stream()
@@ -286,6 +441,7 @@ public class CatalogView extends BorderPane {
             case GAME_PLATFORMS -> artworkService.listGamePlatforms().stream()
                     .map(p -> new EntryItem(p.getGameplatform(), p.getImage()))
                     .toList();
+            case ARTWORKS -> List.of();
         };
     }
 
@@ -406,6 +562,12 @@ public class CatalogView extends BorderPane {
     }
 
     private void handleAdd() {
+        if (activeSection == Section.ARTWORKS) {
+            if (onCreateArtwork != null) {
+                onCreateArtwork.accept(artworkTypeFilter.getValue());
+            }
+            return;
+        }
         String raw = filterField.getText();
         if (raw == null || raw.isBlank()) {
             filterField.requestFocus();
@@ -418,6 +580,8 @@ public class CatalogView extends BorderPane {
                 case FRANCHISES -> artworkService.addFranchise(trimmed);
                 case STREAMING -> artworkService.saveWhereToSee(trimmed, null);
                 case GAME_PLATFORMS -> artworkService.saveGamePlatform(trimmed, null);
+                case ARTWORKS -> {
+                }
             }
             UiUtils.hideError(statusLabel);
             filterField.clear();
@@ -434,13 +598,15 @@ public class CatalogView extends BorderPane {
             return;
         }
         try {
-            String savedName = switch (activeSection) {
-                case CATEGORIES -> artworkService.renameCategory(item.name(), newName).getCategory();
-                case FRANCHISES -> artworkService.renameFranchise(item.name(), newName).getFranchise();
-                case STREAMING -> artworkService.renameWhereToSee(item.name(), newName).getWhereToSee();
-                case GAME_PLATFORMS -> artworkService.renameGamePlatform(item.name(), newName).getGameplatform();
-            };
-            editingItemName = savedName;
+            switch (activeSection) {
+                case CATEGORIES -> artworkService.renameCategory(item.name(), newName);
+                case FRANCHISES -> artworkService.renameFranchise(item.name(), newName);
+                case STREAMING -> artworkService.renameWhereToSee(item.name(), newName);
+                case GAME_PLATFORMS -> artworkService.renameGamePlatform(item.name(), newName);
+                case ARTWORKS -> {
+                }
+            }
+            editingItemName = null;
             UiUtils.hideError(statusLabel);
             refreshList();
         } catch (PersistenceException ex) {
@@ -472,6 +638,8 @@ public class CatalogView extends BorderPane {
                 case FRANCHISES -> artworkService.deleteFranchise(item.name());
                 case STREAMING -> artworkService.deleteWhereToSee(item.name());
                 case GAME_PLATFORMS -> artworkService.deleteGamePlatform(item.name());
+                case ARTWORKS -> {
+                }
             }
             if (editingItemName != null
                     && UiUtils.normalizeKey(editingItemName).equals(UiUtils.normalizeKey(item.name()))) {

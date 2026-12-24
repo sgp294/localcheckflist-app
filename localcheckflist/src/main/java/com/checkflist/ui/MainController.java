@@ -58,6 +58,8 @@ public class MainController {
         this.reviewService = reviewService;
         CatalogView catalogView = new CatalogView(artworkService);
         catalogView.setOnBack(() -> view.getCatalogButton().setSelected(false));
+        catalogView.setOnCreateArtwork(this::openNewArtworkFromCatalog);
+        catalogView.setOnEditArtwork(this::openEditArtworkFromCatalog);
         view.setCatalogView(catalogView);
         reloadFilterOptions();
         bindEvents();
@@ -571,5 +573,31 @@ public class MainController {
         artworkFormRef[0] = artworkForm;
 
         view.pushSubView(artworkForm, null, () -> !artworkFormRef[0].isCopying());
+    }
+
+    private void openNewArtworkFromCatalog(ArtworkType defaultType) {
+        ArtworkFormView[] artworkFormRef = new ArtworkFormView[1];
+        ArtworkFormView artworkForm = ArtworkFormView.forCreate(
+                artworkService,
+                defaultType,
+                created -> view.popSubView(),
+                view::popSubView);
+        artworkFormRef[0] = artworkForm;
+
+        view.pushSubView(artworkForm, () -> view.getCatalogButton().setSelected(true),
+                () -> !artworkFormRef[0].isCopying());
+    }
+
+    private void openEditArtworkFromCatalog(Artwork artwork) {
+        ArtworkFormView[] artworkFormRef = new ArtworkFormView[1];
+        ArtworkFormView artworkForm = ArtworkFormView.forEdit(
+                artworkService,
+                artwork,
+                edited -> view.popSubView(),
+                view::popSubView);
+        artworkFormRef[0] = artworkForm;
+
+        view.pushSubView(artworkForm, () -> view.getCatalogButton().setSelected(true),
+                () -> !artworkFormRef[0].isCopying());
     }
 }

@@ -54,14 +54,6 @@ public class ArtworkService {
 
     private static final Pattern YEAR_PATTERN = Pattern.compile("^(\\d{4})(?:-(\\d{2}))?(?:-(\\d{2}))?$");
 
-    private static final List<String> DEFAULT_STREAMING_SERVICES = List.of(
-            "Netflix", "Prime Video", "Disney+", "Max",
-            "Apple TV+", "Movistar+", "Filmin", "Crunchyroll");
-
-    private static final List<String> DEFAULT_GAME_PLATFORMS = List.of(
-            "PC", "Steam", "PlayStation 5", "PlayStation 4",
-            "Nintendo Switch", "Xbox Series X|S", "Steam Deck");
-
     private final ArtworkDAO artworkDAO = new ArtworkDAO();
     private final ReviewDAO reviewDAO = new ReviewDAO();
     private final CategoryDAO categoryDAO = new CategoryDAO();
@@ -71,26 +63,6 @@ public class ArtworkService {
 
     /** Creates the service backed by the configured SQLite database. */
     public ArtworkService() {
-    }
-
-    /**
-     * Preloads the default streaming services and game platforms when the
-     * database has no artworks and no platforms configured yet.
-     */
-    public void seedDefaultPlatformsIfEmpty() {
-        query(() -> {
-            if (artworkDAO.findAll().isEmpty()
-                    && whereToSeeDAO.findAll().isEmpty()
-                    && gamePlatformDAO.findAll().isEmpty()) {
-                for (String streaming : DEFAULT_STREAMING_SERVICES) {
-                    whereToSeeDAO.findOrCreate(streaming);
-                }
-                for (String platform : DEFAULT_GAME_PLATFORMS) {
-                    gamePlatformDAO.findOrCreate(platform);
-                }
-            }
-            return null;
-        }, "Could not initialize default platforms.");
     }
 
     /** Returns all artworks sorted alphabetically using Spanish collation. */

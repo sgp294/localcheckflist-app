@@ -136,6 +136,7 @@ public class SettingsView extends BorderPane {
     private final BackupService backupService = new BackupService();
     private final Button exportBackupButton = new Button("Exportar copia…");
     private final Button restoreBackupButton = new Button("Restaurar copia…");
+    private final Button resetDatabaseButton = new Button("Restablecer base de datos…");
     private final Label backupStatusLabel = new Label();
 
     private Runnable onBack;
@@ -365,6 +366,7 @@ public class SettingsView extends BorderPane {
                 darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker), 1, 0);
 
         Button resetButton = new Button("Restablecer colores");
+        resetButton.getStyleClass().add("danger-solid-button");
         resetButton.setAccessibleText("Restablecer colores por defecto");
         resetButton.setOnAction(event -> {
             ThemeManager.resetColors();
@@ -471,7 +473,10 @@ public class SettingsView extends BorderPane {
         restoreBackupButton.getStyleClass().add("danger-button");
         restoreBackupButton.setOnAction(event -> handleRestoreBackup());
 
-        HBox actions = new HBox(10, exportBackupButton, restoreBackupButton);
+        resetDatabaseButton.getStyleClass().add("danger-solid-button");
+        resetDatabaseButton.setOnAction(event -> handleResetDatabase());
+
+        FlowPane actions = new FlowPane(10, 10, exportBackupButton, restoreBackupButton, resetDatabaseButton);
         actions.setAlignment(Pos.CENTER_LEFT);
 
         backupStatusLabel.setWrapText(true);
@@ -566,10 +571,48 @@ public class SettingsView extends BorderPane {
         UiUtils.runDaemonTask(task, "backup-restore");
     }
 
+    private void handleResetDatabase() {
+        boolean confirmed = ConfirmDialog.show(
+                getOwnerWindow(),
+                "¿Restablecer la base de datos?",
+                "Se eliminarán permanentemente todas las obras, registros, categorías, franquicias, "
+                        + "plataformas y portadas locales.\n\nEsta acción no se puede deshacer.",
+                "Cancelar",
+                "Restablecer",
+                true);
+        if (!confirmed) {
+            return;
+        }
+
+        setBackupBusy(true, "Restableciendo base de datos…");
+        Task<Void> task = new Task<>() {
+            @Override
+            protected Void call() throws Exception {
+                backupService.resetDatabase();
+                return null;
+            }
+        };
+        task.setOnSucceeded(event -> {
+            setBackupBusy(false, null);
+            showBackupStatus("Base de datos restablecida correctamente.", BackupStatus.SUCCESS);
+            if (onDataRestored != null) {
+                onDataRestored.run();
+            }
+        });
+        task.setOnFailed(event -> {
+            setBackupBusy(false, null);
+            String message = "No se pudo restablecer la base de datos.";
+            showBackupStatus(message, BackupStatus.ERROR);
+            ConfirmDialog.showError(getOwnerWindow(), "Error al restablecer", message);
+        });
+        UiUtils.runDaemonTask(task, "database-reset");
+    }
+
     private void setBackupBusy(boolean busy, String statusMessage) {
         backupInProgress = busy;
         exportBackupButton.setDisable(busy);
         restoreBackupButton.setDisable(busy);
+        resetDatabaseButton.setDisable(busy);
         if (statusMessage != null) {
             showBackupStatus(statusMessage, BackupStatus.INFO);
         }

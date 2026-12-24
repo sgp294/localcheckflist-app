@@ -162,12 +162,11 @@ class ArtworkServiceTest {
     }
 
     @Test
-    void managesCategoriesFranchisesPlatformsAndDefaultSeeding() {
-        artworkService.seedDefaultPlatformsIfEmpty();
-        assertFalse(artworkService.listWhereToSee().isEmpty());
-        assertFalse(artworkService.listGamePlatforms().isEmpty());
+    void managesCategoriesFranchisesAndPlatforms() {
+        // Fresh database starts completely empty without preloaded platforms.
+        assertTrue(artworkService.listWhereToSee().isEmpty());
+        assertTrue(artworkService.listGamePlatforms().isEmpty());
 
-        // Adding an artwork prevents re-seeding after deleting platforms.
         Artwork film = artworkService.save(new Film(
                 null, "Heat", null,
                 List.of(artworkService.addCategory("Thriller")),
@@ -199,17 +198,6 @@ class ArtworkServiceTest {
         Artwork reloaded = artworkService.findById(film.getArtworkId()).orElseThrow();
         assertTrue(reloaded.getCategories().isEmpty());
         assertTrue(reloaded.getFranchises().isEmpty());
-
-        // Delete all seeded platforms and verify seedDefaultPlatformsIfEmpty does not re-add them.
-        for (WhereToSee service : artworkService.listWhereToSee()) {
-            assertTrue(artworkService.deleteWhereToSee(service.getWhereToSee()));
-        }
-        for (GamePlatform platform : artworkService.listGamePlatforms()) {
-            assertTrue(artworkService.deleteGamePlatform(platform.getGameplatform()));
-        }
-        artworkService.seedDefaultPlatformsIfEmpty();
-        assertTrue(artworkService.listWhereToSee().isEmpty());
-        assertTrue(artworkService.listGamePlatforms().isEmpty());
 
         // Save, rename, collision check, and delete for viewing services and game platforms.
         WhereToSee s1 = artworkService.saveWhereToSee("Filmin", null);
