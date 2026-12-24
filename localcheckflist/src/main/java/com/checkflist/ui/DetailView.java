@@ -14,6 +14,7 @@ import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 import com.checkflist.model.Videogame;
 import com.checkflist.service.ArtworkService;
+import com.checkflist.service.PersistenceException;
 import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Insets;
@@ -125,25 +126,35 @@ public class DetailView extends StackPane {
     /** Re-queries the services and refreshes the entire detail view. */
     public void refresh() {
         coverLightbox.close();
-        Optional<Artwork> artworkOpt = artworkService.findById(artworkId);
-        if (artworkOpt.isEmpty()) {
-            onBack.run();
-            return;
+        try {
+            Optional<Artwork> artworkOpt = artworkService.findById(artworkId);
+            if (artworkOpt.isEmpty()) {
+                onBack.run();
+                return;
+            }
+            currentArtwork = artworkOpt.get();
+
+            List<ReviewRecord> records = reviewService.listByArtwork(artworkId);
+            Optional<ReviewRecord> activeRecord = reviewService.getActivePendingRecord(artworkId);
+
+            addRecordButton.setDisable(activeRecord.isPresent());
+            addRecordButton.setTooltip(activeRecord.isPresent()
+                    ? new Tooltip("Completa o borra el registro actual antes de añadir otro.")
+                    : null);
+
+            resolveSelectedRecord(records, activeRecord);
+            updateHeader();
+            updateRecordsList(records);
+            updateSelectedRecordPanel(records, activeRecord);
+        } catch (PersistenceException ex) {
+            ConfirmDialog.showError(
+                    getOwnerWindow(),
+                    "Error al cargar la obra",
+                    "No se pudieron leer los datos de la obra desde la base de datos.");
+            if (currentArtwork == null) {
+                onBack.run();
+            }
         }
-        currentArtwork = artworkOpt.get();
-
-        List<ReviewRecord> records = reviewService.listByArtwork(artworkId);
-        Optional<ReviewRecord> activeRecord = reviewService.getActivePendingRecord(artworkId);
-
-        addRecordButton.setDisable(activeRecord.isPresent());
-        addRecordButton.setTooltip(activeRecord.isPresent()
-                ? new Tooltip("Completa o borra el registro actual antes de añadir otro.")
-                : null);
-
-        resolveSelectedRecord(records, activeRecord);
-        updateHeader();
-        updateRecordsList(records);
-        updateSelectedRecordPanel(records, activeRecord);
     }
 
     private void resolveSelectedRecord(
@@ -350,12 +361,19 @@ public class DetailView extends StackPane {
                 + ", " + Formats.formatRecordDateRange(record));
         item.setOnAction(event -> {
             if (selectedRecordId == null || selectedRecordId != record.id()) {
-                selectedRecordId = record.id();
-                editingCompletedRecord = false;
-                List<ReviewRecord> current = reviewService.listByArtwork(artworkId);
-                Optional<ReviewRecord> active = reviewService.getActivePendingRecord(artworkId);
-                updateRecordsList(current);
-                updateSelectedRecordPanel(current, active);
+                try {
+                    List<ReviewRecord> current = reviewService.listByArtwork(artworkId);
+                    Optional<ReviewRecord> active = reviewService.getActivePendingRecord(artworkId);
+                    selectedRecordId = record.id();
+                    editingCompletedRecord = false;
+                    updateRecordsList(current);
+                    updateSelectedRecordPanel(current, active);
+                } catch (PersistenceException ex) {
+                    ConfirmDialog.showError(
+                            getOwnerWindow(),
+                            "Error al cargar el registro",
+                            "No se pudo leer el registro desde la base de datos.");
+                }
             }
         });
         return item;
@@ -400,10 +418,17 @@ public class DetailView extends StackPane {
         Button deleteButton = new Button("Borrar registro");
         deleteButton.getStyleClass().add("danger-button");
         deleteButton.setOnAction(event -> {
-            reviewService.delete(record.id());
-            selectedRecordId = null;
-            editingCompletedRecord = false;
-            refresh();
+            try {
+                reviewService.delete(record.id());
+                selectedRecordId = null;
+                editingCompletedRecord = false;
+                refresh();
+            } catch (PersistenceException ex) {
+                ConfirmDialog.showError(
+                        getOwnerWindow(),
+                        "Error al borrar el registro",
+                        "No se pudo borrar el registro en la base de datos.");
+            }
         });
 
         Region spacer = new Region();
@@ -448,16 +473,20 @@ public class DetailView extends StackPane {
                             editor.getStateFocusControl());
                     return;
                 }
-                reviewService.update(
-                        record.id(),
-                        values.state(),
-                        values.beginDate(),
-                        values.endDate(),
-                        values.rating(),
-                        values.review());
-                selectedRecordId = record.id();
-                editingCompletedRecord = false;
-                refresh();
+                try {
+                    reviewService.update(
+                            record.id(),
+                            values.state(),
+                            values.beginDate(),
+                            values.endDate(),
+                            values.rating(),
+                            values.review());
+                    selectedRecordId = record.id();
+                    editingCompletedRecord = false;
+                    refresh();
+                } catch (PersistenceException | IllegalArgumentException ex) {
+                    editor.showError("No se pudieron guardar los cambios en la base de datos.", null);
+                }
             });
             buttonsRow.getChildren().add(saveButton);
         }
@@ -487,13 +516,28 @@ public class DetailView extends StackPane {
                 "Borrar obra",
                 true);
         if (confirmed) {
-            artworkService.delete(artworkId);
-            onBack.run();
+            try {
+                artworkService.delete(artworkId);
+                onBack.run();
+            } catch (PersistenceException ex) {
+                ConfirmDialog.showError(
+                        getOwnerWindow(),
+                        "Error al borrar la obra",
+                        "No se pudo borrar la obra en la base de datos.");
+            }
         }
     }
 
     private void handleAddRecord() {
-        if (reviewService.isCurrentlyPending(artworkId)) {
+        try {
+            if (reviewService.isCurrentlyPending(artworkId)) {
+                return;
+            }
+        } catch (PersistenceException ex) {
+            ConfirmDialog.showError(
+                    getOwnerWindow(),
+                    "Error de base de datos",
+                    "No se pudo comprobar el estado actual de la obra.");
             return;
         }
         onAddRecordCallback.accept(currentArtwork);

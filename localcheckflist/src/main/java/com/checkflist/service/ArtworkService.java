@@ -506,7 +506,7 @@ public class ArtworkService {
         try {
             return action.get();
         } catch (SQLException e) {
-            throw new IllegalStateException(errorMessage, e);
+            throw new PersistenceException(errorMessage, e);
         }
     }
 

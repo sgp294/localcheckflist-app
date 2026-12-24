@@ -2,7 +2,9 @@ package com.checkflist;
 
 import com.checkflist.db.Database;
 import com.checkflist.service.ArtworkService;
+import com.checkflist.service.PersistenceException;
 import com.checkflist.service.ReviewService;
+import com.checkflist.ui.ConfirmDialog;
 import com.checkflist.ui.MainController;
 import com.checkflist.ui.MainView;
 import com.checkflist.ui.ThemeManager;
@@ -23,10 +25,20 @@ public class App extends Application {
 
     @Override
     public void start(Stage stage) {
-        Database.init();
-
-        ArtworkService artworkService = new ArtworkService();
-        artworkService.seedDefaultPlatformsIfEmpty();
+        ArtworkService artworkService;
+        try {
+            Database.init();
+            artworkService = new ArtworkService();
+            artworkService.seedDefaultPlatformsIfEmpty();
+        } catch (IllegalStateException | PersistenceException ex) {
+            ConfirmDialog.showError(
+                    stage,
+                    "Error de base de datos",
+                    "No se pudo inicializar la base de datos SQLite en:\n"
+                            + Database.getDatabaseFile()
+                            + "\n\nComprueba los permisos de escritura e inténtalo de nuevo.");
+            return;
+        }
         ReviewService reviewService = new ReviewService();
 
         MainView mainView = new MainView();

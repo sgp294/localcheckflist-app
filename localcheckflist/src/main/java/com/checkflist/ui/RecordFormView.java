@@ -11,6 +11,7 @@ import com.checkflist.model.ArtworkType;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
+import com.checkflist.service.PersistenceException;
 import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Pos;
@@ -263,10 +264,14 @@ public class RecordFormView extends BorderPane {
     private void reloadArtworks(Integer idToSelect) {
         allArtworks.clear();
         if (artworkService != null) {
-            for (Artwork artwork : artworkService.listAll()) {
-                if (!reviewService.isCurrentlyPending(artwork.getArtworkId())) {
-                    allArtworks.add(artwork);
+            try {
+                for (Artwork artwork : artworkService.listAll()) {
+                    if (!reviewService.isCurrentlyPending(artwork.getArtworkId())) {
+                        allArtworks.add(artwork);
+                    }
                 }
+            } catch (PersistenceException ex) {
+                editor.showError("No se pudieron cargar las obras desde la base de datos.", null);
             }
         }
         Integer targetId = idToSelect != null
@@ -399,13 +404,21 @@ public class RecordFormView extends BorderPane {
             return;
         }
         RecordEditorPane.Values v = valuesOpt.get();
-        ReviewRecord saved = reviewService.create(
-                selectedArtwork.getArtworkId(),
-                v.state(),
-                v.beginDate(),
-                v.endDate(),
-                v.rating(),
-                v.review());
-        onSave.accept(saved);
+        try {
+            ReviewRecord saved = reviewService.create(
+                    selectedArtwork.getArtworkId(),
+                    v.state(),
+                    v.beginDate(),
+                    v.endDate(),
+                    v.rating(),
+                    v.review());
+            onSave.accept(saved);
+        } catch (IllegalStateException ex) {
+            editor.showError(
+                    "Esta obra ya tiene un registro pendiente o en curso.",
+                    editor.getStateFocusControl());
+        } catch (PersistenceException | IllegalArgumentException ex) {
+            editor.showError("No se pudo guardar el registro en la base de datos.", null);
+        }
     }
 }

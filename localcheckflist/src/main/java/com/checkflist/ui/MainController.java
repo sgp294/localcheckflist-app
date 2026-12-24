@@ -11,6 +11,7 @@ import com.checkflist.model.ArtworkType;
 import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.CatalogEntry;
+import com.checkflist.service.PersistenceException;
 import com.checkflist.service.ReviewService;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
 
@@ -246,15 +247,22 @@ public class MainController {
         updatingFilters = true;
         try {
             ArtworkType type = getActiveType();
-            reloadCombo(view.getCategoryFilter(), ALL_CATEGORIES, artworkService.listCategories(type));
-            reloadCombo(view.getFranchiseFilter(), ALL_FRANCHISES, artworkService.listFranchises(type));
-
             view.configurePlatformFilterForType(type);
-            List<String> platforms = type == ArtworkType.BOOK ? List.of() : artworkService.listPlatforms(type);
-            reloadCombo(view.getPlatformFilter(), ALL_PLATFORMS, platforms);
+            try {
+                reloadCombo(view.getCategoryFilter(), ALL_CATEGORIES, artworkService.listCategories(type));
+                reloadCombo(view.getFranchiseFilter(), ALL_FRANCHISES, artworkService.listFranchises(type));
 
-            List<String> years = artworkService.listYears(type).stream().map(String::valueOf).toList();
-            reloadCombo(view.getYearFilter(), ALL_YEARS, years);
+                List<String> platforms = type == ArtworkType.BOOK ? List.of() : artworkService.listPlatforms(type);
+                reloadCombo(view.getPlatformFilter(), ALL_PLATFORMS, platforms);
+
+                List<String> years = artworkService.listYears(type).stream().map(String::valueOf).toList();
+                reloadCombo(view.getYearFilter(), ALL_YEARS, years);
+            } catch (PersistenceException ex) {
+                reloadCombo(view.getCategoryFilter(), ALL_CATEGORIES, List.of());
+                reloadCombo(view.getFranchiseFilter(), ALL_FRANCHISES, List.of());
+                reloadCombo(view.getPlatformFilter(), ALL_PLATFORMS, List.of());
+                reloadCombo(view.getYearFilter(), ALL_YEARS, List.of());
+            }
         } finally {
             updatingFilters = false;
         }
@@ -282,16 +290,24 @@ public class MainController {
 
         view.updateFilterIndicator(countActiveDrawerFilters(category, franchise, platform, year, month));
 
-        List<CatalogEntry> entries = artworkService.listEntries(
-                type,
-                searchText,
-                category,
-                franchise,
-                platform,
-                year,
-                month,
-                pendingMode,
-                AppPreferences.isHistoryNewestFirst());
+        List<CatalogEntry> entries;
+        try {
+            entries = artworkService.listEntries(
+                    type,
+                    searchText,
+                    category,
+                    franchise,
+                    platform,
+                    year,
+                    month,
+                    pendingMode,
+                    AppPreferences.isHistoryNewestFirst());
+        } catch (PersistenceException ex) {
+            view.showEmptyState(
+                    "Error al acceder a la base de datos",
+                    "No se pudieron cargar los datos desde SQLite. Comprueba que el archivo de datos sea accesible.");
+            return;
+        }
 
         if (entries.isEmpty()) {
             showEmptyMessage(type, pendingMode, searchText, category, franchise, platform, year, month);

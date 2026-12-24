@@ -28,6 +28,7 @@ import com.checkflist.model.WhereToSee;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.CoverSearchService;
 import com.checkflist.service.LocalImageStorage;
+import com.checkflist.service.PersistenceException;
 import com.checkflist.service.WebCoverResult;
 
 import javafx.beans.binding.Bindings;
@@ -700,27 +701,48 @@ public class ArtworkFormView extends StackPane {
     }
 
     private void refreshSideLists() {
-        refreshTextList(
-                categoriesListPane, artworkService.listAllCategories(),
-                categoriesFilter.getText(), selectedCategories, "categoría",
-                name -> confirmDelete("¿Eliminar categoría?",
-                        "Se eliminará «" + name + "» del catálogo y se quitará de todas las obras que la tengan.",
-                        () -> {
-                            artworkService.deleteCategory(name);
-                            selectedCategories.remove(UiUtils.normalizeKey(name));
-                            refreshAll();
-                        }));
-        refreshTextList(
-                franchisesListPane, artworkService.listAllFranchises(),
-                franchisesFilter.getText(), selectedFranchises, "franquicia",
-                name -> confirmDelete("¿Eliminar franquicia?",
-                        "Se eliminará «" + name + "» del catálogo y se quitará de todas las obras que la tengan.",
-                        () -> {
-                            artworkService.deleteFranchise(name);
-                            selectedFranchises.remove(UiUtils.normalizeKey(name));
-                            refreshAll();
-                        }));
-        refreshThirdList();
+        try {
+            refreshTextList(
+                    categoriesListPane, artworkService.listAllCategories(),
+                    categoriesFilter.getText(), selectedCategories, "categoría",
+                    name -> confirmDelete("¿Eliminar categoría?",
+                            "Se eliminará «" + name + "» del catálogo y se quitará de todas las obras que la tengan.",
+                            () -> {
+                                try {
+                                    artworkService.deleteCategory(name);
+                                    selectedCategories.remove(UiUtils.normalizeKey(name));
+                                    refreshAll();
+                                } catch (PersistenceException ex) {
+                                    ConfirmDialog.showError(
+                                            getOwnerWindow(),
+                                            "Error al eliminar",
+                                            "No se pudo eliminar el elemento en la base de datos.");
+                                }
+                            }));
+            refreshTextList(
+                    franchisesListPane, artworkService.listAllFranchises(),
+                    franchisesFilter.getText(), selectedFranchises, "franquicia",
+                    name -> confirmDelete("¿Eliminar franquicia?",
+                            "Se eliminará «" + name + "» del catálogo y se quitará de todas las obras que la tengan.",
+                            () -> {
+                                try {
+                                    artworkService.deleteFranchise(name);
+                                    selectedFranchises.remove(UiUtils.normalizeKey(name));
+                                    refreshAll();
+                                } catch (PersistenceException ex) {
+                                    ConfirmDialog.showError(
+                                            getOwnerWindow(),
+                                            "Error al eliminar",
+                                            "No se pudo eliminar el elemento en la base de datos.");
+                                }
+                            }));
+            refreshThirdList();
+        } catch (PersistenceException ex) {
+            UiUtils.showError(
+                    errorLabel,
+                    "No se pudieron cargar las categorías, franquicias o plataformas desde la base de datos.",
+                    null);
+        }
     }
 
     private void refreshTextList(
@@ -881,18 +903,25 @@ public class ArtworkFormView extends StackPane {
                     "¿Eliminar plataforma?",
                     "Se eliminará «" + item.name() + "» del catálogo y su imagen local si no se usa en ningún otro sitio.",
                     () -> {
-                        if (isGame) {
-                            artworkService.deleteGamePlatform(item.name());
-                            selectedGamePlatforms.remove(key);
-                        } else {
-                            artworkService.deleteWhereToSee(item.name());
-                            selectedWhereToSee.remove(key);
+                        try {
+                            if (isGame) {
+                                artworkService.deleteGamePlatform(item.name());
+                                selectedGamePlatforms.remove(key);
+                            } else {
+                                artworkService.deleteWhereToSee(item.name());
+                                selectedWhereToSee.remove(key);
+                            }
+                            if (editingPlatformName != null && UiUtils.normalizeKey(editingPlatformName).equals(key)) {
+                                editingPlatformName = null;
+                            }
+                            refreshThirdChips();
+                            refreshThirdList();
+                        } catch (PersistenceException ex) {
+                            ConfirmDialog.showError(
+                                    getOwnerWindow(),
+                                    "Error al eliminar plataforma",
+                                    "No se pudo eliminar la plataforma en la base de datos.");
                         }
-                        if (editingPlatformName != null && UiUtils.normalizeKey(editingPlatformName).equals(key)) {
-                            editingPlatformName = null;
-                        }
-                        refreshThirdChips();
-                        refreshThirdList();
                     }));
 
             HBox actions = new HBox(4, editButton, deleteButton);
@@ -925,7 +954,13 @@ public class ArtworkFormView extends StackPane {
             field.requestFocus();
             return;
         }
-        String created = creator.apply(raw.trim());
+        String created;
+        try {
+            created = creator.apply(raw.trim());
+        } catch (PersistenceException ex) {
+            UiUtils.showError(errorLabel, "No se pudo guardar el elemento en la base de datos.", field);
+            return;
+        }
         selection.put(UiUtils.normalizeKey(created), created);
         field.clear();
         refreshAll();
@@ -939,17 +974,22 @@ public class ArtworkFormView extends StackPane {
         }
         String trimmed = raw.trim();
         boolean isGame = typeSelector.getValue() == ArtworkType.VIDEOGAME;
-        String img = getPlatformImageMap(isGame).get(UiUtils.normalizeKey(trimmed));
-        if (isGame) {
-            GamePlatform created = artworkService.saveGamePlatform(trimmed, img);
-            selectedGamePlatforms.put(UiUtils.normalizeKey(created.getGameplatform()), created.getGameplatform());
-        } else {
-            WhereToSee created = artworkService.saveWhereToSee(trimmed, img);
-            selectedWhereToSee.put(UiUtils.normalizeKey(created.getWhereToSee()), created.getWhereToSee());
+        try {
+            String img = getPlatformImageMap(isGame).get(UiUtils.normalizeKey(trimmed));
+            if (isGame) {
+                GamePlatform created = artworkService.saveGamePlatform(trimmed, img);
+                selectedGamePlatforms.put(UiUtils.normalizeKey(created.getGameplatform()), created.getGameplatform());
+            } else {
+                WhereToSee created = artworkService.saveWhereToSee(trimmed, img);
+                selectedWhereToSee.put(UiUtils.normalizeKey(created.getWhereToSee()), created.getWhereToSee());
+            }
+            UiUtils.hideError(thirdIconStatusLabel);
+            thirdFilter.clear();
+            refreshThirdChips();
+            refreshThirdList();
+        } catch (PersistenceException ex) {
+            showIconStatus("No se pudo guardar la plataforma en la base de datos.", true);
         }
-        thirdFilter.clear();
-        refreshThirdChips();
-        refreshThirdList();
     }
 
     private void confirmDelete(String title, String message, Runnable action) {
@@ -997,6 +1037,11 @@ public class ArtworkFormView extends StackPane {
                 }
                 refreshThirdChips();
                 refreshThirdList();
+            } catch (PersistenceException ex) {
+                UiUtils.showError(
+                        editorError,
+                        "No se pudo renombrar la plataforma en la base de datos.",
+                        nameField);
             } catch (IllegalArgumentException ex) {
                 String oldKey = UiUtils.normalizeKey(item.name());
                 String newKey = UiUtils.normalizeKey(newName);
@@ -1074,21 +1119,28 @@ public class ArtworkFormView extends StackPane {
             }
         };
         task.setOnSucceeded(event -> {
-            savePlatformIcon(name, task.getValue(), isGame);
-            UiUtils.hideError(thirdIconStatusLabel);
+            if (savePlatformIcon(name, task.getValue(), isGame)) {
+                UiUtils.hideError(thirdIconStatusLabel);
+            }
         });
         task.setOnFailed(event -> showIconStatus(errorMessage, true));
         UiUtils.runDaemonTask(task, threadName);
     }
 
-    private void savePlatformIcon(String name, String path, boolean isGame) {
-        if (isGame) {
-            artworkService.saveGamePlatform(name, path);
-        } else {
-            artworkService.saveWhereToSee(name, path);
+    private boolean savePlatformIcon(String name, String path, boolean isGame) {
+        try {
+            if (isGame) {
+                artworkService.saveGamePlatform(name, path);
+            } else {
+                artworkService.saveWhereToSee(name, path);
+            }
+            refreshThirdChips();
+            refreshThirdList();
+            return true;
+        } catch (PersistenceException ex) {
+            showIconStatus("No se pudo guardar el icono en la base de datos.", true);
+            return false;
         }
-        refreshThirdChips();
-        refreshThirdList();
     }
 
     private void showIconStatus(String message, boolean isError) {
@@ -1253,19 +1305,28 @@ public class ArtworkFormView extends StackPane {
             }
         }
 
-        ArtworkDraft draft = new ArtworkDraft(
-                type,
-                title.trim(),
-                artworkService.resolveCategories(new ArrayList<>(selectedCategories.values())),
-                artworkService.resolveFranchises(new ArrayList<>(selectedFranchises.values())),
-                duration, seasons, episodes, pages, chapters,
-                type == ArtworkType.BOOK ? new ArrayList<>(selectedBookFormats) : List.of(),
-                (type == ArtworkType.FILM || type == ArtworkType.SERIE)
-                        ? artworkService.resolveWhereToSee(new ArrayList<>(selectedWhereToSee.values()))
-                        : List.of(),
-                type == ArtworkType.VIDEOGAME
-                        ? artworkService.resolveGamePlatforms(new ArrayList<>(selectedGamePlatforms.values()))
-                        : List.of());
+        ArtworkDraft draft;
+        try {
+            draft = new ArtworkDraft(
+                    type,
+                    title.trim(),
+                    artworkService.resolveCategories(new ArrayList<>(selectedCategories.values())),
+                    artworkService.resolveFranchises(new ArrayList<>(selectedFranchises.values())),
+                    duration, seasons, episodes, pages, chapters,
+                    type == ArtworkType.BOOK ? new ArrayList<>(selectedBookFormats) : List.of(),
+                    (type == ArtworkType.FILM || type == ArtworkType.SERIE)
+                            ? artworkService.resolveWhereToSee(new ArrayList<>(selectedWhereToSee.values()))
+                            : List.of(),
+                    type == ArtworkType.VIDEOGAME
+                            ? artworkService.resolveGamePlatforms(new ArrayList<>(selectedGamePlatforms.values()))
+                            : List.of());
+        } catch (PersistenceException ex) {
+            UiUtils.showError(
+                    errorLabel,
+                    "No se pudieron guardar las relaciones de la obra en la base de datos.",
+                    null);
+            return;
+        }
 
         if (selectedImageFile != null) {
             File source = selectedImageFile;
@@ -1324,8 +1385,13 @@ public class ArtworkFormView extends StackPane {
             case BOOK -> new Book(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
                     draft.pages(), draft.chapters(), draft.formats());
         };
-        webSearchPane.cancel();
-        onSave.accept(artworkService.save(artwork));
+        try {
+            Artwork saved = artworkService.save(artwork);
+            webSearchPane.cancel();
+            onSave.accept(saved);
+        } catch (PersistenceException | IllegalArgumentException ex) {
+            UiUtils.showError(errorLabel, "No se pudo guardar la obra en la base de datos.", null);
+        }
     }
 
     // =========================================================================

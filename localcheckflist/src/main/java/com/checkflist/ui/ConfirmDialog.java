@@ -42,13 +42,6 @@ public final class ConfirmDialog extends Stage {
         body.getStyleClass().add("confirm-text");
         body.setWrapText(true);
 
-        Button cancelButton = new Button(cancelText);
-        cancelButton.setCancelButton(true);
-        cancelButton.setOnAction(event -> {
-            confirmed = false;
-            close();
-        });
-
         Button confirmButton = new Button(confirmText);
         confirmButton.getStyleClass().add(danger ? "danger-solid-button" : "primary-button");
         confirmButton.setDefaultButton(true);
@@ -57,9 +50,21 @@ public final class ConfirmDialog extends Stage {
             close();
         });
 
-        HBox actions = new HBox(10, cancelButton, confirmButton);
+        HBox actions = new HBox(10);
         actions.setAlignment(Pos.CENTER_RIGHT);
         actions.getStyleClass().add("modal-actions");
+        if (cancelText != null) {
+            Button cancelButton = new Button(cancelText);
+            cancelButton.setCancelButton(true);
+            cancelButton.setOnAction(event -> {
+                confirmed = false;
+                close();
+            });
+            actions.getChildren().addAll(cancelButton, confirmButton);
+        } else {
+            confirmButton.setCancelButton(true);
+            actions.getChildren().add(confirmButton);
+        }
 
         VBox root = new VBox(14, header, body, actions);
         root.getStyleClass().add("modal-container");
@@ -94,5 +99,11 @@ public final class ConfirmDialog extends Stage {
         ConfirmDialog dialog = new ConfirmDialog(owner, title, message, cancelText, confirmText, danger);
         dialog.showAndWait();
         return dialog.confirmed;
+    }
+
+    /** Shows an informational modal error dialog with a single dismissal button. */
+    public static void showError(Window owner, String title, String message) {
+        ConfirmDialog dialog = new ConfirmDialog(owner, title, message, null, "Aceptar", false);
+        dialog.showAndWait();
     }
 }
