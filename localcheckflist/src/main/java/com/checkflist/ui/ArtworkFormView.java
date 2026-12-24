@@ -32,7 +32,6 @@ import com.checkflist.service.PersistenceException;
 import com.checkflist.service.WebCoverResult;
 
 import javafx.application.Platform;
-import javafx.beans.binding.Bindings;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -43,12 +42,13 @@ import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.SplitPane;
-import javafx.scene.control.Tab;
-import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -120,10 +120,14 @@ public class ArtworkFormView extends StackPane {
     private final Button saveButton = new Button("Guardar obra");
 
     // Column 3: 3-tab side panel
-    private final TabPane sideTabs = new TabPane();
-    private final Tab categoriesTab = new Tab("Categorías");
-    private final Tab franchisesTab = new Tab("Franquicias");
-    private final Tab thirdTab = new Tab("Dónde ver");
+    private final ToggleGroup sideTabGroup = new ToggleGroup();
+    private final ToggleButton categoriesTabButton = createSideTabButton("Categorías");
+    private final ToggleButton franchisesTabButton = createSideTabButton("Franquicias");
+    private final ToggleButton thirdTabButton = createSideTabButton("Plataformas");
+    private final StackPane sideTabContentHost = new StackPane();
+    private VBox categoriesTabContent;
+    private VBox franchisesTabContent;
+    private VBox thirdTabContent;
 
     private final TextField categoriesFilter = new TextField();
     private final VBox categoriesListPane = new VBox(6);
@@ -234,6 +238,9 @@ public class ArtworkFormView extends StackPane {
         SplitPane.setResizableWithParent(rightColumn, false);
 
         getChildren().setAll(mainSplit, coverLightbox);
+        if (!editing) {
+            Platform.runLater(titleField::requestFocus);
+        }
     }
 
     // =========================================================================
@@ -342,12 +349,12 @@ public class ArtworkFormView extends StackPane {
         imageStatusLabel.setWrapText(true);
 
         VBox categoriesSection = buildSelectionSection(
-                new Label("Categorías"), categoryChips, () -> openTab(categoriesTab, categoriesFilter));
+                new Label("Categorías"), categoryChips, () -> openTab(categoriesTabButton, categoriesFilter));
         VBox franchisesSection = buildSelectionSection(
-                new Label("Franquicias"), franchiseChips, () -> openTab(franchisesTab, franchisesFilter));
+                new Label("Franquicias"), franchiseChips, () -> openTab(franchisesTabButton, franchisesFilter));
         VBox thirdSection = buildSelectionSection(
                 thirdSectionLabel, thirdSectionChips,
-                () -> openTab(thirdTab, typeSelector.getValue() == ArtworkType.BOOK ? null : thirdFilter));
+                () -> openTab(thirdTabButton, typeSelector.getValue() == ArtworkType.BOOK ? null : thirdFilter));
 
         errorLabel.getStyleClass().add("error-message");
         errorLabel.setWrapText(true);
@@ -404,34 +411,56 @@ public class ArtworkFormView extends StackPane {
     // Column 3: 3-tab side panel
     // =========================================================================
 
+    private ToggleButton createSideTabButton(String label) {
+        ToggleButton button = new ToggleButton(label);
+        button.setToggleGroup(sideTabGroup);
+        button.getStyleClass().add("side-panel-tab-button");
+        button.setMinWidth(0);
+        button.setPrefWidth(0);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.setTextOverrun(OverrunStyle.ELLIPSIS);
+        HBox.setHgrow(button, Priority.ALWAYS);
+        button.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (button.isSelected()) {
+                event.consume();
+            }
+        });
+        return button;
+    }
+
     private VBox buildRightColumn() {
-        categoriesTab.setClosable(false);
-        categoriesTab.setContent(buildTextTabContent(
+        categoriesTabContent = buildTextTabContent(
                 categoriesFilter, "Filtrar o nueva categoría", categoriesListPane,
                 () -> addTextEntry(categoriesFilter, selectedCategories,
-                        raw -> artworkService.addCategory(raw).getCategory())));
+                        raw -> artworkService.addCategory(raw).getCategory()));
 
-        franchisesTab.setClosable(false);
-        franchisesTab.setContent(buildTextTabContent(
+        franchisesTabContent = buildTextTabContent(
                 franchisesFilter, "Filtrar o nueva franquicia", franchisesListPane,
                 () -> addTextEntry(franchisesFilter, selectedFranchises,
-                        raw -> artworkService.addFranchise(raw).getFranchise())));
+                        raw -> artworkService.addFranchise(raw).getFranchise()));
 
-        thirdTab.setClosable(false);
-        thirdTab.setContent(buildThirdTabContent());
+        thirdTabContent = buildThirdTabContent();
 
-        sideTabs.getStyleClass().add("side-panel-tabs");
-        sideTabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        sideTabs.getTabs().setAll(categoriesTab, franchisesTab, thirdTab);
+        HBox tabBar = new HBox(categoriesTabButton, franchisesTabButton, thirdTabButton);
+        tabBar.getStyleClass().add("side-panel-tab-bar");
+        tabBar.setFillHeight(true);
 
-        var tabWidth = Bindings.createDoubleBinding(
-                () -> Math.max(40.0, (sideTabs.getWidth() - 6.0) / 3.0),
-                sideTabs.widthProperty());
-        sideTabs.tabMinWidthProperty().bind(tabWidth);
-        sideTabs.tabMaxWidthProperty().bind(tabWidth);
-        VBox.setVgrow(sideTabs, Priority.ALWAYS);
+        sideTabContentHost.setMinHeight(0);
+        sideTabContentHost.getChildren().setAll(categoriesTabContent);
+        categoriesTabButton.setSelected(true);
+        VBox.setVgrow(sideTabContentHost, Priority.ALWAYS);
 
-        VBox column = new VBox(sideTabs);
+        sideTabGroup.selectedToggleProperty().addListener((obs, previous, next) -> {
+            if (next == categoriesTabButton) {
+                sideTabContentHost.getChildren().setAll(categoriesTabContent);
+            } else if (next == franchisesTabButton) {
+                sideTabContentHost.getChildren().setAll(franchisesTabContent);
+            } else if (next == thirdTabButton) {
+                sideTabContentHost.getChildren().setAll(thirdTabContent);
+            }
+        });
+
+        VBox column = new VBox(tabBar, sideTabContentHost);
         column.getStyleClass().add("artwork-right-panel");
         column.setMinWidth(225);
         column.setPrefWidth(295);
@@ -488,8 +517,8 @@ public class ArtworkFormView extends StackPane {
         return content;
     }
 
-    private void openTab(Tab tab, TextField focusTarget) {
-        sideTabs.getSelectionModel().select(tab);
+    private void openTab(ToggleButton button, TextField focusTarget) {
+        button.setSelected(true);
         if (focusTarget != null && focusTarget.isVisible()) {
             focusTarget.requestFocus();
         }
@@ -568,13 +597,13 @@ public class ArtworkFormView extends StackPane {
         switch (type) {
             case FILM -> {
                 typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
-                configureThirdLabels("Dónde ver", "Dónde ver", "Filtrar o añadir servicio");
+                configureThirdLabels("Dónde ver", "Plataformas", "Filtrar o añadir servicio");
             }
             case SERIE -> {
                 typeSpecificSection.getChildren().addAll(
                         UiUtils.createFieldGroup("Duración (minutos)", durationField),
                         createFieldPair("Temporadas", seasonsField, "Episodios", episodesField));
-                configureThirdLabels("Dónde ver", "Dónde ver", "Filtrar o añadir servicio");
+                configureThirdLabels("Dónde ver", "Plataformas", "Filtrar o añadir servicio");
             }
             case VIDEOGAME -> {
                 typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
@@ -604,7 +633,7 @@ public class ArtworkFormView extends StackPane {
 
     private void configureThirdLabels(String formLabel, String tabTitle, String prompt) {
         thirdSectionLabel.setText(formLabel);
-        thirdTab.setText(tabTitle);
+        thirdTabButton.setText(tabTitle);
         if (prompt != null) {
             thirdFilter.setPromptText(prompt);
         }

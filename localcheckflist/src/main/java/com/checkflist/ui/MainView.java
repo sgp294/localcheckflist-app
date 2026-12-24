@@ -12,6 +12,7 @@ import com.checkflist.model.ArtworkType;
 import javafx.animation.Interpolator;
 import javafx.animation.TranslateTransition;
 import javafx.geometry.Pos;
+import javafx.geometry.VPos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -21,6 +22,8 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.image.Image;
+import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -101,6 +104,19 @@ public class MainView extends BorderPane {
     }
 
     private HBox buildTopBar() {
+        HBox logoBox = new HBox();
+        logoBox.setAlignment(Pos.CENTER);
+        logoBox.getStyleClass().add("header-logo-box");
+        var iconUrl = MainView.class.getResource("/ui/app-icon.png");
+        if (iconUrl != null) {
+            ImageView logo = new ImageView(new Image(iconUrl.toExternalForm()));
+            logo.setFitWidth(24);
+            logo.setFitHeight(24);
+            logo.setPreserveRatio(true);
+            logo.setSmooth(true);
+            logoBox.getChildren().add(logo);
+        }
+
         tabs.getStyleClass().add("main-tabs");
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabs.setAccessibleText("Tipos de obra");
@@ -119,7 +135,7 @@ public class MainView extends BorderPane {
         settingsButton.setMinWidth(Region.USE_PREF_SIZE);
         settingsButton.setMaxHeight(Double.MAX_VALUE);
 
-        HBox topBar = new HBox(tabs, settingsButton);
+        HBox topBar = new HBox(logoBox, tabs, settingsButton);
         topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.setFillHeight(true);
         topBar.getStyleClass().add("top-bar");
@@ -169,6 +185,7 @@ public class MainView extends BorderPane {
 
     private StackPane buildCenterWithDrawer() {
         artworksGrid.setAlignment(Pos.TOP_LEFT);
+        artworksGrid.setRowValignment(VPos.TOP);
 
         listContainer.getStyleClass().add("artworks-grid");
         listContainer.getChildren().setAll(artworksGrid);
@@ -490,6 +507,7 @@ public class MainView extends BorderPane {
 
         FlowPane grid = new FlowPane(14, 14);
         grid.setAlignment(Pos.TOP_LEFT);
+        grid.setRowValignment(VPos.TOP);
         grid.getChildren().setAll(cards);
 
         return new VBox(12, titleRow, grid);

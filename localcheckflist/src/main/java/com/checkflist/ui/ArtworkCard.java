@@ -9,6 +9,7 @@ import com.checkflist.model.Artwork;
 import com.checkflist.model.AudioVisual;
 import com.checkflist.model.Book;
 import com.checkflist.model.BookFormat;
+import com.checkflist.model.Category;
 import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
@@ -22,7 +23,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
-import javafx.scene.layout.FlowPane;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -37,7 +38,8 @@ public class ArtworkCard extends Button {
 
     private static final double MIN_CARD_WIDTH = 250;
     private static final double PREF_CARD_WIDTH = 332;
-    private static final int MAX_VISIBLE_CATEGORIES = 4;
+    private static final double CARD_HEIGHT = 158;
+    private static final int MAX_VISIBLE_CATEGORIES = 3;
     private static final int MAX_VISIBLE_ICONS = 4;
 
     /**
@@ -66,6 +68,9 @@ public class ArtworkCard extends Button {
         setMinWidth(MIN_CARD_WIDTH);
         setPrefWidth(PREF_CARD_WIDTH);
         setMaxWidth(PREF_CARD_WIDTH);
+        setMinHeight(CARD_HEIGHT);
+        setPrefHeight(CARD_HEIGHT);
+        setMaxHeight(CARD_HEIGHT);
 
         CoverView cover = new CoverView(
                 artwork.getTitle(),
@@ -77,7 +82,7 @@ public class ArtworkCard extends Button {
             cover.addCornerBadge(
                     Formats.formatArtworkType(artwork.getType()),
                     Pos.BOTTOM_LEFT,
-                    new Insets(0, 0, 4, 4),
+                    Insets.EMPTY,
                     "type-chip",
                     "cover-type-chip",
                     Formats.typeChipStyleClass(artwork.getType()));
@@ -93,6 +98,7 @@ public class ArtworkCard extends Button {
         titleLabel.setWrapText(true);
         titleLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         titleLabel.setMaxHeight(42);
+        titleLabel.setTooltip(new Tooltip(artwork.getTitle()));
         details.getChildren().add(titleLabel);
 
         String dateText = Formats.formatCardDate(latestRecord, pendingOnly);
@@ -150,10 +156,12 @@ public class ArtworkCard extends Button {
 
             if (!franchiseName.isEmpty()) {
                 Label franchiseLabel = new Label(franchiseName);
-                franchiseLabel.getStyleClass().add("secondary-text");
+                franchiseLabel.getStyleClass().addAll("franchise-chip", "card-franchise-chip");
                 franchiseLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
                 franchiseLabel.setMinWidth(0);
-                HBox.setHgrow(franchiseLabel, Priority.ALWAYS);
+                franchiseLabel.setMaxWidth(Double.MAX_VALUE);
+                franchiseLabel.setTooltip(new Tooltip(franchiseName));
+                HBox.setHgrow(franchiseLabel, Priority.SOMETIMES);
                 metaRow.getChildren().add(franchiseLabel);
             }
 
@@ -163,28 +171,44 @@ public class ArtworkCard extends Button {
         HBox topRow = new HBox(12, cover, details);
         topRow.setAlignment(Pos.TOP_LEFT);
         topRow.setMaxWidth(Double.MAX_VALUE);
+        VBox.setVgrow(topRow, Priority.ALWAYS);
 
         VBox content = new VBox(8, topRow);
         content.setMaxWidth(Double.MAX_VALUE);
+        content.setPrefHeight(Double.MAX_VALUE);
 
-        if (artwork.getCategories() != null && !artwork.getCategories().isEmpty()) {
-            FlowPane categoriesRow = new FlowPane(5, 5);
+        List<String> categoryNames = artwork.getCategories() == null
+                ? List.of()
+                : artwork.getCategories().stream()
+                        .filter(c -> c != null && c.getCategory() != null && !c.getCategory().isBlank())
+                        .map(Category::getCategory)
+                        .toList();
+        if (!categoryNames.isEmpty()) {
+            HBox categoriesRow = new HBox(5);
             categoriesRow.setAlignment(Pos.CENTER_LEFT);
             categoriesRow.setMaxWidth(Double.MAX_VALUE);
             categoriesRow.getStyleClass().add("card-categories-row");
-            artwork.getCategories().stream()
-                    .limit(MAX_VISIBLE_CATEGORIES)
-                    .forEach(category -> {
-                        Label chip = new Label(category.getCategory());
-                        chip.getStyleClass().add("category-chip");
-                        categoriesRow.getChildren().add(chip);
-                    });
+
+            int visible = Math.min(categoryNames.size(), MAX_VISIBLE_CATEGORIES);
+            for (int i = 0; i < visible; i++) {
+                Label chip = new Label(categoryNames.get(i));
+                chip.getStyleClass().add("category-chip");
+                chip.setMinWidth(0);
+                chip.setTextOverrun(OverrunStyle.ELLIPSIS);
+                categoriesRow.getChildren().add(chip);
+            }
+            if (categoryNames.size() > MAX_VISIBLE_CATEGORIES) {
+                Label extra = new Label("+" + (categoryNames.size() - MAX_VISIBLE_CATEGORIES));
+                extra.getStyleClass().add("extra-platforms-counter");
+                extra.setMinWidth(Region.USE_PREF_SIZE);
+                categoriesRow.getChildren().add(extra);
+            }
             content.getChildren().add(categoriesRow);
         }
 
         setGraphic(content);
 
-        setAccessibleText(buildAccessibleText(artwork, displayedRating, pendingOnly, dateText, badgeNames));
+        setAccessibleText(buildAccessibleText(artwork, displayedRating, pendingOnly, dateText, badgeNames, categoryNames));
         if (onOpen != null) {
             setOnAction(event -> onOpen.accept(artwork));
         }
@@ -251,7 +275,8 @@ public class ArtworkCard extends Button {
             Optional<Integer> displayedRating,
             boolean pendingOnly,
             String dateText,
-            List<String> badgeNames) {
+            List<String> badgeNames,
+            List<String> categoryNames) {
         StringBuilder sb = new StringBuilder();
         sb.append(artwork.getTitle())
                 .append(", ")
@@ -274,6 +299,9 @@ public class ArtworkCard extends Button {
                 default -> "disponible en ";
             };
             sb.append(", ").append(label).append(String.join(", ", badgeNames));
+        }
+        if (!categoryNames.isEmpty()) {
+            sb.append(", categorías ").append(String.join(", ", categoryNames));
         }
         return sb.toString();
     }
