@@ -32,6 +32,7 @@ public class CoverSearchService {
     private static final String USER_AGENT = "LocalCheckflist/1.0 (desktop app)";
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
     private static final int MAX_RESULTS = 18;
+    private static final int MIN_PRIMARY_RESULTS = 6;
 
     private static final AtomicInteger WORKER_COUNTER = new AtomicInteger(1);
     private static final ExecutorService SEARCH_EXECUTOR = Executors.newFixedThreadPool(6, runnable -> {
@@ -46,6 +47,9 @@ public class CoverSearchService {
     }
 
     private record SourceOutcome(List<WebCoverResult> results, IOException ioError, InterruptedException interrupted) {
+    }
+
+    private record BatchOutcome(int totalSources, int failedSources, IOException lastError) {
     }
 
     private record FetchedImage(byte[] bytes, String contentType, String usedUrl) {
@@ -63,9 +67,12 @@ public class CoverSearchService {
 
     /**
      * Searches the web for cover images according to the artwork type by
-     * querying sources in parallel to minimize latency. If the query is a
-     * direct URL ({@code http://} or {@code https://}), it is returned as a
-     * single result so it can be downloaded directly.
+     * querying primary sources in parallel to minimize latency. Wikipedia is
+     * only queried as a fallback when primary sources return fewer than
+     * {@value #MIN_PRIMARY_RESULTS} results, capping the combined result at
+     * {@value #MIN_PRIMARY_RESULTS}. If the query is a direct URL
+     * ({@code http://} or {@code https://}), it is returned as a single result
+     * so it can be downloaded directly.
      */
     public List<WebCoverResult> search(String query, ArtworkType type)
             throws IOException, InterruptedException {
@@ -78,8 +85,36 @@ public class CoverSearchService {
         }
 
         ArtworkType effectiveType = type == null ? ArtworkType.FILM : type;
-        List<SourceQuery> sources = buildSources(trimmed, effectiveType);
+        Map<String, WebCoverResult> unique = new LinkedHashMap<>();
 
+        BatchOutcome primary = executeSources(buildPrimarySources(trimmed, effectiveType), unique, MAX_RESULTS);
+        int totalSources = primary.totalSources();
+        int failedSources = primary.failedSources();
+        IOException lastError = primary.lastError();
+
+        if (unique.size() < MIN_PRIMARY_RESULTS) {
+            List<SourceQuery> fallbackSources = buildFallbackSources(trimmed, effectiveType);
+            if (!fallbackSources.isEmpty()) {
+                BatchOutcome fallback = executeSources(fallbackSources, unique, MIN_PRIMARY_RESULTS);
+                totalSources += fallback.totalSources();
+                failedSources += fallback.failedSources();
+                if (fallback.lastError() != null) {
+                    lastError = fallback.lastError();
+                }
+            }
+        }
+
+        if (unique.isEmpty() && failedSources == totalSources && lastError != null) {
+            throw lastError;
+        }
+
+        return new ArrayList<>(unique.values());
+    }
+
+    private BatchOutcome executeSources(
+            List<SourceQuery> sources,
+            Map<String, WebCoverResult> target,
+            int maxTotal) throws InterruptedException {
         List<CompletableFuture<SourceOutcome>> futures = new ArrayList<>(sources.size());
         for (SourceQuery source : sources) {
             futures.add(CompletableFuture.supplyAsync(() -> {
@@ -96,10 +131,8 @@ public class CoverSearchService {
             }, SEARCH_EXECUTOR));
         }
 
-        Map<String, WebCoverResult> unique = new LinkedHashMap<>();
         int failedSources = 0;
         IOException lastError = null;
-
         try {
             for (CompletableFuture<SourceOutcome> future : futures) {
                 SourceOutcome outcome = future.join();
@@ -110,7 +143,7 @@ public class CoverSearchService {
                     failedSources++;
                     lastError = outcome.ioError();
                 } else {
-                    addAllUnique(unique, outcome.results());
+                    addAllUnique(target, outcome.results(), maxTotal);
                 }
             }
         } catch (InterruptedException ex) {
@@ -119,12 +152,7 @@ public class CoverSearchService {
             }
             throw ex;
         }
-
-        if (unique.isEmpty() && failedSources == sources.size() && lastError != null) {
-            throw lastError;
-        }
-
-        return unique.values().stream().limit(MAX_RESULTS).toList();
+        return new BatchOutcome(sources.size(), failedSources, lastError);
     }
 
     /**
@@ -171,13 +199,12 @@ public class CoverSearchService {
         return destination.toAbsolutePath().toString();
     }
 
-    private List<SourceQuery> buildSources(String query, ArtworkType type) {
+    private List<SourceQuery> buildPrimarySources(String query, ArtworkType type) {
         return switch (type) {
             case FILM -> List.of(
                     () -> searchImdb(query, ArtworkType.FILM, 12),
                     () -> searchItunes(query, "movie", "ES", 10),
-                    () -> searchItunes(query, "movie", "US", 8),
-                    () -> searchWikipedia(query + " film", "en", 6));
+                    () -> searchItunes(query, "movie", "US", 8));
             case SERIE -> List.of(
                     () -> searchImdb(query, ArtworkType.SERIE, 10),
                     () -> searchTvMaze(query, 12),
@@ -185,15 +212,26 @@ public class CoverSearchService {
                     () -> searchItunes(query, "tvSeason", "US", 8));
             case VIDEOGAME -> List.of(
                     () -> searchSteam(query, 10),
-                    () -> searchImdb(query, ArtworkType.VIDEOGAME, 8),
-                    () -> searchWikipedia(query + " video game", "en", 8),
-                    () -> searchWikipedia(query, "es", 5));
+                    () -> searchImdb(query, ArtworkType.VIDEOGAME, 8));
             case BOOK -> List.of(
                     () -> searchOpenLibrary(query, 10),
                     () -> searchGoogleBooks(query, 10),
                     () -> searchItunes(query, "ebook", "ES", 8),
-                    () -> searchItunes(query, "ebook", "US", 6),
-                    () -> searchWikipedia(query, "en", 6));
+                    () -> searchItunes(query, "ebook", "US", 6));
+        };
+    }
+
+    private List<SourceQuery> buildFallbackSources(String query, ArtworkType type) {
+        return switch (type) {
+            case FILM -> List.of(
+                    () -> searchWikipedia(query + " film", "en", 4));
+            case SERIE -> List.of(
+                    () -> searchWikipedia(query + " television series", "en", 4));
+            case VIDEOGAME -> List.of(
+                    () -> searchWikipedia(query + " video game", "en", 4),
+                    () -> searchWikipedia(query + " videojuego", "es", 3));
+            case BOOK -> List.of(
+                    () -> searchWikipedia(query + " book", "en", 4));
         };
     }
 
@@ -507,8 +545,11 @@ public class CoverSearchService {
         return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
     }
 
-    private void addAllUnique(Map<String, WebCoverResult> target, List<WebCoverResult> items) {
+    private void addAllUnique(Map<String, WebCoverResult> target, List<WebCoverResult> items, int maxTotal) {
         for (WebCoverResult item : items) {
+            if (target.size() >= maxTotal) {
+                break;
+            }
             String key = item.fullUrl() != null ? item.fullUrl() : item.thumbnailUrl();
             if (key != null && !key.isBlank()) {
                 target.putIfAbsent(key, item);
