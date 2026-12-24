@@ -327,11 +327,6 @@
     -fx-padding: 0;
 }
 
-.header-logo-box {
-    -fx-padding: 0 10 0 14;
-    -fx-alignment: center;
-}
-
 .toolbar {
     -fx-padding: 14 20 14 20;
     -fx-background-color: -fx-bg-color;

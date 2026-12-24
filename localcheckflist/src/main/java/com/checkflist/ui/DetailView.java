@@ -418,6 +418,16 @@ public class DetailView extends StackPane {
         Button deleteButton = new Button("Borrar registro");
         deleteButton.getStyleClass().add("danger-button");
         deleteButton.setOnAction(event -> {
+            boolean confirmed = ConfirmDialog.show(
+                    getOwnerWindow(),
+                    "¿Borrar el registro?",
+                    "Se eliminará este registro de consumo junto con sus fechas, valoración y reseña.",
+                    "Cancelar",
+                    "Borrar registro",
+                    true);
+            if (!confirmed) {
+                return;
+            }
             try {
                 reviewService.delete(record.id());
                 selectedRecordId = null;

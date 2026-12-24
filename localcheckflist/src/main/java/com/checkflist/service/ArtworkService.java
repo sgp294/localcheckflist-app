@@ -339,6 +339,36 @@ public class ArtworkService {
         return query(() -> franchiseDAO.findOrCreate(trimmed), "Could not save franchise.");
     }
 
+    /** Renames an existing category in the catalog. */
+    public Category renameCategory(String oldName, String newName) {
+        requireNonBlank(oldName, "Category name cannot be blank.");
+        requireNonBlank(newName, "Category name cannot be blank.");
+        String cleanOld = oldName.trim();
+        String cleanNew = newName.trim();
+        Category existing = query(() -> categoryDAO.findByName(cleanOld), "Could not find category.");
+        if (existing == null) {
+            throw new IllegalArgumentException("Category does not exist: " + oldName);
+        }
+        existing.setCategory(cleanNew);
+        query(() -> categoryDAO.update(existing), "Could not rename category.");
+        return existing;
+    }
+
+    /** Renames an existing franchise in the catalog. */
+    public Franchise renameFranchise(String oldName, String newName) {
+        requireNonBlank(oldName, "Franchise name cannot be blank.");
+        requireNonBlank(newName, "Franchise name cannot be blank.");
+        String cleanOld = oldName.trim();
+        String cleanNew = newName.trim();
+        Franchise existing = query(() -> franchiseDAO.findByName(cleanOld), "Could not find franchise.");
+        if (existing == null) {
+            throw new IllegalArgumentException("Franchise does not exist: " + oldName);
+        }
+        existing.setFranchise(cleanNew);
+        query(() -> franchiseDAO.update(existing), "Could not rename franchise.");
+        return existing;
+    }
+
     /** Deletes a category from the catalog and detaches it from associated artworks. */
     public boolean deleteCategory(String name) {
         if (name == null || name.isBlank()) {

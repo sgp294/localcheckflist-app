@@ -1,0 +1,538 @@
+package com.checkflist.ui;
+
+import java.io.File;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+
+import com.checkflist.model.GamePlatform;
+import com.checkflist.model.WhereToSee;
+import com.checkflist.service.ArtworkService;
+import com.checkflist.service.CoverSearchService;
+import com.checkflist.service.LocalImageStorage;
+import com.checkflist.service.PersistenceException;
+
+import javafx.concurrent.Task;
+import javafx.geometry.Pos;
+import javafx.scene.Group;
+import javafx.scene.control.Button;
+import javafx.scene.control.ContentDisplay;
+import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
+import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.SVGPath;
+import javafx.stage.Window;
+
+/**
+ * Master-detail catalog management view shown when the "Catálogo" button in
+ * the top bar is toggled on. Allows creating, renaming, editing icons, and
+ * deleting categories, franchises, streaming services, and game platforms
+ * without opening an artwork form.
+ */
+public class CatalogView extends BorderPane {
+
+    private static final double OPTIONS_COLUMN_WIDTH = 270;
+    private static final double SECTION_ICON_SIZE = 18;
+
+    private static final String TAG_ICON_SVG =
+            "M 2 2 L 8.5 2 L 14.5 8 L 8.5 14 L 2 7.5 Z M 5.5 5.5 A 1 1 0 1 1 5.49 5.5";
+
+    private static final String LAYERS_ICON_SVG =
+            "M 8 2 L 14.5 5.5 L 8 9 L 1.5 5.5 Z "
+            + "M 1.5 8.5 L 8 12 L 14.5 8.5 "
+            + "M 1.5 11.5 L 8 15 L 14.5 11.5";
+
+    private static final String TV_ICON_SVG =
+            "M 1.5 3.5 L 14.5 3.5 L 14.5 11.5 L 1.5 11.5 Z "
+            + "M 5 14 L 11 14 M 8 11.5 L 8 14";
+
+    private static final String GAMEPAD_ICON_SVG =
+            "M 3 5.5 L 13 5.5 A 2 2 0 0 1 15 7.5 L 14.5 11.5 A 1.5 1.5 0 0 1 12 12 "
+            + "L 10.5 10.5 L 5.5 10.5 L 4 12 A 1.5 1.5 0 0 1 1.5 11.5 L 1 7.5 A 2 2 0 0 1 3 5.5 Z "
+            + "M 4.5 7 L 4.5 9 M 3.5 8 L 5.5 8 M 11 7.5 L 11.01 7.5 M 12.2 8.7 L 12.21 8.7";
+
+    private enum Section {
+        CATEGORIES("Categorías", TAG_ICON_SVG, "Filtrar o nueva categoría", "categoría"),
+        FRANCHISES("Franquicias", LAYERS_ICON_SVG, "Filtrar o nueva franquicia", "franquicia"),
+        STREAMING("Servicios de streaming", TV_ICON_SVG, "Filtrar o nuevo servicio", "servicio"),
+        GAME_PLATFORMS("Plataformas de videojuegos", GAMEPAD_ICON_SVG, "Filtrar o nueva plataforma", "plataforma");
+
+        private final String label;
+        private final String iconSvg;
+        private final String prompt;
+        private final String singular;
+
+        Section(String label, String iconSvg, String prompt, String singular) {
+            this.label = label;
+            this.iconSvg = iconSvg;
+            this.prompt = prompt;
+            this.singular = singular;
+        }
+
+        boolean hasIcons() {
+            return this == STREAMING || this == GAME_PLATFORMS;
+        }
+    }
+
+    private record EntryItem(String name, String image) {
+    }
+
+    private final ArtworkService artworkService;
+    private final CoverSearchService coverSearchService = new CoverSearchService();
+
+    private final Map<Section, Button> sectionButtons = new EnumMap<>(Section.class);
+    private final Label sectionTitleLabel = new Label();
+    private final TextField filterField = new TextField();
+    private final Label statusLabel = new Label();
+    private final VBox listPane = new VBox(6);
+    private final ScrollPane contentScroll;
+
+    private Section activeSection = Section.CATEGORIES;
+    private String editingItemName;
+    private Runnable onBack;
+
+    /** Creates the catalog management view backed by {@code artworkService}. */
+    public CatalogView(ArtworkService artworkService) {
+        this.artworkService = Objects.requireNonNull(artworkService, "Artwork service is required");
+
+        VBox optionsColumn = buildOptionsColumn();
+
+        VBox contentPanel = buildContentPanel();
+        contentScroll = UiUtils.createVerticalScroll(contentPanel, false);
+        contentScroll.setMinWidth(0);
+        HBox.setHgrow(contentScroll, Priority.ALWAYS);
+
+        HBox masterDetail = new HBox(16, optionsColumn, contentScroll);
+        masterDetail.getStyleClass().add("master-detail-pane");
+        masterDetail.setMinHeight(0);
+        setCenter(masterDetail);
+
+        selectSection(Section.CATEGORIES);
+    }
+
+    /** Callback invoked when the "← Volver" button is clicked. */
+    public void setOnBack(Runnable onBack) {
+        this.onBack = onBack;
+    }
+
+    /** Resets transient state and refreshes the active catalog section. */
+    public void open() {
+        filterField.clear();
+        editingItemName = null;
+        UiUtils.hideError(statusLabel);
+        contentScroll.setVvalue(0);
+        refreshList();
+    }
+
+    private VBox buildOptionsColumn() {
+        Label title = new Label("Catálogo");
+        title.getStyleClass().add("modal-title");
+
+        VBox optionsList = new VBox(8);
+        for (Section section : Section.values()) {
+            Button button = createSectionButton(section);
+            sectionButtons.put(section, button);
+            optionsList.getChildren().add(button);
+        }
+
+        ScrollPane optionsScroll = UiUtils.createVerticalScroll(optionsList, false);
+        VBox.setVgrow(optionsScroll, Priority.ALWAYS);
+
+        Button backButton = new Button("← Volver");
+        backButton.setMaxWidth(Double.MAX_VALUE);
+        backButton.setAccessibleText("Volver a la lista de obras");
+        backButton.setOnAction(event -> {
+            if (onBack != null) {
+                onBack.run();
+            }
+        });
+
+        VBox leftColumn = new VBox(10, title, backButton, optionsScroll);
+        leftColumn.setMinWidth(OPTIONS_COLUMN_WIDTH);
+        leftColumn.setPrefWidth(OPTIONS_COLUMN_WIDTH);
+        leftColumn.setMaxWidth(OPTIONS_COLUMN_WIDTH);
+        leftColumn.setMinHeight(0);
+        return leftColumn;
+    }
+
+    private Button createSectionButton(Section section) {
+        Label text = new Label(section.label);
+        text.getStyleClass().add("settings-option-text");
+
+        HBox content = new HBox(10, createSectionIcon(section.iconSvg), text);
+        content.setAlignment(Pos.CENTER_LEFT);
+
+        Button button = new Button();
+        button.setGraphic(content);
+        button.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+        button.setMaxWidth(Double.MAX_VALUE);
+        button.getStyleClass().add("side-list-item");
+        button.setAccessibleText(section.label);
+        button.setOnAction(event -> selectSection(section));
+        return button;
+    }
+
+    private StackPane createSectionIcon(String svgContent) {
+        SVGPath icon = new SVGPath();
+        icon.setContent(svgContent);
+        icon.getStyleClass().add("settings-icon");
+
+        StackPane container = new StackPane(new Group(icon));
+        container.setAlignment(Pos.CENTER);
+        container.setMinSize(SECTION_ICON_SIZE, SECTION_ICON_SIZE);
+        container.setPrefSize(SECTION_ICON_SIZE, SECTION_ICON_SIZE);
+        container.setMaxSize(SECTION_ICON_SIZE, SECTION_ICON_SIZE);
+        return container;
+    }
+
+    private VBox buildContentPanel() {
+        sectionTitleLabel.getStyleClass().add("section-subtitle");
+
+        Button addButton = new Button("+ Añadir");
+        addButton.getStyleClass().add("primary-button");
+        addButton.setMinWidth(Region.USE_PREF_SIZE);
+        addButton.setOnAction(event -> handleAdd());
+
+        filterField.setOnAction(event -> handleAdd());
+        filterField.textProperty().addListener((obs, previous, next) -> refreshList());
+        HBox.setHgrow(filterField, Priority.ALWAYS);
+
+        HBox actionBar = new HBox(8, filterField, addButton);
+        actionBar.setAlignment(Pos.CENTER_LEFT);
+
+        statusLabel.setWrapText(true);
+        UiUtils.hideError(statusLabel);
+
+        VBox card = new VBox(12, sectionTitleLabel, actionBar, statusLabel, listPane);
+        card.getStyleClass().add("form-panel");
+        return card;
+    }
+
+    private void selectSection(Section section) {
+        if (section == null) {
+            return;
+        }
+        activeSection = section;
+        editingItemName = null;
+        filterField.clear();
+        filterField.setPromptText(section.prompt);
+        filterField.setAccessibleText(section.prompt);
+        sectionTitleLabel.setText(section.label);
+        UiUtils.hideError(statusLabel);
+
+        for (Map.Entry<Section, Button> entry : sectionButtons.entrySet()) {
+            Button button = entry.getValue();
+            if (entry.getKey() == section) {
+                if (!button.getStyleClass().contains("side-list-item-selected")) {
+                    button.getStyleClass().add("side-list-item-selected");
+                }
+            } else {
+                button.getStyleClass().remove("side-list-item-selected");
+            }
+        }
+        contentScroll.setVvalue(0);
+        refreshList();
+    }
+
+    private void refreshList() {
+        listPane.getChildren().clear();
+        List<EntryItem> allItems;
+        try {
+            allItems = loadSectionItems(activeSection);
+        } catch (PersistenceException ex) {
+            showStatus("No se pudieron cargar los datos desde la base de datos.", true);
+            return;
+        }
+
+        String filter = UiUtils.normalizeKey(filterField.getText());
+        List<EntryItem> filtered = allItems.stream()
+                .filter(item -> filter.isEmpty() || UiUtils.normalizeKey(item.name()).contains(filter))
+                .toList();
+
+        if (filtered.isEmpty()) {
+            Label empty = new Label(filter.isEmpty()
+                    ? "Todavía no hay elementos en esta sección."
+                    : "No hay elementos que coincidan.");
+            empty.getStyleClass().add("secondary-text");
+            listPane.getChildren().add(empty);
+            return;
+        }
+
+        for (EntryItem item : filtered) {
+            listPane.getChildren().add(buildItemCard(item));
+        }
+    }
+
+    private List<EntryItem> loadSectionItems(Section section) {
+        return switch (section) {
+            case CATEGORIES -> artworkService.listAllCategories().stream()
+                    .map(name -> new EntryItem(name, null))
+                    .toList();
+            case FRANCHISES -> artworkService.listAllFranchises().stream()
+                    .map(name -> new EntryItem(name, null))
+                    .toList();
+            case STREAMING -> artworkService.listWhereToSee().stream()
+                    .map(w -> new EntryItem(w.getWhereToSee(), w.getImage()))
+                    .toList();
+            case GAME_PLATFORMS -> artworkService.listGamePlatforms().stream()
+                    .map(p -> new EntryItem(p.getGameplatform(), p.getImage()))
+                    .toList();
+        };
+    }
+
+    private VBox buildItemCard(EntryItem item) {
+        String key = UiUtils.normalizeKey(item.name());
+        boolean isExpanded = editingItemName != null && UiUtils.normalizeKey(editingItemName).equals(key);
+
+        HBox row = new HBox(10);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        if (activeSection.hasIcons()) {
+            row.getChildren().add(PlatformBadge.createIcon(item.name(), item.image(), 24));
+        }
+
+        Label nameLabel = new Label(item.name());
+        nameLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
+        nameLabel.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(nameLabel, Priority.ALWAYS);
+
+        Button editButton = new Button(isExpanded ? "Cerrar" : "Editar");
+        editButton.getStyleClass().add("item-edit-button");
+        editButton.setMinWidth(Region.USE_PREF_SIZE);
+        editButton.setAccessibleText("Editar " + item.name());
+        editButton.setOnAction(event -> {
+            editingItemName = isExpanded ? null : item.name();
+            refreshList();
+        });
+
+        Button deleteButton = new Button("Eliminar");
+        deleteButton.getStyleClass().addAll("danger-button", "item-edit-button");
+        deleteButton.setMinWidth(Region.USE_PREF_SIZE);
+        deleteButton.setAccessibleText("Eliminar " + item.name());
+        deleteButton.setOnAction(event -> handleDelete(item));
+
+        row.getChildren().addAll(nameLabel, editButton, deleteButton);
+
+        VBox card = new VBox(8, row);
+        card.getStyleClass().add("checklist-item-row");
+        if (isExpanded) {
+            card.getStyleClass().add("checklist-item-row-expanded");
+            card.getChildren().add(buildInlineEditor(item));
+        }
+        return card;
+    }
+
+    private VBox buildInlineEditor(EntryItem item) {
+        TextField nameField = new TextField(item.name());
+        nameField.setPromptText("Nuevo nombre");
+        nameField.setAccessibleText("Editar nombre de " + item.name());
+        HBox.setHgrow(nameField, Priority.ALWAYS);
+
+        Button saveNameButton = new Button("Guardar");
+        saveNameButton.getStyleClass().addAll("primary-button", "item-edit-button");
+        saveNameButton.setMinWidth(Region.USE_PREF_SIZE);
+
+        Label editorError = new Label();
+        editorError.getStyleClass().add("error-message");
+        editorError.setWrapText(true);
+        UiUtils.hideError(editorError);
+
+        Runnable saveName = () -> handleRename(item, nameField, editorError);
+        nameField.setOnAction(event -> saveName.run());
+        saveNameButton.setOnAction(event -> saveName.run());
+
+        HBox nameRow = new HBox(6, nameField, saveNameButton);
+        nameRow.setAlignment(Pos.CENTER_LEFT);
+
+        VBox body = new VBox(6, nameRow);
+        body.getStyleClass().add("expanded-platform-editor");
+
+        if (activeSection.hasIcons()) {
+            TextField urlField = new TextField();
+            urlField.setPromptText("https://ejemplo.com/logo.png");
+            urlField.setAccessibleText("URL directa del icono");
+            HBox.setHgrow(urlField, Priority.ALWAYS);
+
+            Button urlButton = new Button("URL");
+            urlButton.getStyleClass().add("item-edit-button");
+            urlButton.setMinWidth(Region.USE_PREF_SIZE);
+            urlButton.setOnAction(event -> {
+                String trimmedUrl = urlField.getText() == null ? "" : urlField.getText().trim();
+                if (!(trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://"))) {
+                    UiUtils.showError(editorError, "Introduce una URL válida (http:// o https://).", urlField);
+                    return;
+                }
+                UiUtils.hideError(editorError);
+                runIconTask(item.name(), "Descargando imagen de «" + item.name() + "»…",
+                        "No se pudo descargar el icono desde esa URL.", "catalog-icon-download",
+                        () -> coverSearchService.downloadToFolder(
+                                trimmedUrl, null, item.name(), LocalImageStorage.PLATFORM_ICONS_DIR));
+            });
+
+            Button fileButton = new Button("Buscar en local");
+            fileButton.getStyleClass().add("item-edit-button");
+            fileButton.setOnAction(event -> {
+                File file = UiUtils.chooseImageFile(getOwnerWindow(), "Elegir imagen para " + item.name());
+                if (file != null) {
+                    runIconTask(item.name(), "Copiando imagen de «" + item.name() + "»…",
+                            "No se pudo copiar la imagen seleccionada.", "catalog-icon-copy",
+                            () -> LocalImageStorage.copyToManagedFolder(file, LocalImageStorage.PLATFORM_ICONS_DIR));
+                }
+            });
+
+            Button removeButton = new Button("Quitar imagen");
+            removeButton.getStyleClass().addAll("danger-button", "item-edit-button");
+            removeButton.setDisable(item.image() == null || item.image().isBlank());
+            removeButton.setOnAction(event -> saveIcon(item.name(), null));
+
+            HBox urlRow = new HBox(6, urlField, urlButton);
+            urlRow.setAlignment(Pos.CENTER_LEFT);
+            HBox imageActionsRow = new HBox(6, fileButton, removeButton);
+            imageActionsRow.setAlignment(Pos.CENTER_LEFT);
+            body.getChildren().addAll(urlRow, imageActionsRow);
+        }
+
+        body.getChildren().add(editorError);
+        return body;
+    }
+
+    private void handleAdd() {
+        String raw = filterField.getText();
+        if (raw == null || raw.isBlank()) {
+            filterField.requestFocus();
+            return;
+        }
+        String trimmed = raw.trim();
+        try {
+            switch (activeSection) {
+                case CATEGORIES -> artworkService.addCategory(trimmed);
+                case FRANCHISES -> artworkService.addFranchise(trimmed);
+                case STREAMING -> artworkService.saveWhereToSee(trimmed, null);
+                case GAME_PLATFORMS -> artworkService.saveGamePlatform(trimmed, null);
+            }
+            UiUtils.hideError(statusLabel);
+            filterField.clear();
+            refreshList();
+        } catch (PersistenceException ex) {
+            showStatus("No se pudo guardar el elemento en la base de datos.", true);
+        }
+    }
+
+    private void handleRename(EntryItem item, TextField nameField, Label editorError) {
+        String newName = nameField.getText() == null ? "" : nameField.getText().trim();
+        if (newName.isEmpty()) {
+            UiUtils.showError(editorError, "El nombre no puede estar vacío.", nameField);
+            return;
+        }
+        try {
+            String savedName = switch (activeSection) {
+                case CATEGORIES -> artworkService.renameCategory(item.name(), newName).getCategory();
+                case FRANCHISES -> artworkService.renameFranchise(item.name(), newName).getFranchise();
+                case STREAMING -> artworkService.renameWhereToSee(item.name(), newName).getWhereToSee();
+                case GAME_PLATFORMS -> artworkService.renameGamePlatform(item.name(), newName).getGameplatform();
+            };
+            editingItemName = savedName;
+            UiUtils.hideError(statusLabel);
+            refreshList();
+        } catch (PersistenceException ex) {
+            UiUtils.showError(editorError, "No se pudo renombrar en la base de datos.", nameField);
+        } catch (IllegalArgumentException ex) {
+            String message = "Ya existe " + (activeSection == Section.STREAMING ? "un " : "una ")
+                    + activeSection.singular + " llamada «" + newName + "» o el nombre no es válido.";
+            UiUtils.showError(editorError, message, nameField);
+        }
+    }
+
+    private void handleDelete(EntryItem item) {
+        String extra = activeSection.hasIcons()
+                ? " y su imagen local si no se usa en ningún otro sitio."
+                : " y se quitará de todas las obras que la tengan.";
+        boolean confirmed = ConfirmDialog.show(
+                getOwnerWindow(),
+                "¿Eliminar " + activeSection.singular + "?",
+                "Se eliminará «" + item.name() + "» del catálogo" + extra,
+                "Cancelar",
+                "Eliminar",
+                true);
+        if (!confirmed) {
+            return;
+        }
+        try {
+            switch (activeSection) {
+                case CATEGORIES -> artworkService.deleteCategory(item.name());
+                case FRANCHISES -> artworkService.deleteFranchise(item.name());
+                case STREAMING -> artworkService.deleteWhereToSee(item.name());
+                case GAME_PLATFORMS -> artworkService.deleteGamePlatform(item.name());
+            }
+            if (editingItemName != null
+                    && UiUtils.normalizeKey(editingItemName).equals(UiUtils.normalizeKey(item.name()))) {
+                editingItemName = null;
+            }
+            UiUtils.hideError(statusLabel);
+            refreshList();
+        } catch (PersistenceException ex) {
+            ConfirmDialog.showError(
+                    getOwnerWindow(),
+                    "Error al eliminar",
+                    "No se pudo eliminar el elemento en la base de datos.");
+        }
+    }
+
+    private void runIconTask(
+            String name,
+            String progressMessage,
+            String errorMessage,
+            String threadName,
+            Callable<String> action) {
+        showStatus(progressMessage, false);
+        Task<String> task = new Task<>() {
+            @Override
+            protected String call() throws Exception {
+                return action.call();
+            }
+        };
+        task.setOnSucceeded(event -> {
+            if (saveIcon(name, task.getValue())) {
+                UiUtils.hideError(statusLabel);
+            }
+        });
+        task.setOnFailed(event -> showStatus(errorMessage, true));
+        UiUtils.runDaemonTask(task, threadName);
+    }
+
+    private boolean saveIcon(String name, String path) {
+        try {
+            if (activeSection == Section.GAME_PLATFORMS) {
+                artworkService.saveGamePlatform(name, path);
+            } else {
+                artworkService.saveWhereToSee(name, path);
+            }
+            refreshList();
+            return true;
+        } catch (PersistenceException ex) {
+            showStatus("No se pudo guardar el icono en la base de datos.", true);
+            return false;
+        }
+    }
+
+    private void showStatus(String message, boolean isError) {
+        statusLabel.setText(message);
+        statusLabel.getStyleClass().removeAll("secondary-text", "error-message");
+        statusLabel.getStyleClass().add(isError ? "error-message" : "secondary-text");
+        statusLabel.setVisible(true);
+        statusLabel.setManaged(true);
+    }
+
+    private Window getOwnerWindow() {
+        return getScene() != null ? getScene().getWindow() : null;
+    }
+}

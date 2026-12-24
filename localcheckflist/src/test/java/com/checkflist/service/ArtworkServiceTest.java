@@ -180,10 +180,21 @@ class ArtworkServiceTest {
         assertEquals(artworkService.addFranchise("crime").getFranchiseId(),
                 artworkService.addFranchise("Crime").getFranchiseId());
 
-        assertTrue(artworkService.deleteCategory("Thriller"));
-        assertFalse(artworkService.deleteCategory("Thriller"));
-        assertTrue(artworkService.deleteFranchise("Crime"));
-        assertFalse(artworkService.deleteFranchise("Crime"));
+        // Rename category and franchise with collision and missing-entity checks.
+        artworkService.addCategory("Drama");
+        assertEquals("Suspense", artworkService.renameCategory("Thriller", "Suspense").getCategory());
+        assertThrows(IllegalArgumentException.class, () -> artworkService.renameCategory("Suspense", "drama"));
+        assertThrows(IllegalArgumentException.class, () -> artworkService.renameCategory("Missing", "Other"));
+
+        artworkService.addFranchise("Noir");
+        assertEquals("Crime Saga", artworkService.renameFranchise("Crime", "Crime Saga").getFranchise());
+        assertThrows(IllegalArgumentException.class, () -> artworkService.renameFranchise("Crime Saga", "noir"));
+        assertThrows(IllegalArgumentException.class, () -> artworkService.renameFranchise("Missing", "Other"));
+
+        assertTrue(artworkService.deleteCategory("Suspense"));
+        assertFalse(artworkService.deleteCategory("Suspense"));
+        assertTrue(artworkService.deleteFranchise("Crime Saga"));
+        assertFalse(artworkService.deleteFranchise("Crime Saga"));
 
         Artwork reloaded = artworkService.findById(film.getArtworkId()).orElseThrow();
         assertTrue(reloaded.getCategories().isEmpty());

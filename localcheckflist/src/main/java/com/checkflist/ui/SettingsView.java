@@ -395,9 +395,9 @@ public class SettingsView extends BorderPane {
         header.getStyleClass().add("subgroup-title");
         return new VBox(8,
                 header,
-                createColorRow("Acento", accent, "Color de acento en modo " + modeSuffix, isLight),
+                createColorRow("Color primario", accent, "Color primario en modo " + modeSuffix, isLight),
+                createColorRow("Color secundario", surface, "Color secundario (paneles y tarjetas) en modo " + modeSuffix, isLight),
                 createColorRow("Fondo", background, "Color de fondo en modo " + modeSuffix, isLight),
-                createColorRow("Paneles", surface, "Color de paneles y tarjetas en modo " + modeSuffix, isLight),
                 createColorRow("Estrellas", stars, "Color de estrellas en modo " + modeSuffix, isLight));
     }
 
@@ -419,7 +419,7 @@ public class SettingsView extends BorderPane {
         Label label = new Label(text);
         label.getStyleClass().add("muted-text");
         label.setLabelFor(picker);
-        label.setMinWidth(68);
+        label.setMinWidth(118);
 
         picker.setAccessibleText(accessibleText);
         picker.setMaxWidth(Double.MAX_VALUE);

@@ -10,6 +10,7 @@ import com.checkflist.model.AudioVisual;
 import com.checkflist.model.Book;
 import com.checkflist.model.BookFormat;
 import com.checkflist.model.Category;
+import com.checkflist.model.Franchise;
 import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
@@ -39,6 +40,7 @@ public class ArtworkCard extends Button {
     private static final double MIN_CARD_WIDTH = 250;
     private static final double PREF_CARD_WIDTH = 332;
     private static final double CARD_HEIGHT = 158;
+    private static final int MAX_VISIBLE_FRANCHISES = 2;
     private static final int MAX_VISIBLE_CATEGORIES = 3;
     private static final int MAX_VISIBLE_ICONS = 4;
 
@@ -137,11 +139,14 @@ public class ArtworkCard extends Button {
 
         List<String> badgeNames = new ArrayList<>();
         List<Node> badgeIcons = buildOriginIcons(artwork, badgeNames);
-        String franchiseName = (artwork.getFranchises() != null && !artwork.getFranchises().isEmpty())
-                ? artwork.getFranchises().get(0).getFranchise()
-                : "";
+        List<String> franchiseNames = artwork.getFranchises() == null
+                ? List.of()
+                : artwork.getFranchises().stream()
+                        .filter(f -> f != null && f.getFranchise() != null && !f.getFranchise().isBlank())
+                        .map(Franchise::getFranchise)
+                        .toList();
 
-        if (!badgeIcons.isEmpty() || !franchiseName.isEmpty()) {
+        if (!badgeIcons.isEmpty() || !franchiseNames.isEmpty()) {
             HBox metaRow = new HBox(6);
             metaRow.setAlignment(Pos.CENTER_LEFT);
             metaRow.getStyleClass().add("platform-franchise-row");
@@ -154,15 +159,28 @@ public class ArtworkCard extends Button {
                 metaRow.getChildren().add(iconsBox);
             }
 
-            if (!franchiseName.isEmpty()) {
-                Label franchiseLabel = new Label(franchiseName);
-                franchiseLabel.getStyleClass().addAll("franchise-chip", "card-franchise-chip");
-                franchiseLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
-                franchiseLabel.setMinWidth(0);
-                franchiseLabel.setMaxWidth(Double.MAX_VALUE);
-                franchiseLabel.setTooltip(new Tooltip(franchiseName));
-                HBox.setHgrow(franchiseLabel, Priority.SOMETIMES);
-                metaRow.getChildren().add(franchiseLabel);
+            if (!franchiseNames.isEmpty()) {
+                HBox franchisesBox = new HBox(4);
+                franchisesBox.setAlignment(Pos.CENTER_LEFT);
+                franchisesBox.setMinWidth(0);
+
+                int visible = Math.min(franchiseNames.size(), MAX_VISIBLE_FRANCHISES);
+                for (int i = 0; i < visible; i++) {
+                    String name = franchiseNames.get(i);
+                    Label chip = new Label(name);
+                    chip.getStyleClass().addAll("franchise-chip", "card-franchise-chip");
+                    chip.setTextOverrun(OverrunStyle.ELLIPSIS);
+                    chip.setMinWidth(0);
+                    chip.setTooltip(new Tooltip(name));
+                    franchisesBox.getChildren().add(chip);
+                }
+                if (franchiseNames.size() > MAX_VISIBLE_FRANCHISES) {
+                    Label extra = new Label("+" + (franchiseNames.size() - MAX_VISIBLE_FRANCHISES));
+                    extra.getStyleClass().add("extra-platforms-counter");
+                    extra.setMinWidth(Region.USE_PREF_SIZE);
+                    franchisesBox.getChildren().add(extra);
+                }
+                metaRow.getChildren().add(franchisesBox);
             }
 
             details.getChildren().add(metaRow);
@@ -208,7 +226,8 @@ public class ArtworkCard extends Button {
 
         setGraphic(content);
 
-        setAccessibleText(buildAccessibleText(artwork, displayedRating, pendingOnly, dateText, badgeNames, categoryNames));
+        setAccessibleText(buildAccessibleText(
+                artwork, displayedRating, pendingOnly, dateText, badgeNames, franchiseNames, categoryNames));
         if (onOpen != null) {
             setOnAction(event -> onOpen.accept(artwork));
         }
@@ -276,6 +295,7 @@ public class ArtworkCard extends Button {
             boolean pendingOnly,
             String dateText,
             List<String> badgeNames,
+            List<String> franchiseNames,
             List<String> categoryNames) {
         StringBuilder sb = new StringBuilder();
         sb.append(artwork.getTitle())
@@ -299,6 +319,9 @@ public class ArtworkCard extends Button {
                 default -> "disponible en ";
             };
             sb.append(", ").append(label).append(String.join(", ", badgeNames));
+        }
+        if (!franchiseNames.isEmpty()) {
+            sb.append(", franquicia ").append(String.join(", ", franchiseNames));
         }
         if (!categoryNames.isEmpty()) {
             sb.append(", categorías ").append(String.join(", ", categoryNames));

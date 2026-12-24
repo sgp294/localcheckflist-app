@@ -192,12 +192,14 @@ public class FranchiseDAO {
     }
 
     /**
-     * Updates a franchise's name.
+     * Updates a franchise's name, checking case-insensitively against other
+     * franchises.
      *
      * @param franchise the franchise with the updated name
      * @return {@code true} if a franchise with that ID was updated
      * @throws SQLException if a database error occurs
-     * @throws IllegalArgumentException if the franchise or its name is null or blank
+     * @throws IllegalArgumentException if the franchise or its name is null or blank,
+     *         or another franchise already uses the name (ignoring case)
      */
     public boolean update(Franchise franchise) throws SQLException {
         if (franchise == null) {
@@ -207,12 +209,28 @@ public class FranchiseDAO {
             throw new IllegalArgumentException("The franchise name cannot be null or blank");
         }
 
+        String cleanName = franchise.getFranchise().trim();
         String sql = "UPDATE franchise SET name = ? WHERE franchise_id = ?";
-        try (Connection conn = Database.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, franchise.getFranchise().trim());
-            ps.setInt(2, franchise.getFranchiseId());
-            return ps.executeUpdate() > 0;
+        try (Connection conn = Database.getConnection()) {
+            if (existsOtherWithName(conn, cleanName, franchise.getFranchiseId())) {
+                throw new IllegalArgumentException("A franchise already exists with name: " + cleanName);
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, cleanName);
+                ps.setInt(2, franchise.getFranchiseId());
+                return ps.executeUpdate() > 0;
+            }
+        }
+    }
+
+    private boolean existsOtherWithName(Connection conn, String name, int excludedId) throws SQLException {
+        String sql = "SELECT 1 FROM franchise WHERE name = ? COLLATE NOCASE AND franchise_id <> ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            ps.setInt(2, excludedId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
         }
     }
 

@@ -56,6 +56,9 @@ public class MainController {
         this.view = view;
         this.artworkService = artworkService;
         this.reviewService = reviewService;
+        CatalogView catalogView = new CatalogView(artworkService);
+        catalogView.setOnBack(() -> view.getCatalogButton().setSelected(false));
+        view.setCatalogView(catalogView);
         reloadFilterOptions();
         bindEvents();
         reload();
@@ -90,6 +93,9 @@ public class MainController {
                 } else if (view.getSettingsButton().isSelected()) {
                     event.consume();
                     view.getSettingsButton().setSelected(false);
+                } else if (view.getCatalogButton().isSelected()) {
+                    event.consume();
+                    view.getCatalogButton().setSelected(false);
                 }
                 return;
             }
@@ -111,6 +117,9 @@ public class MainController {
                 if (view.getSettingsButton().isSelected()) {
                     view.getSettingsButton().setSelected(false);
                 }
+                if (view.getCatalogButton().isSelected()) {
+                    view.getCatalogButton().setSelected(false);
+                }
                 reloadFilterOptions();
                 reload();
                 view.getSearchField().requestFocus();
@@ -120,13 +129,31 @@ public class MainController {
     }
 
     private void bindEvents() {
+        view.getCatalogButton().selectedProperty().addListener((obs, previous, active) -> {
+            if (active && !view.canCloseSubViews()) {
+                view.getCatalogButton().setSelected(false);
+                return;
+            }
+            if (active && view.getSettingsButton().isSelected()) {
+                view.getSettingsButton().setSelected(false);
+            }
+            view.showCatalog(active);
+            if (!active && !view.getSettingsButton().isSelected()) {
+                reloadFilterOptions();
+                reload();
+            }
+        });
+
         view.getSettingsButton().selectedProperty().addListener((obs, previous, active) -> {
             if (active && !view.canCloseSubViews()) {
                 view.getSettingsButton().setSelected(false);
                 return;
             }
+            if (active && view.getCatalogButton().isSelected()) {
+                view.getCatalogButton().setSelected(false);
+            }
             view.showSettings(active);
-            if (!active) {
+            if (!active && !view.getCatalogButton().isSelected()) {
                 reloadFilterOptions();
                 reload();
             }
@@ -142,6 +169,8 @@ public class MainController {
                     }
                 } else if (view.getSettingsButton().isSelected()) {
                     view.getSettingsButton().setSelected(false);
+                } else if (view.getCatalogButton().isSelected()) {
+                    view.getCatalogButton().setSelected(false);
                 }
             }
         });
@@ -155,6 +184,9 @@ public class MainController {
                 }
                 if (view.getSettingsButton().isSelected()) {
                     view.getSettingsButton().setSelected(false);
+                }
+                if (view.getCatalogButton().isSelected()) {
+                    view.getCatalogButton().setSelected(false);
                 }
                 reloadFilterOptions();
                 reload();

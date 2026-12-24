@@ -76,9 +76,20 @@ class CatalogDAOTest {
         }
 
         @Test
-        void rejectsBlankName() {
+        void rejectsBlankNameAndCaseInsensitiveCollisionsOnUpdate() throws SQLException {
             assertThrows(IllegalArgumentException.class, () -> dao.insert("  "));
             assertThrows(IllegalArgumentException.class, () -> dao.findOrCreate(null));
+
+            Category drama = dao.insert("Drama");
+            Category action = dao.insert("Action");
+
+            // Case-only self-rename is allowed.
+            drama.setCategory("drama");
+            assertTrue(dao.update(drama));
+
+            // Collision with another category ignoring case fails.
+            action.setCategory("DRAMA");
+            assertThrows(IllegalArgumentException.class, () -> dao.update(action));
         }
     }
 
@@ -112,9 +123,20 @@ class CatalogDAOTest {
         }
 
         @Test
-        void rejectsBlankName() {
+        void rejectsBlankNameAndCaseInsensitiveCollisionsOnUpdate() throws SQLException {
             assertThrows(IllegalArgumentException.class, () -> dao.insert(""));
             assertThrows(IllegalArgumentException.class, () -> dao.findOrCreate("   "));
+
+            Franchise dune = dao.insert("Dune");
+            Franchise zelda = dao.insert("Zelda");
+
+            // Case-only self-rename is allowed.
+            dune.setFranchise("dune");
+            assertTrue(dao.update(dune));
+
+            // Collision with another franchise ignoring case fails.
+            zelda.setFranchise("DUNE");
+            assertThrows(IllegalArgumentException.class, () -> dao.update(zelda));
         }
     }
 

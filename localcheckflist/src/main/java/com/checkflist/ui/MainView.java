@@ -22,8 +22,6 @@ import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
-import javafx.scene.image.Image;
-import javafx.scene.image.ImageView;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -56,6 +54,7 @@ public class MainView extends BorderPane {
     };
 
     private final TabPane tabs = new TabPane();
+    private final ToggleButton catalogButton = new ToggleButton("Catálogo");
     private final ToggleButton settingsButton = new ToggleButton("⚙ Ajustes");
 
     private final SegmentedSelector<Boolean> modeSelector = new SegmentedSelector<>(
@@ -89,6 +88,7 @@ public class MainView extends BorderPane {
 
     private final BorderPane artworksView = new BorderPane();
     private final SettingsView settingsView = new SettingsView();
+    private CatalogView catalogView;
     private final Deque<SubViewEntry> subViewStack = new ArrayDeque<>();
 
     private TranslateTransition drawerAnimation;
@@ -104,19 +104,6 @@ public class MainView extends BorderPane {
     }
 
     private HBox buildTopBar() {
-        HBox logoBox = new HBox();
-        logoBox.setAlignment(Pos.CENTER);
-        logoBox.getStyleClass().add("header-logo-box");
-        var iconUrl = MainView.class.getResource("/ui/app-icon.png");
-        if (iconUrl != null) {
-            ImageView logo = new ImageView(new Image(iconUrl.toExternalForm()));
-            logo.setFitWidth(24);
-            logo.setFitHeight(24);
-            logo.setPreserveRatio(true);
-            logo.setSmooth(true);
-            logoBox.getChildren().add(logo);
-        }
-
         tabs.getStyleClass().add("main-tabs");
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabs.setAccessibleText("Tipos de obra");
@@ -130,12 +117,17 @@ public class MainView extends BorderPane {
         selectTabByType(AppPreferences.getDefaultTab());
         HBox.setHgrow(tabs, Priority.ALWAYS);
 
+        catalogButton.getStyleClass().add("header-settings-button");
+        catalogButton.setAccessibleText("Abrir gestión de catálogo");
+        catalogButton.setMinWidth(Region.USE_PREF_SIZE);
+        catalogButton.setMaxHeight(Double.MAX_VALUE);
+
         settingsButton.getStyleClass().add("header-settings-button");
         settingsButton.setAccessibleText("Abrir ajustes");
         settingsButton.setMinWidth(Region.USE_PREF_SIZE);
         settingsButton.setMaxHeight(Double.MAX_VALUE);
 
-        HBox topBar = new HBox(logoBox, tabs, settingsButton);
+        HBox topBar = new HBox(tabs, catalogButton, settingsButton);
         topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.setFillHeight(true);
         topBar.getStyleClass().add("top-bar");
@@ -368,17 +360,44 @@ public class MainView extends BorderPane {
         }
     }
 
+    /** Assigns the catalog management view displayed when the "Catálogo" button is toggled on. */
+    public void setCatalogView(CatalogView catalogView) {
+        this.catalogView = catalogView;
+    }
+
+    /** @return the "Catálogo" toggle button in the top bar */
+    public ToggleButton getCatalogButton() {
+        return catalogButton;
+    }
+
     /** Toggles the main workspace between the artworks view and the settings view. */
     public void showSettings(boolean show) {
         if (show) {
+            settingsView.open();
+        }
+        showHeaderPanel(settingsView, show);
+    }
+
+    /** Toggles the main workspace between the artworks view and the catalog view. */
+    public void showCatalog(boolean show) {
+        if (catalogView == null) {
+            return;
+        }
+        if (show) {
+            catalogView.open();
+        }
+        showHeaderPanel(catalogView, show);
+    }
+
+    private void showHeaderPanel(Node panel, boolean show) {
+        if (show) {
             closeFilterDrawer();
             subViewStack.clear();
-            settingsView.open();
-            setCenter(settingsView);
+            setCenter(panel);
             if (!tabs.getStyleClass().contains("inactive-tabs")) {
                 tabs.getStyleClass().add("inactive-tabs");
             }
-        } else {
+        } else if (!settingsButton.isSelected() && !catalogButton.isSelected()) {
             tabs.getStyleClass().remove("inactive-tabs");
             setCenter(subViewStack.isEmpty() ? artworksView : subViewStack.peek().node());
         }
@@ -389,6 +408,9 @@ public class MainView extends BorderPane {
         closeFilterDrawer();
         if (settingsButton.isSelected()) {
             settingsButton.setSelected(false);
+        }
+        if (catalogButton.isSelected()) {
+            catalogButton.setSelected(false);
         }
         subViewStack.push(new SubViewEntry(view, onReturn, canClose != null ? canClose : () -> true));
         tabs.getStyleClass().remove("inactive-tabs");
@@ -433,7 +455,7 @@ public class MainView extends BorderPane {
         }
         boolean hadAny = !subViewStack.isEmpty();
         subViewStack.clear();
-        if (!settingsButton.isSelected()) {
+        if (!settingsButton.isSelected() && !catalogButton.isSelected()) {
             setCenter(artworksView);
             tabs.getStyleClass().remove("inactive-tabs");
         }

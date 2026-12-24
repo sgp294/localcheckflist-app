@@ -192,12 +192,14 @@ public class CategoryDAO {
     }
 
     /**
-     * Updates a category's name.
+     * Updates a category's name, checking case-insensitively against other
+     * categories.
      *
      * @param category the category with the updated name
      * @return {@code true} if a category with that ID was updated
      * @throws SQLException if a database error occurs
-     * @throws IllegalArgumentException if the category or its name is null or blank
+     * @throws IllegalArgumentException if the category or its name is null or blank,
+     *         or another category already uses the name (ignoring case)
      */
     public boolean update(Category category) throws SQLException {
         if (category == null) {
@@ -207,12 +209,28 @@ public class CategoryDAO {
             throw new IllegalArgumentException("The category name cannot be null or blank");
         }
 
+        String cleanName = category.getCategory().trim();
         String sql = "UPDATE category SET name = ? WHERE category_id = ?";
-        try (Connection conn = Database.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, category.getCategory().trim());
-            ps.setInt(2, category.getCategoryId());
-            return ps.executeUpdate() > 0;
+        try (Connection conn = Database.getConnection()) {
+            if (existsOtherWithName(conn, cleanName, category.getCategoryId())) {
+                throw new IllegalArgumentException("A category already exists with name: " + cleanName);
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, cleanName);
+                ps.setInt(2, category.getCategoryId());
+                return ps.executeUpdate() > 0;
+            }
+        }
+    }
+
+    private boolean existsOtherWithName(Connection conn, String name, int excludedId) throws SQLException {
+        String sql = "SELECT 1 FROM category WHERE name = ? COLLATE NOCASE AND category_id <> ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name);
+            ps.setInt(2, excludedId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
         }
     }
 
