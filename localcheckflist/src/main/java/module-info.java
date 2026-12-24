@@ -4,6 +4,7 @@ module com.checkflist {
     requires java.net.http;
     requires java.prefs;
     requires java.sql;
+    requires org.xerial.sqlitejdbc;
 
     exports com.checkflist;
     exports com.checkflist.model;

@@ -35,6 +35,36 @@ mvn test
 
 En una base de datos nueva, la aplicación arranca sin obras de ejemplo y precarga únicamente las listas base de servicios de streaming y plataformas de videojuegos.
 
+## Empaquetado distribuible
+
+Desde `localcheckflist/` puedes generar una imagen de ejecución autónoma con `jlink` (no requiere tener un JDK instalado para ejecutarla):
+
+```bash
+mvn javafx:jlink
+```
+
+Esto genera:
+- **`target/localcheckflist/`**: imagen de runtime con lanzador en `bin/localcheckflist.bat` (Windows) o `bin/localcheckflist` (Linux/macOS), incluyendo las opciones `--enable-native-access`, soporte HTTPS y SQLite (`org.xerial.sqlitejdbc`).
+- **`target/localcheckflist.zip`**: versión comprimida lista para distribuir.
+
+La aplicación siempre carga y guarda `checkflist.db` y `covers/` en `~/.localcheckflist/`, independientemente del directorio desde el que se lance.
+
+Para crear un instalador o ejecutable nativo con `jpackage` a partir de la imagen generada:
+
+```bash
+jpackage --name LocalCheckflist \
+  --app-version 1.0.0 \
+  --runtime-image target/localcheckflist \
+  --module com.checkflist/com.checkflist.App \
+  --java-options "--enable-native-access=javafx.graphics" \
+  --java-options "--enable-native-access=com.checkflist" \
+  --java-options "--enable-native-access=org.xerial.sqlitejdbc" \
+  --icon src/main/resources/ui/app-icon.png \
+  --dest target/installer
+```
+
+*(En Windows, `--icon` requiere convertir previamente `src/main/resources/ui/app-icon.png` a formato `.ico`.)*
+
 ## Ubicación de datos locales
 
 - **Base de datos SQLite:** `~/.localcheckflist/checkflist.db`

@@ -87,6 +87,12 @@ public class SettingsView extends BorderPane {
         }
     }
 
+    private enum BackupStatus {
+        INFO,
+        SUCCESS,
+        ERROR
+    }
+
     private final Map<Section, Button> sectionButtons = new EnumMap<>(Section.class);
     private final Map<Section, VBox> sectionPanels = new EnumMap<>(Section.class);
     private final VBox sectionContainer = new VBox();
@@ -501,12 +507,12 @@ public class SettingsView extends BorderPane {
         };
         task.setOnSucceeded(event -> {
             setBackupBusy(false, null);
-            showBackupStatus("Copia de seguridad guardada en: " + file.getAbsolutePath(), false);
+            showBackupStatus("Copia de seguridad guardada en: " + file.getAbsolutePath(), BackupStatus.SUCCESS);
         });
         task.setOnFailed(event -> {
             setBackupBusy(false, null);
             String message = "No se pudo exportar la copia de seguridad.";
-            showBackupStatus(message, true);
+            showBackupStatus(message, BackupStatus.ERROR);
             ConfirmDialog.showError(getOwnerWindow(), "Error al exportar", message);
         });
         UiUtils.runDaemonTask(task, "backup-export");
@@ -543,7 +549,7 @@ public class SettingsView extends BorderPane {
         };
         task.setOnSucceeded(event -> {
             setBackupBusy(false, null);
-            showBackupStatus("Copia de seguridad restaurada correctamente.", false);
+            showBackupStatus("Copia de seguridad restaurada correctamente.", BackupStatus.SUCCESS);
             if (onDataRestored != null) {
                 onDataRestored.run();
             }
@@ -554,7 +560,7 @@ public class SettingsView extends BorderPane {
             String message = cause instanceof IllegalArgumentException
                     ? "El archivo seleccionado no es una copia de seguridad válida de LocalCheckflist."
                     : "No se pudo restaurar la copia de seguridad.";
-            showBackupStatus(message, true);
+            showBackupStatus(message, BackupStatus.ERROR);
             ConfirmDialog.showError(getOwnerWindow(), "Error al restaurar", message);
         });
         UiUtils.runDaemonTask(task, "backup-restore");
@@ -565,14 +571,26 @@ public class SettingsView extends BorderPane {
         exportBackupButton.setDisable(busy);
         restoreBackupButton.setDisable(busy);
         if (statusMessage != null) {
-            showBackupStatus(statusMessage, false);
+            showBackupStatus(statusMessage, BackupStatus.INFO);
         }
     }
 
-    private void showBackupStatus(String message, boolean isError) {
-        backupStatusLabel.setText(message);
-        backupStatusLabel.getStyleClass().removeAll("secondary-text", "error-message");
-        backupStatusLabel.getStyleClass().add(isError ? "error-message" : "secondary-text");
+    private void showBackupStatus(String message, BackupStatus status) {
+        backupStatusLabel.getStyleClass().removeAll("secondary-text", "image-status-ok", "error-message");
+        switch (status) {
+            case SUCCESS -> {
+                backupStatusLabel.setText("✓ " + message);
+                backupStatusLabel.getStyleClass().add("image-status-ok");
+            }
+            case ERROR -> {
+                backupStatusLabel.setText("✕ " + message);
+                backupStatusLabel.getStyleClass().add("error-message");
+            }
+            case INFO -> {
+                backupStatusLabel.setText(message);
+                backupStatusLabel.getStyleClass().add("secondary-text");
+            }
+        }
         backupStatusLabel.setVisible(true);
         backupStatusLabel.setManaged(true);
     }
