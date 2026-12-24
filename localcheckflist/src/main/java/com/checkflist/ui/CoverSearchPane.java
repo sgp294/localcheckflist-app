@@ -19,7 +19,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -112,18 +111,11 @@ public class CoverSearchPane extends VBox {
         statusLabel.getStyleClass().add("muted-text");
 
         resultsGrid.setAlignment(Pos.TOP_CENTER);
+        resultsGrid.setMinWidth(0);
+        resultsGrid.setPrefWrapLength(220);
         resultsGrid.getStyleClass().add("embedded-covers-grid");
 
-        ScrollPane scroll = new ScrollPane(resultsGrid);
-        scroll.setFitToWidth(true);
-        scroll.setFocusTraversable(false);
-        scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-        scroll.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
-        scroll.getStyleClass().add("scroll-area");
-        scroll.setMinHeight(120);
-        VBox.setVgrow(scroll, Priority.ALWAYS);
-
-        getChildren().addAll(header, searchRow, statusLabel, scroll);
+        getChildren().addAll(header, searchRow, statusLabel, resultsGrid);
     }
 
     /** Opens the pane and automatically runs a search when initial text is provided. */

@@ -31,6 +31,7 @@ import com.checkflist.service.LocalImageStorage;
 import com.checkflist.service.PersistenceException;
 import com.checkflist.service.WebCoverResult;
 
+import javafx.application.Platform;
 import javafx.beans.binding.Bindings;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
@@ -271,14 +272,6 @@ public class ArtworkFormView extends StackPane {
 
         webSearchButton.setMaxWidth(Double.MAX_VALUE);
         webSearchButton.setAccessibleText("Buscar portada en internet");
-        webSearchButton.setOnAction(event -> {
-            if (webSearchPane.isOpen()) {
-                webSearchPane.close();
-            } else {
-                webSearchPane.open(typeSelector.getValue(), titleField.getText());
-            }
-        });
-
         localFileButton.setMaxWidth(Double.MAX_VALUE);
         localFileButton.setAccessibleText("Elegir archivo de imagen local");
         localFileButton.setOnAction(event -> chooseLocalImage());
@@ -294,13 +287,27 @@ public class ArtworkFormView extends StackPane {
                 new VBox(6, webSearchButton, localFileButton, removeImageButton));
         imageCard.getStyleClass().add("form-panel");
 
-        VBox.setVgrow(webSearchPane, Priority.ALWAYS);
+        VBox scrollContent = new VBox(10, imageCard, webSearchPane);
+        scrollContent.setMinWidth(0);
+
+        ScrollPane leftScroll = UiUtils.createVerticalScroll(scrollContent, false);
+        VBox.setVgrow(leftScroll, Priority.ALWAYS);
+
+        webSearchButton.setOnAction(event -> {
+            if (webSearchPane.isOpen()) {
+                webSearchPane.close();
+                leftScroll.setVvalue(0.0);
+            } else {
+                webSearchPane.open(typeSelector.getValue(), titleField.getText());
+                Platform.runLater(() -> leftScroll.setVvalue(1.0));
+            }
+        });
 
         backButton.setMaxWidth(Double.MAX_VALUE);
         backButton.setAccessibleText("Volver a la vista anterior");
         backButton.setOnAction(event -> cancelIfAllowed());
 
-        VBox column = new VBox(10, imageCard, webSearchPane, backButton);
+        VBox column = new VBox(10, leftScroll, backButton);
         column.getStyleClass().add("artwork-form-left-column");
         column.setMinWidth(210);
         column.setPrefWidth(275);
