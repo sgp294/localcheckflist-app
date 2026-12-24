@@ -175,6 +175,7 @@
 
 .main-tabs {
     -fx-background-color: transparent;
+    -fx-tab-min-height: 38px;
 }
 
 .main-tabs > .tab-header-area {
@@ -199,35 +200,49 @@
 }
 
 .main-tabs > .tab-header-area > .headers-region > .tab {
-    -fx-background-color: transparent;
-    -fx-background-insets: 0;
-    -fx-background-radius: 0;
-    -fx-border-color: transparent;
-    -fx-border-width: 0;
+    -fx-background-color: -fx-surface-subtle-color;
+    -fx-background-insets: 0 4 1 0;
+    -fx-background-radius: 8 8 0 0;
+    -fx-border-color: -fx-border-line-color -fx-border-line-color transparent -fx-border-line-color;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-insets: 0 4 1 0;
+    -fx-border-radius: 8 8 0 0;
+    -fx-padding: 9 18 9 14;
     -fx-cursor: hand;
 }
 
 .main-tabs > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
     -fx-text-fill: -fx-text-muted-color;
+    -fx-font-size: 14px;
     -fx-font-weight: normal;
+    -fx-graphic-text-gap: 8;
 }
 
-.main-tabs > .tab-header-area > .headers-region > .tab:hover {
+.main-tabs > .tab-header-area > .headers-region > .tab:hover,
+.main-tabs.inactive-tabs > .tab-header-area > .headers-region > .tab:selected:hover {
     -fx-background-color: -fx-surface-subtle-color;
+    -fx-border-color: -fx-text-muted-color -fx-border-line-color transparent -fx-border-line-color;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab:hover > .tab-container > .tab-label,
+.main-tabs.inactive-tabs > .tab-header-area > .headers-region > .tab:selected:hover > .tab-container > .tab-label {
+    -fx-text-fill: -fx-text-color;
 }
 
 .main-tabs > .tab-header-area > .headers-region > .tab:selected {
-    -fx-background-color: -fx-accent-color;
-    -fx-background-insets: 0;
-    -fx-background-radius: 0;
-    -fx-border-color: transparent;
-    -fx-border-width: 0;
+    -fx-background-color: -fx-accent-color, -fx-bg-color;
+    -fx-background-insets: 1 5 10 1, 3 5 0 1;
+    -fx-background-radius: 7 7 0 0, 5 5 0 0;
+    -fx-border-color: -fx-border-line-color -fx-border-line-color transparent -fx-border-line-color;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-insets: 0 4 0 0;
+    -fx-border-radius: 8 8 0 0;
     -fx-focus-color: transparent;
     -fx-faint-focus-color: transparent;
 }
 
 .main-tabs > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
-    -fx-text-fill: -fx-accent-text-color;
+    -fx-text-fill: -fx-text-color;
     -fx-font-weight: bold;
 }
 
@@ -236,27 +251,11 @@
     -fx-border-width: 0;
 }
 
-/* Main tabs specific rules */
-.main-tabs {
-    -fx-tab-min-height: 40px;
-}
-
-.main-tabs > .tab-header-area > .headers-region > .tab {
-    -fx-padding: 11 18 11 18;
-}
-
-.main-tabs > .tab-header-area > .headers-region > .tab > .tab-container > .tab-label {
-    -fx-font-size: 14px;
-}
-
-.main-tabs > .tab-header-area > .headers-region > .tab:hover > .tab-container > .tab-label {
-    -fx-text-fill: -fx-text-color;
-}
-
 .main-tabs:focused > .tab-header-area > .headers-region > .tab:selected {
-    -fx-border-color: -fx-text-color;
-    -fx-border-width: 2;
-    -fx-border-insets: -2;
+    -fx-border-color: -fx-text-color -fx-text-color transparent -fx-text-color;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-insets: 0 4 0 0;
+    -fx-border-radius: 8 8 0 0;
 }
 
 .main-tabs > .tab-content-area {
@@ -269,13 +268,26 @@
 }
 
 .main-tabs.inactive-tabs > .tab-header-area > .headers-region > .tab:selected {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
+    -fx-background-color: -fx-surface-subtle-color;
+    -fx-background-insets: 0 4 1 0;
+    -fx-background-radius: 8 8 0 0;
+    -fx-border-color: -fx-border-line-color -fx-border-line-color transparent -fx-border-line-color;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-insets: 0 4 1 0;
+    -fx-border-radius: 8 8 0 0;
 }
 
 .main-tabs.inactive-tabs > .tab-header-area > .headers-region > .tab:selected > .tab-container > .tab-label {
     -fx-text-fill: -fx-text-muted-color;
     -fx-font-weight: normal;
+}
+
+.main-tabs.inactive-tabs > .tab-header-area > .headers-region > .tab:selected .tab-icon {
+    -fx-stroke: -fx-text-muted-color;
+}
+
+.main-tabs.inactive-tabs > .tab-header-area > .headers-region > .tab:selected:hover .tab-icon {
+    -fx-stroke: -fx-text-color;
 }
 
 /* Artwork side panel tab bar (full-width equal buttons) */
@@ -321,10 +333,10 @@
    ========================================================================== */
 
 .top-bar {
-    -fx-background-color: -fx-surface-color;
-    -fx-border-color: transparent transparent -fx-border-line-color transparent;
-    -fx-border-width: 0 0 1 0;
-    -fx-padding: 0;
+    -fx-background-color: -fx-border-line-color, -fx-surface-color;
+    -fx-background-insets: 0, 0 0 1 0;
+    -fx-border-width: 0;
+    -fx-padding: 6 12 0 12;
 }
 
 .toolbar {
@@ -537,6 +549,24 @@
     -fx-stroke-line-cap: round;
 }
 
+.tab-icon {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-text-muted-color;
+    -fx-stroke-width: 1.5;
+    -fx-stroke-line-join: round;
+    -fx-stroke-line-cap: round;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab:hover .tab-icon,
+.toggle-button.header-settings-button:hover .tab-icon {
+    -fx-stroke: -fx-text-color;
+}
+
+.main-tabs > .tab-header-area > .headers-region > .tab:selected .tab-icon,
+.toggle-button.header-settings-button:selected .tab-icon {
+    -fx-stroke: -fx-accent-link-color;
+}
+
 .button.filters-button-active .filter-icon,
 .side-list-item-selected .settings-icon {
     -fx-stroke: -fx-accent-link-color;
@@ -568,12 +598,15 @@
 }
 
 .toggle-button.header-settings-button {
-    -fx-background-color: transparent;
-    -fx-background-insets: 0;
-    -fx-background-radius: 0;
-    -fx-border-color: transparent;
-    -fx-border-width: 0;
-    -fx-padding: 11 18 11 18;
+    -fx-background-color: -fx-surface-subtle-color;
+    -fx-background-insets: 0 0 1 4;
+    -fx-background-radius: 8 8 0 0;
+    -fx-border-color: -fx-border-line-color -fx-border-line-color transparent -fx-border-line-color;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-insets: 0 0 1 4;
+    -fx-border-radius: 8 8 0 0;
+    -fx-min-height: 38px;
+    -fx-padding: 9 14 9 18;
     -fx-text-fill: -fx-text-muted-color;
     -fx-font-size: 14px;
     -fx-font-weight: normal;
@@ -583,16 +616,20 @@
 
 .toggle-button.header-settings-button:hover {
     -fx-background-color: -fx-surface-subtle-color;
+    -fx-border-color: -fx-text-muted-color -fx-border-line-color transparent -fx-border-line-color;
     -fx-text-fill: -fx-text-color;
 }
 
 .toggle-button.header-settings-button:selected {
-    -fx-background-color: -fx-accent-color;
-    -fx-text-fill: -fx-accent-text-color;
+    -fx-background-color: -fx-accent-color, -fx-bg-color;
+    -fx-background-insets: 1 1 10 5, 3 1 0 5;
+    -fx-background-radius: 7 7 0 0, 5 5 0 0;
+    -fx-border-color: -fx-border-line-color -fx-border-line-color transparent -fx-border-line-color;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-insets: 0 0 0 4;
+    -fx-border-radius: 8 8 0 0;
+    -fx-text-fill: -fx-text-color;
     -fx-font-weight: bold;
-    -fx-border-color: transparent;
-    -fx-border-width: 0;
-    -fx-background-radius: 0;
 }
 
 /* ==========================================================================
@@ -1415,13 +1452,15 @@
 }
 
 .toggle-button.header-settings-button:focused {
-    -fx-border-color: -fx-accent-color;
-    -fx-border-width: 2;
-    -fx-border-insets: -2;
+    -fx-border-color: -fx-accent-link-color -fx-accent-link-color transparent -fx-accent-link-color;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-insets: 0 0 1 4;
+    -fx-border-radius: 8 8 0 0;
 }
 
 .toggle-button.header-settings-button:selected:focused {
-    -fx-border-color: -fx-text-color;
-    -fx-border-width: 2;
-    -fx-border-insets: -2;
+    -fx-border-color: -fx-text-color -fx-text-color transparent -fx-text-color;
+    -fx-border-width: 1 1 0 1;
+    -fx-border-insets: 0 0 0 4;
+    -fx-border-radius: 8 8 0 0;
 }

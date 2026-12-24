@@ -13,6 +13,7 @@ import javafx.animation.Interpolator;
 import javafx.animation.TranslateTransition;
 import javafx.geometry.Pos;
 import javafx.geometry.VPos;
+import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -46,8 +47,41 @@ public class MainView extends BorderPane {
 
     private static final double FILTER_DRAWER_WIDTH = 310;
     private static final Duration DRAWER_ANIMATION_DURATION = Duration.millis(180);
+    private static final double HEADER_ICON_SIZE = 16;
     private static final String FILTER_ICON_SVG =
             "M 1.5 2.5 L 14.5 2.5 L 9.5 8.2 L 9.5 13.5 L 6.5 12 L 6.5 8.2 Z";
+    private static final String ALL_ICON_SVG =
+            "M 2 2 L 6.8 2 L 6.8 6.8 L 2 6.8 Z "
+            + "M 9.2 2 L 14 2 L 14 6.8 L 9.2 6.8 Z "
+            + "M 2 9.2 L 6.8 9.2 L 6.8 14 L 2 14 Z "
+            + "M 9.2 9.2 L 14 9.2 L 14 14 L 9.2 14 Z";
+    private static final String FILM_ICON_SVG =
+            "M 2 2.5 L 14 2.5 L 14 13.5 L 2 13.5 Z "
+            + "M 5 2.5 L 5 13.5 M 11 2.5 L 11 13.5 "
+            + "M 2 6.2 L 5 6.2 M 2 9.8 L 5 9.8 "
+            + "M 11 6.2 L 14 6.2 M 11 9.8 L 14 9.8";
+    private static final String SERIE_ICON_SVG =
+            "M 2 4.5 L 14 4.5 L 14 12.5 L 2 12.5 Z "
+            + "M 5.5 2 L 8 4.5 L 10.5 2 "
+            + "M 5.5 14.2 L 10.5 14.2";
+    private static final String VIDEOGAME_ICON_SVG =
+            "M 3 5.5 L 13 5.5 A 2 2 0 0 1 15 7.5 L 14.5 11.5 A 1.5 1.5 0 0 1 12 12 "
+            + "L 10.5 10.5 L 5.5 10.5 L 4 12 A 1.5 1.5 0 0 1 1.5 11.5 L 1 7.5 A 2 2 0 0 1 3 5.5 Z "
+            + "M 4.5 7 L 4.5 9 M 3.5 8 L 5.5 8 M 11 7.5 L 11.01 7.5 M 12.2 8.7 L 12.21 8.7";
+    private static final String BOOK_ICON_SVG =
+            "M 8 4 C 6.6 3 4.3 2.7 2 3.2 L 2 12.8 C 4.3 12.3 6.6 12.6 8 13.6 "
+            + "C 9.4 12.6 11.7 12.3 14 12.8 L 14 3.2 C 11.7 2.7 9.4 3 8 4 Z "
+            + "M 8 4 L 8 13.6";
+    private static final String CATALOG_ICON_SVG =
+            "M 8 2 L 14.5 5.5 L 8 9 L 1.5 5.5 Z "
+            + "M 1.5 8.5 L 8 12 L 14.5 8.5 "
+            + "M 1.5 11.5 L 8 15 L 14.5 11.5";
+    private static final String SETTINGS_ICON_SVG =
+            "M 6.9 3.3 L 6.9 1.3 L 9.1 1.3 L 9.1 3.3 L 11.5 4.7 L 13.3 3.7 L 14.3 5.6 "
+            + "L 12.6 6.6 L 12.6 9.4 L 14.3 10.4 L 13.3 12.3 L 11.5 11.3 L 9.1 12.7 "
+            + "L 9.1 14.7 L 6.9 14.7 L 6.9 12.7 L 4.5 11.3 L 2.7 12.3 L 1.7 10.4 "
+            + "L 3.4 9.4 L 3.4 6.6 L 1.7 5.6 L 2.7 3.7 L 4.5 4.7 Z "
+            + "M 10.1 8 A 2.1 2.1 0 1 1 5.9 8 A 2.1 2.1 0 1 1 10.1 8 Z";
     private static final String[] MONTH_NAMES = {
         "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
         "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
@@ -55,7 +89,7 @@ public class MainView extends BorderPane {
 
     private final TabPane tabs = new TabPane();
     private final ToggleButton catalogButton = new ToggleButton("Catálogo");
-    private final ToggleButton settingsButton = new ToggleButton("⚙ Ajustes");
+    private final ToggleButton settingsButton = new ToggleButton("Ajustes");
 
     private final SegmentedSelector<Boolean> modeSelector = new SegmentedSelector<>(
             List.of(
@@ -108,37 +142,56 @@ public class MainView extends BorderPane {
         tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabs.setAccessibleText("Tipos de obra");
         tabs.getTabs().addAll(
-            createTab("Todo", null),
-            createTab("Películas", ArtworkType.FILM),
-            createTab("Series", ArtworkType.SERIE),
-            createTab("Videojuegos", ArtworkType.VIDEOGAME),
-            createTab("Libros", ArtworkType.BOOK)
+            createTab("Todo", null, ALL_ICON_SVG),
+            createTab("Películas", ArtworkType.FILM, FILM_ICON_SVG),
+            createTab("Series", ArtworkType.SERIE, SERIE_ICON_SVG),
+            createTab("Videojuegos", ArtworkType.VIDEOGAME, VIDEOGAME_ICON_SVG),
+            createTab("Libros", ArtworkType.BOOK, BOOK_ICON_SVG)
         );
         selectTabByType(AppPreferences.getDefaultTab());
         HBox.setHgrow(tabs, Priority.ALWAYS);
+        tabs.setMaxHeight(Region.USE_PREF_SIZE);
 
         catalogButton.getStyleClass().add("header-settings-button");
+        catalogButton.setGraphic(createHeaderIcon(CATALOG_ICON_SVG));
+        catalogButton.setGraphicTextGap(8);
         catalogButton.setAccessibleText("Abrir gestión de catálogo");
         catalogButton.setMinWidth(Region.USE_PREF_SIZE);
         catalogButton.setMaxHeight(Double.MAX_VALUE);
 
         settingsButton.getStyleClass().add("header-settings-button");
+        settingsButton.setGraphic(createHeaderIcon(SETTINGS_ICON_SVG));
+        settingsButton.setGraphicTextGap(8);
         settingsButton.setAccessibleText("Abrir ajustes");
         settingsButton.setMinWidth(Region.USE_PREF_SIZE);
         settingsButton.setMaxHeight(Double.MAX_VALUE);
 
         HBox topBar = new HBox(tabs, catalogButton, settingsButton);
-        topBar.setAlignment(Pos.CENTER_LEFT);
+        topBar.setAlignment(Pos.BOTTOM_LEFT);
         topBar.setFillHeight(true);
         topBar.getStyleClass().add("top-bar");
         return topBar;
     }
 
-    private Tab createTab(String title, ArtworkType type) {
+    private Tab createTab(String title, ArtworkType type, String iconSvg) {
         Tab tab = new Tab(title);
         tab.setClosable(false);
         tab.setUserData(type);
+        tab.setGraphic(createHeaderIcon(iconSvg));
         return tab;
+    }
+
+    private StackPane createHeaderIcon(String svgContent) {
+        SVGPath icon = new SVGPath();
+        icon.setContent(svgContent);
+        icon.getStyleClass().add("tab-icon");
+
+        StackPane container = new StackPane(new Group(icon));
+        container.setAlignment(Pos.CENTER);
+        container.setMinSize(HEADER_ICON_SIZE, HEADER_ICON_SIZE);
+        container.setPrefSize(HEADER_ICON_SIZE, HEADER_ICON_SIZE);
+        container.setMaxSize(HEADER_ICON_SIZE, HEADER_ICON_SIZE);
+        return container;
     }
 
     private HBox buildToolbar() {
