@@ -115,6 +115,10 @@ public class SettingsView extends BorderPane {
     private final ColorPicker darkSurfacePicker = new ColorPicker();
     private final ColorPicker darkStarsPicker = new ColorPicker();
 
+    private Button customPresetButton;
+    private Circle customPresetSwatch;
+    private final Label themeStatusLabel = new Label();
+
     private final ComboBox<ArtworkType> defaultTabCombo = new ComboBox<>();
 
     private final SegmentedSelector<Boolean> defaultViewSelector = new SegmentedSelector<>(List.of(
@@ -138,6 +142,7 @@ public class SettingsView extends BorderPane {
     private final Button restoreBackupButton = new Button("Restaurar copia…");
     private final Button resetDatabaseButton = new Button("Restablecer base de datos…");
     private final Label backupStatusLabel = new Label();
+    private final Label resetStatusLabel = new Label();
 
     private Runnable onBack;
     private Runnable onHistoryOrderChanged;
@@ -194,7 +199,9 @@ public class SettingsView extends BorderPane {
         contentScroll.setVvalue(0);
         if (!backupInProgress) {
             UiUtils.hideError(backupStatusLabel);
+            UiUtils.hideError(resetStatusLabel);
         }
+        UiUtils.hideError(themeStatusLabel);
         syncWithPreferences();
     }
 
@@ -350,6 +357,7 @@ public class SettingsView extends BorderPane {
         for (ColorPreset preset : ColorPreset.values()) {
             presetsRow.getChildren().add(createPresetButton(preset));
         }
+        presetsRow.getChildren().add(createCustomPresetButton());
 
         GridPane colorGrid = new GridPane();
         colorGrid.setHgap(24);
@@ -365,22 +373,36 @@ public class SettingsView extends BorderPane {
         colorGrid.add(createColorColumn("Modo oscuro", "oscuro", false,
                 darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker), 1, 0);
 
+        Button saveCustomThemeButton = new Button("Guardar en «Mi tema»");
+        saveCustomThemeButton.getStyleClass().add("primary-button");
+        saveCustomThemeButton.setAccessibleText("Guardar la configuración de colores actual en Mi tema");
+        saveCustomThemeButton.setOnAction(event -> {
+            ThemeManager.saveCurrentAsCustomPreset();
+            updateCustomPresetButton();
+            showStatusLabel(themeStatusLabel, "Configuración guardada en «Mi tema».", BackupStatus.SUCCESS);
+        });
+
         Button resetButton = new Button("Restablecer colores");
         resetButton.getStyleClass().add("danger-solid-button");
         resetButton.setAccessibleText("Restablecer colores por defecto");
         resetButton.setOnAction(event -> {
             ThemeManager.resetColors();
+            UiUtils.hideError(themeStatusLabel);
             syncWithPreferences();
         });
-        HBox resetRow = new HBox(resetButton);
-        resetRow.setAlignment(Pos.CENTER_RIGHT);
+        HBox actionsRow = new HBox(10, saveCustomThemeButton, resetButton);
+        actionsRow.setAlignment(Pos.CENTER_RIGHT);
+
+        themeStatusLabel.setWrapText(true);
+        UiUtils.hideError(themeStatusLabel);
 
         VBox card = new VBox(14,
                 sectionTitle,
                 UiUtils.createFieldGroup("Tema", themeSelector, themeSelector.getFocusControl()),
                 UiUtils.createFieldGroup("Paletas rápidas", presetsRow),
                 UiUtils.createFieldGroup("Colores personalizados", colorGrid),
-                resetRow);
+                actionsRow,
+                themeStatusLabel);
         card.getStyleClass().add("form-panel");
         return card;
     }
@@ -412,9 +434,43 @@ public class SettingsView extends BorderPane {
         button.setAccessibleText("Aplicar paleta " + preset.getLabel());
         button.setOnAction(event -> {
             ThemeManager.applyPreset(preset);
+            UiUtils.hideError(themeStatusLabel);
             syncWithPreferences();
         });
         return button;
+    }
+
+    private Button createCustomPresetButton() {
+        customPresetSwatch = new Circle(6);
+        customPresetSwatch.getStyleClass().add("palette-swatch");
+
+        customPresetButton = new Button("", customPresetSwatch);
+        customPresetButton.setGraphicTextGap(8);
+        customPresetButton.setAccessibleText("Aplicar tema personalizado guardado");
+        customPresetButton.setOnAction(event -> {
+            if (ThemeManager.applyCustomPreset()) {
+                UiUtils.hideError(themeStatusLabel);
+                syncWithPreferences();
+            }
+        });
+        updateCustomPresetButton();
+        return customPresetButton;
+    }
+
+    private void updateCustomPresetButton() {
+        if (customPresetButton == null || customPresetSwatch == null) {
+            return;
+        }
+        PaletteColors customDark = ThemeManager.getCustomDarkColors();
+        if (customDark != null) {
+            customPresetButton.setText("Mi tema");
+            customPresetButton.setDisable(false);
+            customPresetSwatch.setFill(ThemeManager.parseColor(customDark.accent(), Color.GOLD));
+        } else {
+            customPresetButton.setText("Mi tema (vacío)");
+            customPresetButton.setDisable(true);
+            customPresetSwatch.setFill(Color.TRANSPARENT);
+        }
     }
 
     private HBox createColorRow(String text, ColorPicker picker, String accessibleText, boolean isLight) {
@@ -473,23 +529,43 @@ public class SettingsView extends BorderPane {
         restoreBackupButton.getStyleClass().add("danger-button");
         restoreBackupButton.setOnAction(event -> handleRestoreBackup());
 
-        resetDatabaseButton.getStyleClass().add("danger-solid-button");
-        resetDatabaseButton.setOnAction(event -> handleResetDatabase());
-
-        FlowPane actions = new FlowPane(10, 10, exportBackupButton, restoreBackupButton, resetDatabaseButton);
-        actions.setAlignment(Pos.CENTER_LEFT);
+        HBox backupActions = new HBox(10, exportBackupButton, restoreBackupButton);
+        backupActions.setAlignment(Pos.CENTER_LEFT);
 
         backupStatusLabel.setWrapText(true);
         UiUtils.hideError(backupStatusLabel);
 
-        VBox card = new VBox(14,
+        VBox backupCard = new VBox(14,
                 sectionTitle,
                 UiUtils.createFieldGroup("Ubicación de datos locales", dataDirField),
                 description,
-                actions,
+                backupActions,
                 backupStatusLabel);
-        card.getStyleClass().add("form-panel");
-        return card;
+        backupCard.getStyleClass().add("form-panel");
+
+        Label resetTitle = new Label("Restablecer base de datos");
+        resetTitle.getStyleClass().add("section-subtitle");
+
+        Label resetDescription = new Label(
+                "Elimina permanentemente todas las obras, registros, categorías, franquicias, "
+                        + "plataformas y portadas locales para empezar desde cero.");
+        resetDescription.getStyleClass().add("muted-text");
+        resetDescription.setWrapText(true);
+
+        resetDatabaseButton.getStyleClass().add("danger-solid-button");
+        resetDatabaseButton.setOnAction(event -> handleResetDatabase());
+
+        resetStatusLabel.setWrapText(true);
+        UiUtils.hideError(resetStatusLabel);
+
+        VBox resetCard = new VBox(14,
+                resetTitle,
+                resetDescription,
+                resetDatabaseButton,
+                resetStatusLabel);
+        resetCard.getStyleClass().add("form-panel");
+
+        return new VBox(14, backupCard, resetCard);
     }
 
     private void handleExportBackup() {
@@ -502,7 +578,7 @@ public class SettingsView extends BorderPane {
             return;
         }
 
-        setBackupBusy(true, "Exportando copia de seguridad…");
+        setBackupBusy(true, backupStatusLabel, "Exportando copia de seguridad…");
         Task<Void> task = new Task<>() {
             @Override
             protected Void call() throws Exception {
@@ -511,13 +587,14 @@ public class SettingsView extends BorderPane {
             }
         };
         task.setOnSucceeded(event -> {
-            setBackupBusy(false, null);
-            showBackupStatus("Copia de seguridad guardada en: " + file.getAbsolutePath(), BackupStatus.SUCCESS);
+            setBackupBusy(false, null, null);
+            showStatusLabel(backupStatusLabel,
+                    "Copia de seguridad guardada en: " + file.getAbsolutePath(), BackupStatus.SUCCESS);
         });
         task.setOnFailed(event -> {
-            setBackupBusy(false, null);
+            setBackupBusy(false, null, null);
             String message = "No se pudo exportar la copia de seguridad.";
-            showBackupStatus(message, BackupStatus.ERROR);
+            showStatusLabel(backupStatusLabel, message, BackupStatus.ERROR);
             ConfirmDialog.showError(getOwnerWindow(), "Error al exportar", message);
         });
         UiUtils.runDaemonTask(task, "backup-export");
@@ -544,7 +621,7 @@ public class SettingsView extends BorderPane {
             return;
         }
 
-        setBackupBusy(true, "Restaurando copia de seguridad…");
+        setBackupBusy(true, backupStatusLabel, "Restaurando copia de seguridad…");
         Task<Void> task = new Task<>() {
             @Override
             protected Void call() throws Exception {
@@ -553,19 +630,19 @@ public class SettingsView extends BorderPane {
             }
         };
         task.setOnSucceeded(event -> {
-            setBackupBusy(false, null);
-            showBackupStatus("Copia de seguridad restaurada correctamente.", BackupStatus.SUCCESS);
+            setBackupBusy(false, null, null);
+            showStatusLabel(backupStatusLabel, "Copia de seguridad restaurada correctamente.", BackupStatus.SUCCESS);
             if (onDataRestored != null) {
                 onDataRestored.run();
             }
         });
         task.setOnFailed(event -> {
-            setBackupBusy(false, null);
+            setBackupBusy(false, null, null);
             Throwable cause = task.getException();
             String message = cause instanceof IllegalArgumentException
                     ? "El archivo seleccionado no es una copia de seguridad válida de LocalCheckflist."
                     : "No se pudo restaurar la copia de seguridad.";
-            showBackupStatus(message, BackupStatus.ERROR);
+            showStatusLabel(backupStatusLabel, message, BackupStatus.ERROR);
             ConfirmDialog.showError(getOwnerWindow(), "Error al restaurar", message);
         });
         UiUtils.runDaemonTask(task, "backup-restore");
@@ -584,7 +661,7 @@ public class SettingsView extends BorderPane {
             return;
         }
 
-        setBackupBusy(true, "Restableciendo base de datos…");
+        setBackupBusy(true, resetStatusLabel, "Restableciendo base de datos…");
         Task<Void> task = new Task<>() {
             @Override
             protected Void call() throws Exception {
@@ -593,49 +670,49 @@ public class SettingsView extends BorderPane {
             }
         };
         task.setOnSucceeded(event -> {
-            setBackupBusy(false, null);
-            showBackupStatus("Base de datos restablecida correctamente.", BackupStatus.SUCCESS);
+            setBackupBusy(false, null, null);
+            showStatusLabel(resetStatusLabel, "Base de datos restablecida correctamente.", BackupStatus.SUCCESS);
             if (onDataRestored != null) {
                 onDataRestored.run();
             }
         });
         task.setOnFailed(event -> {
-            setBackupBusy(false, null);
+            setBackupBusy(false, null, null);
             String message = "No se pudo restablecer la base de datos.";
-            showBackupStatus(message, BackupStatus.ERROR);
+            showStatusLabel(resetStatusLabel, message, BackupStatus.ERROR);
             ConfirmDialog.showError(getOwnerWindow(), "Error al restablecer", message);
         });
         UiUtils.runDaemonTask(task, "database-reset");
     }
 
-    private void setBackupBusy(boolean busy, String statusMessage) {
+    private void setBackupBusy(boolean busy, Label targetLabel, String statusMessage) {
         backupInProgress = busy;
         exportBackupButton.setDisable(busy);
         restoreBackupButton.setDisable(busy);
         resetDatabaseButton.setDisable(busy);
-        if (statusMessage != null) {
-            showBackupStatus(statusMessage, BackupStatus.INFO);
+        if (targetLabel != null && statusMessage != null) {
+            showStatusLabel(targetLabel, statusMessage, BackupStatus.INFO);
         }
     }
 
-    private void showBackupStatus(String message, BackupStatus status) {
-        backupStatusLabel.getStyleClass().removeAll("secondary-text", "image-status-ok", "error-message");
+    private void showStatusLabel(Label target, String message, BackupStatus status) {
+        target.getStyleClass().removeAll("secondary-text", "image-status-ok", "error-message");
         switch (status) {
             case SUCCESS -> {
-                backupStatusLabel.setText("✓ " + message);
-                backupStatusLabel.getStyleClass().add("image-status-ok");
+                target.setText("✓ " + message);
+                target.getStyleClass().add("image-status-ok");
             }
             case ERROR -> {
-                backupStatusLabel.setText("✕ " + message);
-                backupStatusLabel.getStyleClass().add("error-message");
+                target.setText("✕ " + message);
+                target.getStyleClass().add("error-message");
             }
             case INFO -> {
-                backupStatusLabel.setText(message);
-                backupStatusLabel.getStyleClass().add("secondary-text");
+                target.setText(message);
+                target.getStyleClass().add("secondary-text");
             }
         }
-        backupStatusLabel.setVisible(true);
-        backupStatusLabel.setManaged(true);
+        target.setVisible(true);
+        target.setManaged(true);
     }
 
     private Window getOwnerWindow() {
@@ -699,6 +776,7 @@ public class SettingsView extends BorderPane {
             defaultViewSelector.setValue(AppPreferences.isDefaultPending());
             historyOrderSelector.setValue(AppPreferences.isHistoryNewestFirst());
             historyGroupingSelector.setValue(AppPreferences.getHistoryGrouping());
+            updateCustomPresetButton();
         } finally {
             syncing = false;
         }

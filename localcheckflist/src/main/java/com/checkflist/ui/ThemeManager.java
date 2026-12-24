@@ -92,6 +92,17 @@ public final class ThemeManager {
     private static final String KEY_DARK_SURFACE = "dark_surface_color";
     private static final String KEY_DARK_STARS = "dark_stars_color";
 
+    private static final String KEY_CUSTOM_SAVED = "custom_preset_saved";
+    private static final String KEY_CUSTOM_LIGHT_ACCENT = "custom_light_accent_color";
+    private static final String KEY_CUSTOM_LIGHT_BG = "custom_light_background_color";
+    private static final String KEY_CUSTOM_LIGHT_SURFACE = "custom_light_surface_color";
+    private static final String KEY_CUSTOM_LIGHT_STARS = "custom_light_stars_color";
+
+    private static final String KEY_CUSTOM_DARK_ACCENT = "custom_dark_accent_color";
+    private static final String KEY_CUSTOM_DARK_BG = "custom_dark_background_color";
+    private static final String KEY_CUSTOM_DARK_SURFACE = "custom_dark_surface_color";
+    private static final String KEY_CUSTOM_DARK_STARS = "custom_dark_stars_color";
+
     private record ResolvedTheme(boolean darkSurface, Color surface, Color text, String css) {
     }
 
@@ -105,6 +116,13 @@ public final class ThemeManager {
             KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
             ColorPreset.YELLOW.getDark(),
             new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518"));
+    private static boolean customPresetSaved = loadCustomPresetSaved();
+    private static PaletteColors customLightColors = loadPalette(
+            KEY_CUSTOM_LIGHT_ACCENT, KEY_CUSTOM_LIGHT_BG, KEY_CUSTOM_LIGHT_SURFACE, KEY_CUSTOM_LIGHT_STARS,
+            ColorPreset.YELLOW.getLight(), null);
+    private static PaletteColors customDarkColors = loadPalette(
+            KEY_CUSTOM_DARK_ACCENT, KEY_CUSTOM_DARK_BG, KEY_CUSTOM_DARK_SURFACE, KEY_CUSTOM_DARK_STARS,
+            ColorPreset.YELLOW.getDark(), null);
     private static boolean systemListenerRegistered;
     private static Image appIcon;
     private static boolean appIconLoaded;
@@ -178,6 +196,47 @@ public final class ThemeManager {
     /** Resets both modes to the default palette (IMDb yellow). */
     public static void resetColors() {
         applyPreset(ColorPreset.YELLOW);
+    }
+
+    /** Indicates whether the user has saved a custom theme preset. */
+    public static boolean hasCustomPreset() {
+        return customPresetSaved;
+    }
+
+    /** Returns the saved custom dark-mode palette (for preview swatches), or {@code null} if none is saved. */
+    public static PaletteColors getCustomDarkColors() {
+        return customPresetSaved ? customDarkColors : null;
+    }
+
+    /** Saves the current light and dark palettes into the persistent custom theme slot. */
+    public static void saveCurrentAsCustomPreset() {
+        customLightColors = lightColors;
+        customDarkColors = darkColors;
+        customPresetSaved = true;
+        savePalette(
+                KEY_CUSTOM_LIGHT_ACCENT, KEY_CUSTOM_LIGHT_BG, KEY_CUSTOM_LIGHT_SURFACE, KEY_CUSTOM_LIGHT_STARS,
+                customLightColors);
+        savePalette(
+                KEY_CUSTOM_DARK_ACCENT, KEY_CUSTOM_DARK_BG, KEY_CUSTOM_DARK_SURFACE, KEY_CUSTOM_DARK_STARS,
+                customDarkColors);
+        saveKey(KEY_CUSTOM_SAVED, Boolean.TRUE.toString());
+    }
+
+    /** Applies the saved custom theme preset if available. */
+    public static boolean applyCustomPreset() {
+        if (!customPresetSaved) {
+            return false;
+        }
+        lightColors = customLightColors;
+        darkColors = customDarkColors;
+        savePalette(
+                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS,
+                lightColors);
+        savePalette(
+                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
+                darkColors);
+        applyToAll();
+        return true;
     }
 
     /** Converts a JavaFX {@link Color} into {@code #rrggbb} hexadecimal format. */
@@ -367,6 +426,15 @@ public final class ThemeManager {
         }
     }
 
+    private static boolean loadCustomPresetSaved() {
+        try {
+            Preferences prefs = Preferences.userNodeForPackage(ThemeManager.class);
+            return Boolean.parseBoolean(prefs.get(KEY_CUSTOM_SAVED, "false"));
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
     private static PaletteColors loadPalette(
             String accentKey,
             String bgKey,
@@ -381,7 +449,7 @@ public final class ThemeManager {
                     prefs.get(bgKey, fallback.background()),
                     prefs.get(surfaceKey, fallback.surface()),
                     prefs.get(starsKey, fallback.stars()));
-            if (loaded.equals(legacyPalette)) {
+            if (legacyPalette != null && loaded.equals(legacyPalette)) {
                 savePalette(accentKey, bgKey, surfaceKey, starsKey, fallback);
                 return fallback;
             }
