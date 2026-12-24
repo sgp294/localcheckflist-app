@@ -1,0 +1,275 @@
+package com.checkflist.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import com.checkflist.db.Database;
+import com.checkflist.model.Artwork;
+import com.checkflist.model.ArtworkType;
+import com.checkflist.model.Book;
+import com.checkflist.model.BookFormat;
+import com.checkflist.model.Film;
+import com.checkflist.model.GamePlatform;
+import com.checkflist.model.ReviewState;
+import com.checkflist.model.Serie;
+import com.checkflist.model.Videogame;
+import com.checkflist.model.WhereToSee;
+
+/**
+ * Integration tests for {@link ArtworkService} backed by a temporary SQLite
+ * database.
+ */
+class ArtworkServiceTest {
+
+    private ArtworkService artworkService;
+    private ReviewService reviewService;
+    private Path previousDb;
+
+    @BeforeEach
+    void setUp(@TempDir Path tempDir) {
+        previousDb = Database.getDatabaseFile();
+        Database.setDatabaseFile(tempDir.resolve("test.db"));
+        Database.init();
+        artworkService = new ArtworkService();
+        reviewService = new ReviewService();
+    }
+
+    @AfterEach
+    void tearDown() {
+        Database.setDatabaseFile(previousDb);
+    }
+
+    @Test
+    void listEntriesFiltersByTypeSearchCategoryFranchisePlatformYearAndMonth() {
+        Artwork film = artworkService.save(new Film(
+                null, "Dune: Parte dos", null,
+                artworkService.resolveCategories("Ciencia ficción, Aventura"),
+                artworkService.resolveFranchises("Dune"),
+                166f, artworkService.resolveWhereToSee("Max")));
+        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2024-03-18", 9, "");
+        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2025-01", 10, "");
+
+        Artwork serie = artworkService.save(new Serie(
+                null, "Andor", null,
+                artworkService.resolveCategories("Ciencia ficción"),
+                artworkService.resolveFranchises("Star Wars"),
+                48f, artworkService.resolveWhereToSee("Disney+"), 2, 24));
+        reviewService.create(serie.getArtworkId(), ReviewState.WATCHING, "2026-10-01", "", null, "");
+
+        Artwork game = artworkService.save(new Videogame(
+                null, "Hollow Knight", null,
+                artworkService.resolveCategories("Acción"),
+                artworkService.resolveFranchises("Hollow Knight"),
+                2400f, artworkService.resolveGamePlatforms("Nintendo Switch")));
+        reviewService.create(game.getArtworkId(), ReviewState.PENDING, "", "", null, "");
+
+        Artwork book = artworkService.save(new Book(
+                null, "Dune", null,
+                artworkService.resolveCategories("Ciencia ficción"),
+                artworkService.resolveFranchises("Dune"),
+                704, 48, List.of(BookFormat.PAPER)));
+        reviewService.create(book.getArtworkId(), ReviewState.DONE, "", "2021", 9, "");
+
+        // History returns each DONE record as its own entry.
+        assertEquals(3, artworkService.listEntries(
+                null, "", "Todas las categorías", "Todas las franquicias",
+                "Todas las plataformas", null, null, false, true).size());
+
+        // Filter by type.
+        assertEquals(2, artworkService.listEntries(
+                ArtworkType.FILM, null, null, null, null, null, null, false, true).size());
+
+        // Case-insensitive search + "Todas ..." ignored.
+        assertEquals(3, artworkService.listEntries(
+                null, "dune", "Todas las categorías", null, null, null, null, false, true).size());
+
+        // Filter by category and franchise.
+        assertEquals(3, artworkService.listEntries(
+                null, null, "ciencia ficción", "dune", null, null, null, false, true).size());
+
+        // Platform filter includes matching WhereToSee/GamePlatform and excludes Book.
+        assertEquals(2, artworkService.listEntries(
+                null, null, null, null, "max", null, null, false, true).size());
+        assertEquals(1, artworkService.listEntries(
+                null, null, null, null, "nintendo switch", null, null, true, true).size());
+        assertTrue(artworkService.listEntries(
+                ArtworkType.BOOK, null, null, null, "Max", null, null, false, true).isEmpty());
+
+        // Filter by year and month.
+        assertEquals(1, artworkService.listEntries(
+                null, null, null, null, null, 2024, 3, false, true).size());
+        assertTrue(artworkService.listEntries(
+                null, null, null, null, null, 2021, 3, false, true).isEmpty());
+
+        // Pending mode orders WATCHING before PENDING.
+        List<CatalogEntry> pending = artworkService.listEntries(
+                null, null, null, null, null, null, null, true, true);
+        assertEquals(List.of("Andor", "Hollow Knight"),
+                pending.stream().map(e -> e.artwork().getTitle()).toList());
+    }
+
+    @Test
+    void listEntriesSortsChronologicallyNewestFirstAndOldestFirst() {
+        Artwork a = artworkService.save(new Film(null, "Film A", null, List.of(), List.of(), null, List.of()));
+        Artwork b = artworkService.save(new Film(null, "Film B", null, List.of(), List.of(), null, List.of()));
+        Artwork c = artworkService.save(new Film(null, "Film C", null, List.of(), List.of(), null, List.of()));
+        Artwork d = artworkService.save(new Film(null, "Film D", null, List.of(), List.of(), null, List.of()));
+
+        reviewService.create(a.getArtworkId(), ReviewState.DONE, "", "2024-03-18", null, "");
+        reviewService.create(b.getArtworkId(), ReviewState.DONE, "", "2024-03", null, "");
+        reviewService.create(c.getArtworkId(), ReviewState.DONE, "", "2021", null, "");
+        reviewService.create(d.getArtworkId(), ReviewState.DONE, "", "", null, "");
+
+        List<String> newest = artworkService.listEntries(
+                null, null, null, null, null, null, null, false, true)
+                .stream().map(e -> e.artwork().getTitle()).toList();
+        assertEquals(List.of("Film A", "Film B", "Film C", "Film D"), newest);
+
+        List<String> oldest = artworkService.listEntries(
+                null, null, null, null, null, null, null, false, false)
+                .stream().map(e -> e.artwork().getTitle()).toList();
+        assertEquals(List.of("Film C", "Film B", "Film A", "Film D"), oldest);
+    }
+
+    @Test
+    void listAllUsesSpanishCollationAndListYearsReturnsNewestFirst() {
+        Artwork arbol = artworkService.save(new Film(null, "Árbol", null, List.of(), List.of(), null, List.of()));
+        artworkService.save(new Film(null, "Duna", null, List.of(), List.of(), null, List.of()));
+        artworkService.save(new Film(null, "Barco", null, List.of(), List.of(), null, List.of()));
+        Artwork epica = artworkService.save(new Book(null, "Épica", null, List.of(), List.of(), 200, null, List.of()));
+
+        assertEquals(List.of("Árbol", "Barco", "Duna", "Épica"),
+                artworkService.listAll().stream().map(Artwork::getTitle).toList());
+
+        reviewService.create(arbol.getArtworkId(), ReviewState.DONE, "2019", "2024-05-01", null, "");
+        reviewService.create(epica.getArtworkId(), ReviewState.DONE, "", "2022", null, "");
+
+        assertEquals(List.of(2024, 2022, 2019), artworkService.listYears(null));
+        assertEquals(List.of(2024, 2019), artworkService.listYears(ArtworkType.FILM));
+    }
+
+    @Test
+    void managesCategoriesFranchisesPlatformsAndDefaultSeeding() {
+        artworkService.seedDefaultPlatformsIfEmpty();
+        assertFalse(artworkService.listWhereToSee().isEmpty());
+        assertFalse(artworkService.listGamePlatforms().isEmpty());
+
+        // Adding an artwork prevents re-seeding after deleting platforms.
+        Artwork film = artworkService.save(new Film(
+                null, "Heat", null,
+                List.of(artworkService.addCategory("Thriller")),
+                List.of(artworkService.addFranchise("Crime")),
+                170f,
+                artworkService.resolveWhereToSee("Netflix")));
+
+        assertEquals(artworkService.addCategory("thriller").getCategoryId(),
+                artworkService.addCategory("Thriller").getCategoryId());
+        assertEquals(artworkService.addFranchise("crime").getFranchiseId(),
+                artworkService.addFranchise("Crime").getFranchiseId());
+
+        assertTrue(artworkService.deleteCategory("Thriller"));
+        assertFalse(artworkService.deleteCategory("Thriller"));
+        assertTrue(artworkService.deleteFranchise("Crime"));
+        assertFalse(artworkService.deleteFranchise("Crime"));
+
+        Artwork reloaded = artworkService.findById(film.getArtworkId()).orElseThrow();
+        assertTrue(reloaded.getCategories().isEmpty());
+        assertTrue(reloaded.getFranchises().isEmpty());
+
+        // Delete all seeded platforms and verify seedDefaultPlatformsIfEmpty does not re-add them.
+        for (WhereToSee service : artworkService.listWhereToSee()) {
+            assertTrue(artworkService.deleteWhereToSee(service.getWhereToSee()));
+        }
+        for (GamePlatform platform : artworkService.listGamePlatforms()) {
+            assertTrue(artworkService.deleteGamePlatform(platform.getGameplatform()));
+        }
+        artworkService.seedDefaultPlatformsIfEmpty();
+        assertTrue(artworkService.listWhereToSee().isEmpty());
+        assertTrue(artworkService.listGamePlatforms().isEmpty());
+
+        // Save, rename, collision check, and delete for viewing services and game platforms.
+        WhereToSee s1 = artworkService.saveWhereToSee("Filmin", null);
+        artworkService.saveWhereToSee("Max", null);
+        assertEquals("Filmin", s1.getWhereToSee());
+        assertEquals("Filmin HD", artworkService.renameWhereToSee("Filmin", "Filmin HD").getWhereToSee());
+        assertThrows(IllegalArgumentException.class, () -> artworkService.renameWhereToSee("Filmin HD", "max"));
+        assertThrows(IllegalArgumentException.class, () -> artworkService.renameWhereToSee("Missing", "Other"));
+        assertTrue(artworkService.deleteWhereToSee("Filmin HD"));
+        assertFalse(artworkService.deleteWhereToSee("Filmin HD"));
+
+        GamePlatform g1 = artworkService.saveGamePlatform("PC", null);
+        artworkService.saveGamePlatform("Steam", null);
+        assertEquals("PC", g1.getGameplatform());
+        assertEquals("PC Gamer", artworkService.renameGamePlatform("PC", "PC Gamer").getGameplatform());
+        assertThrows(IllegalArgumentException.class, () -> artworkService.renameGamePlatform("PC Gamer", "steam"));
+        assertThrows(IllegalArgumentException.class, () -> artworkService.renameGamePlatform("Missing", "Other"));
+        assertTrue(artworkService.deleteGamePlatform("PC Gamer"));
+        assertFalse(artworkService.deleteGamePlatform("PC Gamer"));
+    }
+
+    @Test
+    void deletesOrphanManagedImagesOnlyWhenUnreferencedAndNeverTouchesExternalFiles(@TempDir Path tempDir)
+            throws IOException {
+        boolean coversDirExisted = Files.exists(LocalImageStorage.COVERS_DIR);
+        Files.createDirectories(LocalImageStorage.COVERS_DIR);
+
+        String token = UUID.randomUUID().toString().substring(0, 8);
+        Path managed1 = LocalImageStorage.COVERS_DIR.resolve("junit-test-" + token + "-1.jpg");
+        Path managed2 = LocalImageStorage.COVERS_DIR.resolve("junit-test-" + token + "-2.jpg");
+        Path external = tempDir.resolve("external-cover.jpg");
+
+        Files.writeString(managed1, "img1");
+        Files.writeString(managed2, "img2");
+        Files.writeString(external, "ext");
+
+        try {
+            Artwork film1 = artworkService.save(new Film(
+                    null, "Film 1", managed1.toString(), List.of(), List.of(), null, List.of()));
+            Artwork film2 = artworkService.save(new Film(
+                    null, "Film 2", managed1.toString(), List.of(), List.of(), null, List.of()));
+            Artwork film3 = artworkService.save(new Film(
+                    null, "Film 3", external.toString(), List.of(), List.of(), null, List.of()));
+
+            // Shared image must stay when only one referencing artwork is deleted.
+            artworkService.delete(film1.getArtworkId());
+            assertTrue(Files.exists(managed1));
+
+            // Removing the last reference via update must delete the managed file.
+            film2.setImage(managed2.toString());
+            artworkService.save(film2);
+            assertFalse(Files.exists(managed1));
+            assertTrue(Files.exists(managed2));
+
+            // Deleting the sole referencing artwork must delete managed2.
+            artworkService.delete(film2.getArtworkId());
+            assertFalse(Files.exists(managed2));
+
+            // Deleting an artwork pointing to an external file must leave the file intact.
+            artworkService.delete(film3.getArtworkId());
+            assertTrue(Files.exists(external));
+        } finally {
+            Files.deleteIfExists(managed1);
+            Files.deleteIfExists(managed2);
+            if (!coversDirExisted) {
+                try (var stream = Files.list(LocalImageStorage.COVERS_DIR)) {
+                    if (stream.findAny().isEmpty()) {
+                        Files.deleteIfExists(LocalImageStorage.COVERS_DIR);
+                    }
+                }
+            }
+        }
+    }
+}
