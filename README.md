@@ -7,9 +7,10 @@ Aplicación de escritorio local en **Java 22**, **JavaFX 24** y **SQLite** para 
 - **Catálogo de 4 tipos de obra:** películas (`FILM`), series (`SERIE`), videojuegos (`VIDEOGAME`) y libros (`BOOK`), cada uno con sus atributos específicos (duración, temporadas/episodios, páginas/capítulos, formatos, plataformas o servicios de streaming).
 - **Múltiples registros por obra:** seguimiento de cada consumo con estado (`Pendiente`, `En curso`, `Terminado`), fechas parciales (`AAAA`, `AAAA-MM`, `AAAA-MM-DD` o sin fecha), valoración de 1 a 10 y reseña personal. Impide crear un segundo registro activo pendiente/en curso y cuenta cuántas veces se ha completado cada obra.
 - **Búsqueda y filtros en vivo:** búsqueda instantánea por título y panel lateral de filtros por tipo, categoría, franquicia, plataforma/dónde ver, año y mes. El historial se puede ordenar (más recientes o más antiguos) y agrupar por mes, año o sin agrupar.
-- **Gestión de catálogos:** alta y borrado de categorías y franquicias; alta, renombrado (con validación sin distinguir mayúsculas), borrado e iconos propios para servicios de streaming y plataformas de videojuegos.
+- **Gestión de catálogo dedicada («Catálogo»):** vista accesible desde la barra superior para gestionar obras (con filtro por tipo y búsqueda), categorías, franquicias, servicios de streaming y plataformas (alta, renombrado con validación sin distinguir mayúsculas, iconos propios y borrado con confirmación).
+- **Copias de seguridad y datos:** exportación y restauración en `.zip` (`checkflist.db` + `covers/`) y restablecimiento completo de la base de datos desde Ajustes.
 - **Portadas locales y búsqueda web:** selección de archivos locales o búsqueda en APIs públicas sin clave (IMDb, iTunes, TVMaze, Steam, Open Library, Google Books y Wikipedia como último recurso). Limpieza automática de portadas e iconos locales huérfanos cuando dejan de estar referenciados.
-- **Personalización:** tema claro, oscuro o del sistema y paletas de colores configurables desde Ajustes.
+- **Personalización:** tema claro, oscuro o del sistema, paletas de colores configurables (color primario, color secundario, fondo y estrellas) y un hueco persistente **«Mi tema»** para guardar la configuración personalizada desde Ajustes.
 
 ## Requisitos
 
@@ -33,7 +34,7 @@ mvn javafx:run
 mvn test
 ```
 
-En una base de datos nueva, la aplicación arranca sin obras de ejemplo y precarga únicamente las listas base de servicios de streaming y plataformas de videojuegos.
+En una base de datos nueva, la aplicación arranca completamente vacía (sin obras ni plataformas precargadas).
 
 ## Empaquetado distribuible
 
@@ -80,13 +81,13 @@ Las pruebas automatizadas usan directorios temporales (`@TempDir`) y no modifica
 | :--- | :--- |
 | `Ctrl+N` | Abrir el formulario de nuevo registro |
 | `Ctrl+F` | Volver a la lista y enfocar el buscador |
-| `Esc` | Cerrar el panel de filtros, el visor ampliado de portada, el buscador web, la subvista actual o los ajustes |
+| `Esc` | Cerrar el panel de filtros, el visor ampliado de portada, el buscador web, la subvista actual, Catálogo o Ajustes |
 
 ## Estructura del proyecto
 
 ```text
 localcheckflist/
-├── docs/                           # Diagramas PlantUML (base de datos y casos de uso)
+├── docs/                           # Diagramas PlantUML y SVG (base de datos y casos de uso)
 ├── src/main/java/com/checkflist/
 │   ├── App.java                    # Punto de entrada JavaFX
 │   ├── model/                      # Entidades de dominio (Artwork, ReviewRecord, etc.)
@@ -103,3 +104,15 @@ localcheckflist/
 
 - `ui` se comunica exclusivamente con `service` y `model`; nunca accede directamente a `db` ni a `java.sql`.
 - Los errores de base de datos se encapsulan en `PersistenceException` y se presentan al usuario en español.
+
+## Diagrama de base de datos
+
+Fuente editable: [database.plantuml](localcheckflist/docs/database.plantuml).
+
+![Diagrama de base de datos](localcheckflist/docs/database.svg)
+
+## Diagrama de casos de uso
+
+Fuente editable: [usecase.plantuml](localcheckflist/docs/usecase.plantuml).
+
+![Diagrama de casos de uso](localcheckflist/docs/usecase.svg)
