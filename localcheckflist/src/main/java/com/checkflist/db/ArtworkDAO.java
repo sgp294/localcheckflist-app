@@ -148,12 +148,7 @@ public class ArtworkDAO {
      * @throws IllegalArgumentException if the artwork or its required data is invalid
      */
     public Artwork insert(Artwork artwork) throws SQLException {
-        return inTransaction(new SqlWork<Artwork>() {
-            @Override
-            public Artwork execute(Connection conn) throws SQLException {
-                return insert(conn, artwork);
-            }
-        });
+        return inTransaction(conn -> insert(conn, artwork));
     }
 
     /**

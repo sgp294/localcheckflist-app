@@ -496,7 +496,7 @@ public class MainView extends BorderPane {
     }
 
     /** Shows the artworks grid and hides the empty-state message. */
-    public void showGrid() {
+    private void showGrid() {
         emptyState.setVisible(false);
         emptyState.setManaged(false);
         scrollArea.setVisible(true);
@@ -601,10 +601,5 @@ public class MainView extends BorderPane {
     /** @return the primary button for creating a new record */
     public Button getNewRecordButton() {
         return newRecordButton;
-    }
-
-    /** @return the flow pane holding artwork cards */
-    public FlowPane getArtworksGrid() {
-        return artworksGrid;
     }
 }

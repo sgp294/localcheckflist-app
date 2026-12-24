@@ -7,15 +7,6 @@ package com.checkflist.service;
 public class PersistenceException extends RuntimeException {
 
     /**
-     * Creates a persistence exception with a descriptive message.
-     *
-     * @param message description of the failure
-     */
-    public PersistenceException(String message) {
-        super(message);
-    }
-
-    /**
      * Creates a persistence exception with a descriptive message and cause.
      *
      * @param message description of the failure
