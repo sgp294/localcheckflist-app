@@ -18,12 +18,15 @@ import com.checkflist.db.Database;
  */
 public final class LocalImageStorage {
 
-    /** Managed folder for artwork covers. */
-    public static final Path COVERS_DIR =
-            Database.getDataDir().resolve("covers").toAbsolutePath().normalize();
+    /** Returns the active managed folder for artwork covers. */
+    public static Path getCoversDir() {
+        return Database.getDataDir().resolve("covers").toAbsolutePath().normalize();
+    }
 
-    /** Managed folder for platform and streaming service icons. */
-    public static final Path PLATFORM_ICONS_DIR = COVERS_DIR.resolve("platforms");
+    /** Returns the active managed folder for platform and streaming service icons. */
+    public static Path getPlatformIconsDir() {
+        return getCoversDir().resolve("platforms");
+    }
 
     private LocalImageStorage() {
     }
@@ -100,8 +103,9 @@ public final class LocalImageStorage {
      * resolved against the data directory); otherwise returns {@code null}.
      */
     static Path normalizeManagedPath(String imagePath) {
+        Path coversDir = getCoversDir();
         Path target = resolveLocalPath(imagePath);
-        if (target != null && target.startsWith(COVERS_DIR) && !target.equals(COVERS_DIR)) {
+        if (target != null && target.startsWith(coversDir) && !target.equals(coversDir)) {
             return target;
         }
         return null;

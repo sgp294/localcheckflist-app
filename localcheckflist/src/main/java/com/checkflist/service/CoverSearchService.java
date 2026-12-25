@@ -24,7 +24,7 @@ import com.checkflist.model.ArtworkType;
 
 /**
  * Searches for cover images across keyless public APIs and downloads the chosen
- * image into the managed covers directory ({@link LocalImageStorage#COVERS_DIR})
+ * image into the managed covers directory ({@link LocalImageStorage#getCoversDir()})
  * using only standard JDK {@link HttpClient}.
  */
 public class CoverSearchService {
@@ -168,13 +168,13 @@ public class CoverSearchService {
     /**
      * Downloads the image from {@code imageUrl} (or {@code fallbackUrl} if the
      * primary request fails) and saves it under a unique name inside the
-     * managed covers directory ({@link LocalImageStorage#COVERS_DIR}).
+     * managed covers directory ({@link LocalImageStorage#getCoversDir()}).
      *
      * @return the local path of the saved file
      */
     public String downloadToCovers(String imageUrl, String fallbackUrl, String suggestedTitle)
             throws IOException, InterruptedException {
-        return downloadToFolder(imageUrl, fallbackUrl, suggestedTitle, LocalImageStorage.COVERS_DIR);
+        return downloadToFolder(imageUrl, fallbackUrl, suggestedTitle, LocalImageStorage.getCoversDir());
     }
 
     /**

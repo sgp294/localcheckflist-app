@@ -36,12 +36,14 @@ class ArtworkServiceTest {
 
     private ArtworkService artworkService;
     private ReviewService reviewService;
+    private Path previousDataDir;
     private Path previousDb;
 
     @BeforeEach
     void setUp(@TempDir Path tempDir) {
+        previousDataDir = Database.getDataDir();
         previousDb = Database.getDatabaseFile();
-        Database.setDatabaseFile(tempDir.resolve("test.db"));
+        Database.setDataDir(tempDir);
         Database.init();
         artworkService = new ArtworkService();
         reviewService = new ReviewService();
@@ -49,6 +51,7 @@ class ArtworkServiceTest {
 
     @AfterEach
     void tearDown() {
+        Database.setDataDir(previousDataDir);
         Database.setDatabaseFile(previousDb);
     }
 
@@ -222,12 +225,13 @@ class ArtworkServiceTest {
     @Test
     void deletesOrphanManagedImagesOnlyWhenUnreferencedAndNeverTouchesExternalFiles(@TempDir Path tempDir)
             throws IOException {
-        boolean coversDirExisted = Files.exists(LocalImageStorage.COVERS_DIR);
-        Files.createDirectories(LocalImageStorage.COVERS_DIR);
+        Path coversDir = LocalImageStorage.getCoversDir();
+        boolean coversDirExisted = Files.exists(coversDir);
+        Files.createDirectories(coversDir);
 
         String token = UUID.randomUUID().toString().substring(0, 8);
-        Path managed1 = LocalImageStorage.COVERS_DIR.resolve("junit-test-" + token + "-1.jpg");
-        Path managed2 = LocalImageStorage.COVERS_DIR.resolve("junit-test-" + token + "-2.jpg");
+        Path managed1 = coversDir.resolve("junit-test-" + token + "-1.jpg");
+        Path managed2 = coversDir.resolve("junit-test-" + token + "-2.jpg");
         Path external = tempDir.resolve("external-cover.jpg");
 
         Files.writeString(managed1, "img1");
@@ -263,9 +267,9 @@ class ArtworkServiceTest {
             Files.deleteIfExists(managed1);
             Files.deleteIfExists(managed2);
             if (!coversDirExisted) {
-                try (var stream = Files.list(LocalImageStorage.COVERS_DIR)) {
+                try (var stream = Files.list(coversDir)) {
                     if (stream.findAny().isEmpty()) {
-                        Files.deleteIfExists(LocalImageStorage.COVERS_DIR);
+                        Files.deleteIfExists(coversDir);
                     }
                 }
             }

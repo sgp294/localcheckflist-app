@@ -19,11 +19,12 @@ import java.util.Objects;
  */
 public final class Database {
 
-    private static final Path DATA_DIR =
-            Path.of(System.getProperty("user.home"), ".localcheckflist");
+    private static final Path DEFAULT_DATA_DIR =
+            Path.of(System.getProperty("user.home"), ".localcheckflist").toAbsolutePath().normalize();
     private static final String SCHEMA_PATH = "/db/schema.sql";
 
-    private static volatile Path databaseFile = DATA_DIR.resolve("checkflist.db");
+    private static volatile Path dataDir = DEFAULT_DATA_DIR;
+    private static volatile Path databaseFile = DEFAULT_DATA_DIR.resolve("checkflist.db");
 
     // Utility class; instances are not needed.
     private Database() {
@@ -124,13 +125,35 @@ public final class Database {
     }
 
     /**
-     * Returns the application data directory ({@code ~/.localcheckflist}),
-     * reused by local image storage and other utilities.
+     * Returns the default application data directory ({@code ~/.localcheckflist}).
      *
-     * @return the application data directory path
+     * @return the default application data directory path
+     */
+    public static Path getDefaultDataDir() {
+        return DEFAULT_DATA_DIR;
+    }
+
+    /**
+     * Returns the active application data directory (defaults to
+     * {@code ~/.localcheckflist}), reused by local image storage and backups.
+     *
+     * @return the active application data directory path
      */
     public static Path getDataDir() {
-        return DATA_DIR;
+        return dataDir;
+    }
+
+    /**
+     * Updates the active application data directory and points the SQLite
+     * database file to {@code checkflist.db} inside that directory.
+     *
+     * @param directory the data directory path to use
+     */
+    public static void setDataDir(Path directory) {
+        dataDir = Objects.requireNonNull(directory, "Data directory cannot be null")
+                .toAbsolutePath()
+                .normalize();
+        databaseFile = dataDir.resolve("checkflist.db");
     }
 
     /**

@@ -531,7 +531,7 @@ public class CatalogView extends BorderPane {
                 runIconTask(item.name(), "Descargando imagen de «" + item.name() + "»…",
                         "No se pudo descargar el icono desde esa URL.", "catalog-icon-download",
                         () -> coverSearchService.downloadToFolder(
-                                trimmedUrl, null, item.name(), LocalImageStorage.PLATFORM_ICONS_DIR));
+                                trimmedUrl, null, item.name(), LocalImageStorage.getPlatformIconsDir()));
             });
 
             Button fileButton = new Button("Buscar en local");
@@ -541,7 +541,7 @@ public class CatalogView extends BorderPane {
                 if (file != null) {
                     runIconTask(item.name(), "Copiando imagen de «" + item.name() + "»…",
                             "No se pudo copiar la imagen seleccionada.", "catalog-icon-copy",
-                            () -> LocalImageStorage.copyToManagedFolder(file, LocalImageStorage.PLATFORM_ICONS_DIR));
+                            () -> LocalImageStorage.copyToManagedFolder(file, LocalImageStorage.getPlatformIconsDir()));
                 }
             });
 

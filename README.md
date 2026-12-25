@@ -68,7 +68,9 @@ jpackage --name LocalCheckflist \
 
 ## Ubicación de datos locales
 
-- **Base de datos SQLite:** `~/.localcheckflist/checkflist.db`
+Por defecto los datos se guardan en `~/.localcheckflist/`, pero puedes cambiar la carpeta (con migración opcional de base de datos y portadas) desde **Ajustes → Datos y copias de seguridad**:
+
+- **Base de datos SQLite:** `~/.localcheckflist/checkflist.db` (o en la carpeta configurada)
 - **Portadas de obras:** `~/.localcheckflist/covers/`
 - **Iconos de plataformas y servicios:** `~/.localcheckflist/covers/platforms/`
 - **Preferencias de interfaz:** `java.util.prefs.Preferences`

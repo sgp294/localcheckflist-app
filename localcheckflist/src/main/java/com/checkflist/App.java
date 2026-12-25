@@ -1,9 +1,12 @@
 package com.checkflist;
 
+import java.nio.file.Path;
+
 import com.checkflist.db.Database;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.PersistenceException;
 import com.checkflist.service.ReviewService;
+import com.checkflist.ui.AppPreferences;
 import com.checkflist.ui.ConfirmDialog;
 import com.checkflist.ui.MainController;
 import com.checkflist.ui.MainView;
@@ -27,6 +30,10 @@ public class App extends Application {
     public void start(Stage stage) {
         ArtworkService artworkService;
         try {
+            Path customDataDir = AppPreferences.getCustomDataDir();
+            if (customDataDir != null) {
+                Database.setDataDir(customDataDir);
+            }
             Database.init();
             artworkService = new ArtworkService();
         } catch (IllegalStateException | PersistenceException ex) {

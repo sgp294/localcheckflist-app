@@ -1,6 +1,8 @@
 package com.checkflist.ui;
 
 import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
@@ -8,6 +10,7 @@ import java.util.Map;
 
 import com.checkflist.model.ArtworkType;
 import com.checkflist.service.BackupService;
+import com.checkflist.service.BackupService.DataDirectoryChangeResult;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
 import com.checkflist.ui.SegmentedSelector.Option;
 import com.checkflist.ui.ThemeManager.ColorPreset;
@@ -17,6 +20,7 @@ import com.checkflist.ui.ThemeManager.ThemeMode;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
@@ -24,6 +28,8 @@ import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.FlowPane;
@@ -35,7 +41,10 @@ import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
 import javafx.scene.shape.SVGPath;
+import javafx.stage.DirectoryChooser;
 import javafx.stage.FileChooser;
+import javafx.stage.Modality;
+import javafx.stage.Stage;
 import javafx.stage.Window;
 
 /**
@@ -93,6 +102,13 @@ public class SettingsView extends BorderPane {
         ERROR
     }
 
+    private enum MigrationChoice {
+        MIGRATE_AND_DELETE,
+        MIGRATE_AND_KEEP,
+        SWITCH_ONLY,
+        CANCEL
+    }
+
     private final Map<Section, Button> sectionButtons = new EnumMap<>(Section.class);
     private final Map<Section, VBox> sectionPanels = new EnumMap<>(Section.class);
     private final VBox sectionContainer = new VBox();
@@ -138,6 +154,10 @@ public class SettingsView extends BorderPane {
             AppPreferences.getHistoryGrouping());
 
     private final BackupService backupService = new BackupService();
+    private final TextField dataDirField = new TextField();
+    private final Button changeDataDirButton = new Button("Cambiar carpeta…");
+    private final Button defaultDataDirButton = new Button("Usar ubicación por defecto");
+    private final Label locationStatusLabel = new Label();
     private final Button exportBackupButton = new Button("Exportar copia…");
     private final Button restoreBackupButton = new Button("Restaurar copia…");
     private final Button resetDatabaseButton = new Button("Restablecer base de datos…");
@@ -198,6 +218,7 @@ public class SettingsView extends BorderPane {
         selectSection(Section.STARTUP_AND_LISTS);
         contentScroll.setVvalue(0);
         if (!backupInProgress) {
+            UiUtils.hideError(locationStatusLabel);
             UiUtils.hideError(backupStatusLabel);
             UiUtils.hideError(resetStatusLabel);
         }
@@ -510,12 +531,38 @@ public class SettingsView extends BorderPane {
     }
 
     private VBox buildDataAndBackupsSection() {
-        Label sectionTitle = new Label("Datos y copias de seguridad");
-        sectionTitle.getStyleClass().add("section-subtitle");
+        Label locationTitle = new Label("Ubicación de la base de datos");
+        locationTitle.getStyleClass().add("section-subtitle");
 
-        TextField dataDirField = new TextField(backupService.getDataDirectory().toString());
         dataDirField.setEditable(false);
         dataDirField.setAccessibleText("Ruta de datos locales de LocalCheckflist");
+
+        Label locationDescription = new Label(
+                "Carpeta donde se guardan la base de datos SQLite (checkflist.db) "
+                        + "y las portadas e iconos locales (covers/).");
+        locationDescription.getStyleClass().add("muted-text");
+        locationDescription.setWrapText(true);
+
+        changeDataDirButton.setOnAction(event -> handleChooseDataDirectory());
+        defaultDataDirButton.setOnAction(event ->
+                promptAndChangeDataDirectory(backupService.getDefaultDataDirectory()));
+
+        HBox locationActions = new HBox(10, changeDataDirButton, defaultDataDirButton);
+        locationActions.setAlignment(Pos.CENTER_LEFT);
+
+        locationStatusLabel.setWrapText(true);
+        UiUtils.hideError(locationStatusLabel);
+
+        VBox locationCard = new VBox(14,
+                locationTitle,
+                UiUtils.createFieldGroup("Carpeta activa", dataDirField),
+                locationDescription,
+                locationActions,
+                locationStatusLabel);
+        locationCard.getStyleClass().add("form-panel");
+
+        Label sectionTitle = new Label("Copias de seguridad");
+        sectionTitle.getStyleClass().add("section-subtitle");
 
         Label description = new Label(
                 "Exporta una copia en formato .zip con la base de datos SQLite y las portadas e iconos locales, "
@@ -537,7 +584,6 @@ public class SettingsView extends BorderPane {
 
         VBox backupCard = new VBox(14,
                 sectionTitle,
-                UiUtils.createFieldGroup("Ubicación de datos locales", dataDirField),
                 description,
                 backupActions,
                 backupStatusLabel);
@@ -565,7 +611,191 @@ public class SettingsView extends BorderPane {
                 resetStatusLabel);
         resetCard.getStyleClass().add("form-panel");
 
-        return new VBox(14, backupCard, resetCard);
+        updateDataDirControls();
+        return new VBox(14, locationCard, backupCard, resetCard);
+    }
+
+    private void handleChooseDataDirectory() {
+        DirectoryChooser chooser = new DirectoryChooser();
+        chooser.setTitle("Seleccionar carpeta para la base de datos");
+        Path currentDir = backupService.getDataDirectory();
+        if (Files.isDirectory(currentDir)) {
+            chooser.setInitialDirectory(currentDir.toFile());
+        }
+        File selected = chooser.showDialog(getOwnerWindow());
+        if (selected == null) {
+            return;
+        }
+        promptAndChangeDataDirectory(selected.toPath());
+    }
+
+    private void promptAndChangeDataDirectory(Path targetDirectory) {
+        if (targetDirectory == null) {
+            return;
+        }
+        Path currentDir = backupService.getDataDirectory().toAbsolutePath().normalize();
+        Path normalizedTarget = targetDirectory.toAbsolutePath().normalize();
+        if (normalizedTarget.equals(currentDir)) {
+            showStatusLabel(locationStatusLabel,
+                    "La carpeta seleccionada ya es la ubicación actual.", BackupStatus.INFO);
+            return;
+        }
+        if (normalizedTarget.startsWith(currentDir) || currentDir.startsWith(normalizedTarget)) {
+            String message = "La nueva carpeta no puede estar dentro de la carpeta actual ni contenerla.";
+            showStatusLabel(locationStatusLabel, message, BackupStatus.ERROR);
+            ConfirmDialog.showError(getOwnerWindow(), "Carpeta no válida", message);
+            return;
+        }
+
+        MigrationChoice choice = showMigrationDialog(
+                normalizedTarget, backupService.hasDatabaseAt(normalizedTarget));
+        if (choice == MigrationChoice.CANCEL) {
+            return;
+        }
+
+        boolean migrate = choice == MigrationChoice.MIGRATE_AND_DELETE
+                || choice == MigrationChoice.MIGRATE_AND_KEEP;
+        boolean deleteOld = choice == MigrationChoice.MIGRATE_AND_DELETE;
+
+        setBackupBusy(true, locationStatusLabel,
+                migrate ? "Migrando datos a la nueva carpeta…" : "Cambiando ubicación de datos…");
+        Task<DataDirectoryChangeResult> task = new Task<>() {
+            @Override
+            protected DataDirectoryChangeResult call() throws Exception {
+                return backupService.changeDataDirectory(normalizedTarget, migrate, deleteOld);
+            }
+        };
+        task.setOnSucceeded(event -> {
+            DataDirectoryChangeResult result = task.getValue();
+            boolean isDefault = result.newDirectory().equals(backupService.getDefaultDataDirectory());
+            AppPreferences.setCustomDataDir(isDefault ? null : result.newDirectory());
+            setBackupBusy(false, null, null);
+            updateDataDirControls();
+
+            String message;
+            if (result.migrated() && result.oldDataDeleted()) {
+                if (result.oldDirectoryRemoved()) {
+                    message = "Datos migrados a «" + result.newDirectory()
+                            + "» y carpeta anterior eliminada.";
+                } else {
+                    message = "Datos migrados a «" + result.newDirectory()
+                            + "». Se eliminaron los datos de LocalCheckflist en la carpeta anterior, "
+                            + "pero la carpeta se conservó porque contiene otros archivos.";
+                }
+            } else if (result.migrated()) {
+                message = "Datos migrados a «" + result.newDirectory()
+                        + "». Se ha conservado la carpeta anterior.";
+            } else {
+                message = "Ubicación cambiada a «" + result.newDirectory() + "» sin migrar datos.";
+            }
+            showStatusLabel(locationStatusLabel, message, BackupStatus.SUCCESS);
+            if (onDataRestored != null) {
+                onDataRestored.run();
+            }
+        });
+        task.setOnFailed(event -> {
+            setBackupBusy(false, null, null);
+            updateDataDirControls();
+            Throwable cause = task.getException();
+            String message = cause instanceof IllegalArgumentException && cause.getMessage() != null
+                    ? cause.getMessage()
+                    : "No se pudo cambiar la ubicación de la base de datos.";
+            showStatusLabel(locationStatusLabel, message, BackupStatus.ERROR);
+            ConfirmDialog.showError(getOwnerWindow(), "Error al cambiar ubicación", message);
+        });
+        UiUtils.runDaemonTask(task, "data-dir-change");
+    }
+
+    private MigrationChoice showMigrationDialog(Path targetDir, boolean targetHasDatabase) {
+        Stage dialog = new Stage();
+        dialog.initModality(Modality.APPLICATION_MODAL);
+        Window owner = getOwnerWindow();
+        if (owner != null) {
+            dialog.initOwner(owner);
+        }
+        dialog.setResizable(false);
+        dialog.setTitle("Cambiar ubicación de datos");
+
+        MigrationChoice[] result = {MigrationChoice.CANCEL};
+
+        Label header = new Label("Cambiar ubicación de datos");
+        header.getStyleClass().add("modal-title");
+        header.setWrapText(true);
+
+        String message = "Nueva carpeta seleccionada:\n" + targetDir + "\n\n"
+                + "¿Quieres migrar la base de datos y las portadas actuales a la nueva ubicación?";
+        if (targetHasDatabase) {
+            message += "\n\nAviso: la carpeta de destino ya contiene un archivo checkflist.db. "
+                    + "Si migras tus datos actuales, se sobrescribirá; si cambias sin migrar, "
+                    + "se abrirá esa base de datos existente.";
+        }
+        Label body = new Label(message);
+        body.getStyleClass().add("confirm-text");
+        body.setWrapText(true);
+
+        Button migrateAndDeleteButton = new Button("Migrar y borrar la carpeta anterior");
+        migrateAndDeleteButton.getStyleClass().add("primary-button");
+        migrateAndDeleteButton.setMaxWidth(Double.MAX_VALUE);
+        migrateAndDeleteButton.setDefaultButton(true);
+        migrateAndDeleteButton.setOnAction(event -> {
+            result[0] = MigrationChoice.MIGRATE_AND_DELETE;
+            dialog.close();
+        });
+
+        Button migrateAndKeepButton = new Button("Migrar y conservar la carpeta anterior");
+        migrateAndKeepButton.setMaxWidth(Double.MAX_VALUE);
+        migrateAndKeepButton.setOnAction(event -> {
+            result[0] = MigrationChoice.MIGRATE_AND_KEEP;
+            dialog.close();
+        });
+
+        Button switchOnlyButton = new Button("Cambiar sin migrar");
+        switchOnlyButton.setMaxWidth(Double.MAX_VALUE);
+        switchOnlyButton.setOnAction(event -> {
+            result[0] = MigrationChoice.SWITCH_ONLY;
+            dialog.close();
+        });
+
+        VBox choicesBox = new VBox(8, migrateAndDeleteButton, migrateAndKeepButton, switchOnlyButton);
+
+        Button cancelButton = new Button("Cancelar");
+        cancelButton.setCancelButton(true);
+        cancelButton.setOnAction(event -> {
+            result[0] = MigrationChoice.CANCEL;
+            dialog.close();
+        });
+
+        HBox actions = new HBox(10, cancelButton);
+        actions.setAlignment(Pos.CENTER_RIGHT);
+        actions.getStyleClass().add("modal-actions");
+
+        VBox root = new VBox(14, header, body, choicesBox, actions);
+        root.getStyleClass().add("modal-container");
+        root.setPrefWidth(460);
+        root.setMinWidth(400);
+
+        Scene scene = new Scene(root);
+        ThemeManager.apply(scene, dialog);
+        scene.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
+            if (event.getCode() == KeyCode.ESCAPE) {
+                event.consume();
+                result[0] = MigrationChoice.CANCEL;
+                dialog.close();
+            }
+        });
+
+        dialog.setScene(scene);
+        dialog.showAndWait();
+        return result[0];
+    }
+
+    private void updateDataDirControls() {
+        Path activeDir = backupService.getDataDirectory().toAbsolutePath().normalize();
+        Path defaultDir = backupService.getDefaultDataDirectory().toAbsolutePath().normalize();
+        dataDirField.setText(activeDir.toString());
+        if (!backupInProgress) {
+            defaultDataDirButton.setDisable(activeDir.equals(defaultDir));
+        }
     }
 
     private void handleExportBackup() {
@@ -687,6 +917,10 @@ public class SettingsView extends BorderPane {
 
     private void setBackupBusy(boolean busy, Label targetLabel, String statusMessage) {
         backupInProgress = busy;
+        changeDataDirButton.setDisable(busy);
+        defaultDataDirButton.setDisable(busy
+                || backupService.getDataDirectory().toAbsolutePath().normalize()
+                        .equals(backupService.getDefaultDataDirectory().toAbsolutePath().normalize()));
         exportBackupButton.setDisable(busy);
         restoreBackupButton.setDisable(busy);
         resetDatabaseButton.setDisable(busy);
@@ -777,6 +1011,7 @@ public class SettingsView extends BorderPane {
             historyOrderSelector.setValue(AppPreferences.isHistoryNewestFirst());
             historyGroupingSelector.setValue(AppPreferences.getHistoryGrouping());
             updateCustomPresetButton();
+            updateDataDirControls();
         } finally {
             syncing = false;
         }

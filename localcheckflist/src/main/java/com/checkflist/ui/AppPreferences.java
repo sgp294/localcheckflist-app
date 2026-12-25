@@ -1,5 +1,6 @@
 package com.checkflist.ui;
 
+import java.nio.file.Path;
 import java.util.prefs.Preferences;
 
 import com.checkflist.model.ArtworkType;
@@ -20,6 +21,7 @@ public final class AppPreferences {
     private static final String KEY_DEFAULT_PENDING = "default_pending";
     private static final String KEY_HISTORY_NEWEST = "history_newest_first";
     private static final String KEY_HISTORY_GROUPING = "history_grouping";
+    private static final String KEY_DATA_DIR = "data_dir";
 
     private static final String TAB_ALL = "ALL";
 
@@ -96,6 +98,37 @@ public final class AppPreferences {
         try {
             HistoryGrouping safe = grouping == null ? HistoryGrouping.NONE : grouping;
             prefs().put(KEY_HISTORY_GROUPING, safe.name());
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /**
+     * Returns the custom data directory configured by the user, or {@code null}
+     * when using the default directory ({@code ~/.localcheckflist}).
+     */
+    public static Path getCustomDataDir() {
+        try {
+            String value = prefs().get(KEY_DATA_DIR, "");
+            if (value == null || value.isBlank()) {
+                return null;
+            }
+            return Path.of(value).toAbsolutePath().normalize();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Persists a custom data directory, or clears the setting to revert to the
+     * default directory when {@code directory} is {@code null}.
+     */
+    public static void setCustomDataDir(Path directory) {
+        try {
+            if (directory == null) {
+                prefs().remove(KEY_DATA_DIR);
+            } else {
+                prefs().put(KEY_DATA_DIR, directory.toAbsolutePath().normalize().toString());
+            }
         } catch (RuntimeException ignored) {
         }
     }

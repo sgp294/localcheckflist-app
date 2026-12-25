@@ -1109,7 +1109,7 @@ public class ArtworkFormView extends StackPane {
             runIconTask(item.name(), "Descargando imagen de «" + item.name() + "»…",
                     "No se pudo descargar el icono desde esa URL.", "platform-icon-download", isGame,
                     () -> coverSearchService.downloadToFolder(
-                            trimmedUrl, null, item.name(), LocalImageStorage.PLATFORM_ICONS_DIR));
+                            trimmedUrl, null, item.name(), LocalImageStorage.getPlatformIconsDir()));
         });
 
         Button fileButton = new Button("Buscar en local");
@@ -1119,7 +1119,7 @@ public class ArtworkFormView extends StackPane {
             if (file != null) {
                 runIconTask(item.name(), "Copiando imagen de «" + item.name() + "»…",
                         "No se pudo copiar la imagen de la plataforma.", "platform-icon-copy", isGame,
-                        () -> LocalImageStorage.copyToManagedFolder(file, LocalImageStorage.PLATFORM_ICONS_DIR));
+                        () -> LocalImageStorage.copyToManagedFolder(file, LocalImageStorage.getPlatformIconsDir()));
             }
         });
 
@@ -1237,7 +1237,7 @@ public class ArtworkFormView extends StackPane {
             }
         } else if (selectedWebCover != null) {
             hasImage = true;
-            pathText = "Pendiente de guardar en " + LocalImageStorage.COVERS_DIR + " (" + selectedWebCover.source() + ")";
+            pathText = "Pendiente de guardar en " + LocalImageStorage.getCoversDir() + " (" + selectedWebCover.source() + ")";
             image = selectedWebThumbnail;
         } else if (currentImagePath != null && !currentImagePath.isBlank()) {
             hasImage = true;
@@ -1367,7 +1367,7 @@ public class ArtworkFormView extends StackPane {
         if (selectedImageFile != null) {
             File source = selectedImageFile;
             saveWithImageAsync(
-                    () -> LocalImageStorage.copyToManagedFolder(source, LocalImageStorage.COVERS_DIR),
+                    () -> LocalImageStorage.copyToManagedFolder(source, LocalImageStorage.getCoversDir()),
                     "cover-copy",
                     "No se pudo copiar la imagen seleccionada.",
                     draft);

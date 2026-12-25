@@ -33,7 +33,9 @@ import com.checkflist.model.ReviewState;
  */
 class BackupServiceTest {
 
+    private Path previousDataDir;
     private Path previousDb;
+    private Path dataDir;
     private Path coversDir;
     private BackupService backupService;
     private ArtworkService artworkService;
@@ -41,12 +43,13 @@ class BackupServiceTest {
 
     @BeforeEach
     void setUp(@TempDir Path tempDir) throws IOException {
+        previousDataDir = Database.getDataDir();
         previousDb = Database.getDatabaseFile();
-        Path dataDir = tempDir.resolve("data");
+        dataDir = tempDir.resolve("data");
         coversDir = dataDir.resolve("covers");
         Files.createDirectories(coversDir);
 
-        Database.setDatabaseFile(dataDir.resolve("checkflist.db"));
+        Database.setDataDir(dataDir);
         Database.init();
 
         backupService = new BackupService(dataDir, coversDir);
@@ -56,6 +59,7 @@ class BackupServiceTest {
 
     @AfterEach
     void tearDown() {
+        Database.setDataDir(previousDataDir);
         Database.setDatabaseFile(previousDb);
     }
 
@@ -153,6 +157,120 @@ class BackupServiceTest {
         // Database remains usable after reset.
         Artwork fresh = artworkService.save(new Film(null, "Fresh Film", null, List.of(), List.of(), null, List.of()));
         assertEquals("Fresh Film", artworkService.findById(fresh.getArtworkId()).orElseThrow().getTitle());
+    }
+
+    @Test
+    void changeDataDirectoryMigratesDataRewritesCoverPathsAndDeletesEmptyOldDirectory(@TempDir Path tempDir)
+            throws IOException {
+        Path cover = coversDir.resolve("poster.jpg");
+        Path icon = coversDir.resolve("platforms/steam.png");
+        Files.createDirectories(icon.getParent());
+        Files.writeString(cover, "poster-bytes");
+        Files.writeString(icon, "icon-bytes");
+
+        Path externalCover = tempDir.resolve("external.jpg");
+        Files.writeString(externalCover, "external-bytes");
+
+        var platform = artworkService.saveGamePlatform("Steam", icon.toString());
+        var service = artworkService.saveWhereToSee("Max", "https://example.com/max.png");
+        Artwork migratedFilm = artworkService.save(new Film(
+                null, "Blade Runner", cover.toString(),
+                artworkService.resolveCategories("Sci-Fi"),
+                artworkService.resolveFranchises("Blade Runner"),
+                117f, List.of(service)));
+        Artwork externalFilm = artworkService.save(new Film(
+                null, "External Cover Film", externalCover.toString(),
+                List.of(), List.of(), 90f, List.of()));
+        reviewService.create(migratedFilm.getArtworkId(), ReviewState.DONE, "", "2024", 10, "Classic");
+
+        Path newDir = tempDir.resolve("custom-data");
+        BackupService dynamicService = new BackupService();
+        BackupService.DataDirectoryChangeResult result =
+                dynamicService.changeDataDirectory(newDir, true, true);
+
+        assertEquals(newDir.toAbsolutePath().normalize(), result.newDirectory());
+        assertTrue(result.migrated());
+        assertTrue(result.oldDataDeleted());
+        assertTrue(result.oldDirectoryRemoved());
+        assertFalse(Files.exists(dataDir));
+        assertEquals(newDir.toAbsolutePath().normalize(), Database.getDataDir());
+
+        Path expectedNewCover = newDir.resolve("covers/poster.jpg").toAbsolutePath().normalize();
+        Path expectedNewIcon = newDir.resolve("covers/platforms/steam.png").toAbsolutePath().normalize();
+        assertTrue(Files.isRegularFile(expectedNewCover));
+        assertTrue(Files.isRegularFile(expectedNewIcon));
+        assertEquals("poster-bytes", Files.readString(expectedNewCover));
+        assertEquals("icon-bytes", Files.readString(expectedNewIcon));
+
+        Artwork reloaded = artworkService.findById(migratedFilm.getArtworkId()).orElseThrow();
+        assertEquals(expectedNewCover.toString(), reloaded.getImage());
+        assertEquals(expectedNewIcon.toString(),
+                artworkService.listGamePlatforms().stream()
+                        .filter(p -> p.getGameplatform().equals(platform.getGameplatform()))
+                        .findFirst().orElseThrow().getImage());
+        assertEquals("https://example.com/max.png",
+                artworkService.listWhereToSee().stream()
+                        .filter(w -> w.getWhereToSee().equals(service.getWhereToSee()))
+                        .findFirst().orElseThrow().getImage());
+        assertEquals(externalCover.toString(),
+                artworkService.findById(externalFilm.getArtworkId()).orElseThrow().getImage());
+        assertEquals(1, reviewService.listByArtwork(migratedFilm.getArtworkId()).size());
+    }
+
+    @Test
+    void changeDataDirectoryPreservesUnrelatedFilesWhenDeletingOldData(@TempDir Path tempDir) throws IOException {
+        Path unrelated = dataDir.resolve("notes.txt");
+        Files.writeString(unrelated, "keep me");
+        Path cover = coversDir.resolve("c.jpg");
+        Files.writeString(cover, "img");
+        artworkService.save(new Film(null, "Keep Notes", cover.toString(), List.of(), List.of(), 100f, List.of()));
+
+        Path newDir = tempDir.resolve("new-location");
+        BackupService dynamicService = new BackupService();
+        BackupService.DataDirectoryChangeResult result =
+                dynamicService.changeDataDirectory(newDir, true, true);
+
+        assertTrue(result.oldDataDeleted());
+        assertFalse(result.oldDirectoryRemoved());
+        assertTrue(Files.isDirectory(dataDir));
+        assertTrue(Files.isRegularFile(unrelated));
+        assertFalse(Files.exists(dataDir.resolve("checkflist.db")));
+        assertFalse(Files.exists(coversDir));
+        assertEquals(1, artworkService.listAll().size());
+    }
+
+    @Test
+    void changeDataDirectoryWithoutMigrationKeepsOldDataAndOpensTarget(@TempDir Path tempDir) throws IOException {
+        artworkService.save(new Film(null, "Old Film", null, List.of(), List.of(), 100f, List.of()));
+
+        Path newDir = tempDir.resolve("fresh-location");
+        BackupService dynamicService = new BackupService();
+        BackupService.DataDirectoryChangeResult result =
+                dynamicService.changeDataDirectory(newDir, false, false);
+
+        assertFalse(result.migrated());
+        assertFalse(result.oldDataDeleted());
+        assertFalse(result.oldDirectoryRemoved());
+        assertTrue(Files.isRegularFile(dataDir.resolve("checkflist.db")));
+        assertTrue(Files.isRegularFile(newDir.resolve("checkflist.db")));
+        assertTrue(Files.isDirectory(newDir.resolve("covers")));
+        assertTrue(artworkService.listAll().isEmpty());
+
+        // Switching back without migration opens the original database intact.
+        dynamicService.changeDataDirectory(dataDir, false, false);
+        assertEquals(1, artworkService.listAll().size());
+        assertEquals("Old Film", artworkService.listAll().getFirst().getTitle());
+    }
+
+    @Test
+    void changeDataDirectoryRejectsSameOrNestedDirectories() {
+        BackupService dynamicService = new BackupService();
+        assertThrows(IllegalArgumentException.class,
+                () -> dynamicService.changeDataDirectory(dataDir, true, false));
+        assertThrows(IllegalArgumentException.class,
+                () -> dynamicService.changeDataDirectory(dataDir.resolve("nested"), true, false));
+        assertThrows(IllegalArgumentException.class,
+                () -> dynamicService.changeDataDirectory(dataDir.getParent(), true, false));
     }
 
     private Set<String> listZipEntries(Path zipFile) throws IOException {
