@@ -25,10 +25,6 @@ import javafx.scene.shape.SVGPath;
  */
 public final class PlatformBadge {
 
-    /** Generic platform entry with name and optional image path/URL. */
-    public record Item(String name, String image) {
-    }
-
     private record BrandSpec(String cssClass, String label, Predicate<String> matcher) {
     }
 

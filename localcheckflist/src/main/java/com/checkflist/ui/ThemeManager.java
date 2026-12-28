@@ -211,11 +211,6 @@ public final class ThemeManager {
         applyPreset(ColorPreset.YELLOW);
     }
 
-    /** Indicates whether the user has saved a custom theme preset. */
-    public static boolean hasCustomPreset() {
-        return customPresetSaved;
-    }
-
     /** Returns the saved custom dark-mode palette (for preview swatches), or {@code null} if none is saved. */
     public static PaletteColors getCustomDarkColors() {
         return customPresetSaved ? customDarkColors : null;

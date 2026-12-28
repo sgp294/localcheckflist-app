@@ -1,16 +1,18 @@
-# LocalCheckflist
+# LocalCheckflist (v1.2.0)
 
-Aplicación de escritorio local en **Java 22**, **JavaFX 24** y **SQLite** para llevar el seguimiento de películas, series, videojuegos y libros consumidos o pendientes.
+Aplicación de escritorio local en **Java 22**, **JavaFX 24** y **SQLite** para llevar el seguimiento de películas, series, videojuegos y libros consumidos o pendientes, con paridad funcional y compatibilidad bidireccional de copias `.zip` con la versión móvil **v1.2.0**.
 
 ## Funcionalidades principales
 
-- **Catálogo de 4 tipos de obra:** películas (`FILM`), series (`SERIE`), videojuegos (`VIDEOGAME`) y libros (`BOOK`), cada uno con sus atributos específicos (duración, temporadas/episodios, páginas/capítulos, formatos, plataformas o servicios de streaming).
-- **Múltiples registros por obra:** seguimiento de cada consumo con estado (`Pendiente`, `En curso`, `Terminado`), fechas parciales (`AAAA`, `AAAA-MM`, `AAAA-MM-DD` o sin fecha), valoración de 1 a 10 y reseña personal. Impide crear un segundo registro activo pendiente/en curso y cuenta cuántas veces se ha completado cada obra.
-- **Búsqueda y filtros en vivo:** búsqueda instantánea por título y panel lateral de filtros por tipo, categoría, franquicia, plataforma/dónde ver, año y mes. El historial se puede ordenar (más recientes o más antiguos) y agrupar por mes, año o sin agrupar.
-- **Gestión de catálogo dedicada («Catálogo»):** vista accesible desde la barra superior para gestionar obras (con filtro por tipo y búsqueda), categorías, franquicias, servicios de streaming y plataformas (alta, renombrado con validación sin distinguir mayúsculas, iconos propios y borrado con confirmación).
-- **Copias de seguridad y datos:** exportación y restauración en `.zip` (`checkflist.db` + `covers/`) y restablecimiento completo de la base de datos desde Ajustes.
-- **Portadas locales y búsqueda web:** selección de archivos locales o búsqueda en APIs públicas sin clave (IMDb, iTunes, TVMaze, Steam, Open Library, Google Books y Wikipedia como último recurso). Limpieza automática de portadas e iconos locales huérfanos cuando dejan de estar referenciados.
-- **Personalización:** tema claro, oscuro o del sistema, paletas de colores configurables (color primario, color secundario, fondo y estrellas) y un hueco persistente **«Mi tema»** para guardar la configuración personalizada desde Ajustes.
+- **Catálogo de 4 tipos de obra:** películas (`FILM`), series (`SERIE`), videojuegos (`VIDEOGAME`, duración en **horas**) y libros (`BOOK`), cada uno con sus atributos específicos.
+- **Registros flexibles por sesión (`Review`):** plataforma de videojuegos, servicio de streaming o formato de libro (**Físico**, Digital, Audiolibro) ligados a cada registro (`1:0..1`), etiqueta de **temporadas vistas / DLCs** (`part_label`), reglas contextuales según estado (`Pendiente`, `En curso`, `Terminado`), autorelleno inteligente de fechas, bloqueo de segundo registro activo al crear o editar, rangos `inicio – fin`, valoración `1–10` y reseña personal.
+- **Secciones plegables, búsqueda y filtros avanzados:** `En curso` y `Pendientes` plegables, grupos de mes/año en `Historial`, ordenación rápida (`Fecha ↓/↑`, `Mejor nota`, `A–Z`), filtro por valoración y formato de libro, solapamiento de intervalos de fechas, opciones contextuales, contador numérico y chips extraíbles.
+- **Rendimiento para bibliotecas grandes:** consultas SQL *bulk* (sin N+1), caché `SoftReference` de portadas e iconos escalados con carga asíncrona, descarga perezosa al plegar secciones, renderizado incremental (`Mostrar más` / scroll automático) y *debounce* en buscadores.
+- **Visibilidad configurable («Funciones»):** 13 interruptores no destructivos en **Ajustes → Funciones** para ocultar apartados opcionales de obras y registros sin borrar datos.
+- **Optimización de imágenes y copias `.zip` seguras:** compresión/redimensionado automático y en lote (`ImageOptimizer` usando `java.desktop`, sin dependencias externas), rutas relativas portables `covers/...` con `/`, límite de extracción de **512 MB** en restauración `.zip`, resumen de espacio y sección **«Acerca de»** (`v1.2.0`).
+- **Gestión dedicada de catálogo («Catálogo»):** contadores por sección en tiempo real, acceso a `DetailView` desde **Catálogo → Obras**, prerrellenado desde la búsqueda, validación `COLLATE NOCASE` e iconos propios.
+- **Estilo visual 2025–2026 personalizable:** barra superior limpia compatible con `Iconos`, `Iconos y texto` y `Solo texto`, temas `Automático` / `Claro` / `Oscuro`, 4 paletas refinadas (`Amarillo`, `Azul`, `Verde`, `Morado`) + **«Mi tema»** con **5 colores editables** (incluyendo el color de etiquetas de temporadas/DLCs).
+- **Portadas locales y búsqueda web:** selección local, URL directa o búsqueda en APIs públicas sin clave (IMDb, iTunes, TVMaze, Steam, Open Library, Google Books y Wikipedia como último recurso), con limpieza automática de archivos huérfanos y temporales.
 
 ## Requisitos
 
@@ -34,7 +36,7 @@ mvn javafx:run
 mvn test
 ```
 
-En una base de datos nueva, la aplicación arranca completamente vacía (sin obras ni plataformas precargadas).
+En una base de datos nueva, la aplicación arranca completamente vacía (sin obras ni plataformas precargadas). Las bases de datos y copias `.zip` de **v1.1.0** se migran automáticamente a **v1.2.0** de forma idempotente.
 
 ## Empaquetado distribuible
 
@@ -45,16 +47,16 @@ mvn javafx:jlink
 ```
 
 Esto genera:
-- **`target/localcheckflist/`**: imagen de runtime con lanzador en `bin/localcheckflist.bat` (Windows) o `bin/localcheckflist` (Linux/macOS), incluyendo las opciones `--enable-native-access`, soporte HTTPS y SQLite (`org.xerial.sqlitejdbc`).
+- **`target/localcheckflist/`**: imagen de runtime con lanzador en `bin/localcheckflist.bat` (Windows) o `bin/localcheckflist` (Linux/macOS), incluyendo los módulos necesarios (`java.desktop` para `ImageOptimizer`, soporte HTTPS, JavaFX y `org.xerial.sqlitejdbc`).
 - **`target/localcheckflist.zip`**: versión comprimida lista para distribuir.
 
-La aplicación siempre carga y guarda `checkflist.db` y `covers/` en `~/.localcheckflist/`, independientemente del directorio desde el que se lance.
+La aplicación siempre carga y guarda `checkflist.db` y `covers/` en `~/.localcheckflist/` (o en la carpeta personalizada configurada en Ajustes), independientemente del directorio desde el que se lance.
 
 Para crear un instalador o ejecutable nativo con `jpackage` a partir de la imagen generada:
 
 ```bash
 jpackage --name LocalCheckflist \
-  --app-version 1.0.0 \
+  --app-version 1.2.0 \
   --runtime-image target/localcheckflist \
   --module com.checkflist/com.checkflist.App \
   --java-options "--enable-native-access=javafx.graphics" \
@@ -68,10 +70,10 @@ jpackage --name LocalCheckflist \
 
 ## Ubicación de datos locales
 
-Por defecto los datos se guardan en `~/.localcheckflist/`, pero puedes cambiar la carpeta (con migración opcional de base de datos y portadas) desde **Ajustes → Datos y copias de seguridad**:
+Por defecto los datos se guardan en `~/.localcheckflist/`, pero puedes cambiar la carpeta (con migración opcional y normalización de rutas `covers/...`) desde **Ajustes → Datos y copias de seguridad**:
 
 - **Base de datos SQLite:** `~/.localcheckflist/checkflist.db` (o en la carpeta configurada)
-- **Portadas de obras:** `~/.localcheckflist/covers/`
+- **Portadas de obras:** `~/.localcheckflist/covers/` (referenciadas como `covers/...` con `/`)
 - **Iconos de plataformas y servicios:** `~/.localcheckflist/covers/platforms/`
 - **Preferencias de interfaz:** `java.util.prefs.Preferences`
 
@@ -93,12 +95,12 @@ localcheckflist/
 ├── src/main/java/com/checkflist/
 │   ├── App.java                    # Punto de entrada JavaFX
 │   ├── model/                      # Entidades de dominio (Artwork, ReviewRecord, etc.)
-│   ├── db/                         # Conexión SQLite, migraciones y DAOs
-│   ├── service/                    # Servicios de negocio, PersistenceException, portadas locales y búsqueda web
-│   └── ui/                         # Vistas, controlador principal, preferencias, temas y formateo
+│   ├── db/                         # Conexión SQLite, migraciones v1.1.0→v1.2.0 y DAOs bulk
+│   ├── service/                    # Servicios de negocio, ImageOptimizer, BackupService, CoverSearchService
+│   └── ui/                         # Vistas, controlador, ToggleSwitch, RelationPickerPane, ThemeManager
 ├── src/main/resources/
-│   ├── db/schema.sql               # Esquema SQLite e índice idx_review_artwork_id
-│   └── ui/                         # Estilos centralizados (styles.css) e icono (app-icon.png)
+│   ├── db/schema.sql               # Esquema SQLite v1.2.0 (11 tablas + idx_review_artwork_id)
+│   └── ui/                         # Estilos centralizados 2025-2026 (styles.css) e icono (app-icon.png)
 └── src/test/java/com/checkflist/   # Pruebas de integración (db, service) y unitarias (ui)
 ```
 
