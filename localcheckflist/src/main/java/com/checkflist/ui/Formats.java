@@ -193,6 +193,25 @@ public final class Formats {
         return count == 1 ? "1 vez" : count + " veces";
     }
 
+    /** Formats a completion count with a type-appropriate Spanish verb (Visto / Jugado / Leído). */
+    public static String formatTimesForType(ArtworkType type, int count) {
+        String verb = type == null ? "Completado" : switch (type) {
+            case FILM, SERIE -> "Visto";
+            case VIDEOGAME -> "Jugado";
+            case BOOK -> "Leído";
+        };
+        return verb + " " + formatTimes(count);
+    }
+
+    /** Formats an average rating using Spanish locale (omitting trailing {@code ,0}). */
+    public static String formatAverageRating(double average) {
+        long rounded = Math.round(average);
+        if (Math.abs(average - rounded) < 0.05) {
+            return String.valueOf(rounded);
+        }
+        return String.format(Locale.forLanguageTag("es"), "%.1f", average);
+    }
+
     /**
      * Builds a single line with type-specific artwork details separated by
      * " · ", omitting null or empty fields.

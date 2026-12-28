@@ -177,6 +177,21 @@ class FormatsTest {
     }
 
     @Test
+    void formatsTimesForTypeAndAverageRating() {
+        assertEquals("Visto 0 veces", Formats.formatTimesForType(ArtworkType.FILM, 0));
+        assertEquals("Visto 1 vez", Formats.formatTimesForType(ArtworkType.FILM, 1));
+        assertEquals("Visto 3 veces", Formats.formatTimesForType(ArtworkType.SERIE, 3));
+        assertEquals("Jugado 2 veces", Formats.formatTimesForType(ArtworkType.VIDEOGAME, 2));
+        assertEquals("Leído 1 vez", Formats.formatTimesForType(ArtworkType.BOOK, 1));
+        assertEquals("Completado 4 veces", Formats.formatTimesForType(null, 4));
+
+        assertEquals("8", Formats.formatAverageRating(8.0));
+        assertEquals("8", Formats.formatAverageRating(8.02));
+        assertEquals("8,5", Formats.formatAverageRating(8.5));
+        assertEquals("7,3", Formats.formatAverageRating(22.0 / 3.0));
+    }
+
+    @Test
     void formatsByteSizesInSpanish() {
         assertEquals("0 B", Formats.formatByteSize(-10));
         assertEquals("512 B", Formats.formatByteSize(512));

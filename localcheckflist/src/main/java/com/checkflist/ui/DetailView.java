@@ -14,7 +14,6 @@ import com.checkflist.service.ArtworkService;
 import com.checkflist.service.PersistenceException;
 import com.checkflist.service.ReviewService;
 
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -153,7 +152,7 @@ public class DetailView extends StackPane {
                     : null);
 
             resolveSelectedRecord(records, activeRecord);
-            updateHeader();
+            updateHeader(records);
             updateRecordsList(records);
             updateSelectedRecordPanel(records, activeRecord);
         } catch (PersistenceException ex) {
@@ -183,20 +182,12 @@ public class DetailView extends StackPane {
                 : records.get(0).id();
     }
 
-    private void updateHeader() {
+    private void updateHeader(List<ReviewRecord> records) {
         CoverView cover = new CoverView(
                 currentArtwork.getTitle(),
                 currentArtwork.getType(),
                 currentArtwork.getImage(),
                 CoverView.Size.DETAIL);
-
-        int times = reviewService.countTimes(artworkId);
-        cover.addCornerBadge(
-                Formats.formatTimes(times),
-                Pos.BOTTOM_RIGHT,
-                Insets.EMPTY,
-                "type-chip",
-                "cover-times-chip");
 
         Node coverNode = cover;
         if (cover.hasImage()) {
@@ -226,7 +217,13 @@ public class DetailView extends StackPane {
         summaryLabel.getStyleClass().add("muted-text");
         summaryLabel.setWrapText(true);
 
-        VBox infoColumn = new VBox(6, title, summaryLabel);
+        int times = (int) records.stream()
+                .filter(r -> r.state() == ReviewState.DONE)
+                .count();
+        Label timesLabel = new Label(Formats.formatTimesForType(currentArtwork.getType(), times));
+        timesLabel.getStyleClass().add("detail-times-label");
+
+        VBox infoColumn = new VBox(6, title, summaryLabel, timesLabel);
         infoColumn.setAlignment(Pos.TOP_LEFT);
         infoColumn.setMinWidth(0);
         HBox.setHgrow(infoColumn, Priority.ALWAYS);
@@ -242,6 +239,10 @@ public class DetailView extends StackPane {
                 franchisesPane.getChildren().add(chip);
             }
             infoColumn.getChildren().add(franchisesPane);
+        }
+
+        if (currentFeatures.showReviewRating()) {
+            infoColumn.getChildren().add(createAverageRatingNode(records));
         }
 
         Button editArtworkButton = new Button("Editar obra");
@@ -281,6 +282,34 @@ public class DetailView extends StackPane {
         }
 
         headerContainer.getChildren().setAll(header);
+    }
+
+    private Node createAverageRatingNode(List<ReviewRecord> records) {
+        int ratedCount = 0;
+        long sum = 0;
+        for (ReviewRecord record : records) {
+            if (record.rating() != null) {
+                sum += record.rating();
+                ratedCount++;
+            }
+        }
+        if (ratedCount == 0) {
+            Label unrated = new Label("Valoración media: sin valorar");
+            unrated.getStyleClass().add("secondary-text");
+            return unrated;
+        }
+        double average = (double) sum / ratedCount;
+        Label star = new Label("★ " + Formats.formatAverageRating(average));
+        star.getStyleClass().add("card-rating");
+        Label base = new Label("/10");
+        base.getStyleClass().add("secondary-text");
+        String countWord = ratedCount == 1 ? " valoración)" : " valoraciones)";
+        Label meta = new Label(" · Media (" + ratedCount + countWord);
+        meta.getStyleClass().add("secondary-text");
+
+        HBox row = new HBox(2, star, base, meta);
+        row.setAlignment(Pos.BASELINE_LEFT);
+        return row;
     }
 
     private void updateRecordsList(List<ReviewRecord> records) {
