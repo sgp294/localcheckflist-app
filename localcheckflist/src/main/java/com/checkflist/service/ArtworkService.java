@@ -51,6 +51,10 @@ public class ArtworkService {
     }
 
     private static final Pattern YEAR_PATTERN = Pattern.compile("^(\\d{4})(?:-(\\d{2}))?(?:-(\\d{2}))?$");
+    private static final int MAX_INTERVAL_YEARS = 30;
+
+    private record PartialDate(int year, Integer month) {
+    }
 
     private final ArtworkDAO artworkDAO = new ArtworkDAO();
     private final ReviewDAO reviewDAO = new ReviewDAO();
@@ -70,8 +74,8 @@ public class ArtworkService {
     }
 
     /**
-     * Returns record-backed catalog entries, also filtering by viewing or game
-     * platform when specified.
+     * Returns record-backed catalog entries using default sorting and no
+     * explicit book format or rating filter.
      */
     public List<CatalogEntry> listEntries(
             ArtworkType type,
@@ -83,10 +87,36 @@ public class ArtworkService {
             Integer month,
             boolean pendingOnly,
             boolean newestFirst) {
+        return listEntries(
+                type, searchText, category, franchise, platform,
+                null, RatingFilter.ANY, year, month,
+                pendingOnly, newestFirst, ArtworkSortOption.DEFAULT);
+    }
+
+    /**
+     * Returns record-backed catalog entries applying type, search, category,
+     * franchise, platform/service, book format, rating, interval-overlapping
+     * period filters, and quick sorting.
+     */
+    public List<CatalogEntry> listEntries(
+            ArtworkType type,
+            String searchText,
+            String category,
+            String franchise,
+            String platform,
+            BookFormat bookFormat,
+            RatingFilter ratingFilter,
+            Integer year,
+            Integer month,
+            boolean pendingOnly,
+            boolean newestFirst,
+            ArtworkSortOption sortOption) {
         String normalizedSearch = normalizeKey(searchText);
         String normalizedCategory = isAllFilter(category) ? "" : normalizeKey(category);
         String normalizedFranchise = isAllFilter(franchise) ? "" : normalizeKey(franchise);
         String normalizedPlatform = isAllFilter(platform) ? "" : normalizeKey(platform);
+        RatingFilter effectiveRating = ratingFilter == null ? RatingFilter.ANY : ratingFilter;
+        ArtworkSortOption effectiveSort = sortOption == null ? ArtworkSortOption.DEFAULT : sortOption;
 
         List<Artwork> artworks = query(artworkDAO::findAll, "Could not load artworks.");
         List<ReviewRecord> allRecords = query(reviewDAO::findAll, "Could not load consumption records.");
@@ -112,20 +142,26 @@ public class ArtworkService {
                     && !containsNormalized(artwork.getFranchises(), Franchise::getFranchise, normalizedFranchise)) {
                 continue;
             }
+            if (bookFormat != null && artwork.getType() != ArtworkType.BOOK) {
+                continue;
+            }
 
             List<ReviewRecord> artworkRecords = recordsByArtwork.getOrDefault(artwork.getArtworkId(), List.of());
             if (pendingOnly) {
                 artworkRecords.stream()
                         .filter(r -> r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING)
                         .max(Comparator.comparingLong(ReviewRecord::creationOrder))
-                        .filter(r -> recordMatchesTime(r, year, month)
+                        .filter(r -> overlapsPeriod(r, year, month)
+                                && (bookFormat == null || r.bookFormat() == bookFormat)
                                 && (normalizedPlatform.isEmpty()
                                         || recordMatchesPlatform(artwork, r, normalizedPlatform)))
                         .ifPresent(r -> entries.add(new CatalogEntry(artwork, r)));
             } else {
                 for (ReviewRecord record : artworkRecords) {
                     if (record.state() == ReviewState.DONE
-                            && recordMatchesTime(record, year, month)
+                            && effectiveRating.matches(record.rating())
+                            && overlapsPeriod(record, year, month)
+                            && (bookFormat == null || record.bookFormat() == bookFormat)
                             && (normalizedPlatform.isEmpty()
                                     || recordMatchesPlatform(artwork, record, normalizedPlatform))) {
                         entries.add(new CatalogEntry(artwork, record));
@@ -134,22 +170,109 @@ public class ArtworkService {
             }
         }
 
-        if (pendingOnly) {
-            entries.sort((a, b) -> {
-                int rankA = a.record().state() == ReviewState.WATCHING ? 0 : 1;
-                int rankB = b.record().state() == ReviewState.WATCHING ? 0 : 1;
-                int cmp = Integer.compare(rankA, rankB);
-                return cmp != 0 ? cmp : Long.compare(b.record().creationOrder(), a.record().creationOrder());
-            });
-        } else {
-            entries.sort((a, b) -> compareByCompletionDate(a.record(), b.record(), newestFirst));
-        }
+        sortEntries(entries, pendingOnly, newestFirst, effectiveSort);
         return entries;
     }
 
     /**
-     * Lists unique years present in record dates for artworks of the specified
-     * type, ordered newest to oldest.
+     * Returns contextual filter options that actually exist for the active
+     * artwork type and view mode, preserving any currently selected values so
+     * active filters never disappear from the drawer.
+     */
+    public AvailableFilterOptions getAvailableFilterOptions(
+            ArtworkType type,
+            boolean pendingOnly,
+            String selectedCategory,
+            String selectedFranchise,
+            String selectedPlatform,
+            BookFormat selectedBookFormat,
+            Integer selectedYear) {
+        List<Artwork> artworks = query(artworkDAO::findAll, "Could not load artworks.");
+        List<ReviewRecord> allRecords = query(reviewDAO::findAll, "Could not load consumption records.");
+        Map<Integer, List<ReviewRecord>> recordsByArtwork = new HashMap<>();
+        for (ReviewRecord record : allRecords) {
+            recordsByArtwork.computeIfAbsent(record.artworkId(), k -> new ArrayList<>()).add(record);
+        }
+
+        Map<String, String> categories = new LinkedHashMap<>();
+        Map<String, String> franchises = new LinkedHashMap<>();
+        Map<String, String> whereToSee = new LinkedHashMap<>();
+        Map<String, String> gamePlatforms = new LinkedHashMap<>();
+        Set<BookFormat> bookFormats = new HashSet<>();
+        Set<Integer> years = new TreeSet<>(Comparator.reverseOrder());
+
+        for (Artwork artwork : artworks) {
+            if (type != null && artwork.getType() != type) {
+                continue;
+            }
+            List<ReviewRecord> matchingRecords = recordsByArtwork
+                    .getOrDefault(artwork.getArtworkId(), List.of())
+                    .stream()
+                    .filter(r -> pendingOnly
+                            ? (r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING)
+                            : r.state() == ReviewState.DONE)
+                    .toList();
+            if (matchingRecords.isEmpty()) {
+                continue;
+            }
+
+            addEntityNames(categories, artwork.getCategories(), Category::getCategory);
+            addEntityNames(franchises, artwork.getFranchises(), Franchise::getFranchise);
+
+            for (ReviewRecord record : matchingRecords) {
+                if ((artwork.getType() == ArtworkType.FILM || artwork.getType() == ArtworkType.SERIE)
+                        && record.whereToSee() != null) {
+                    putIfNonBlank(whereToSee, record.whereToSee().getWhereToSee());
+                } else if (artwork.getType() == ArtworkType.VIDEOGAME && record.gamePlatform() != null) {
+                    putIfNonBlank(gamePlatforms, record.gamePlatform().getGameplatform());
+                } else if (artwork.getType() == ArtworkType.BOOK && record.bookFormat() != null) {
+                    bookFormats.add(record.bookFormat());
+                }
+                years.addAll(coveredYears(record));
+            }
+        }
+
+        if (!isAllFilter(selectedCategory)) {
+            putIfNonBlank(categories, selectedCategory);
+        }
+        if (!isAllFilter(selectedFranchise)) {
+            putIfNonBlank(franchises, selectedFranchise);
+        }
+        if (!isAllFilter(selectedPlatform)) {
+            String trimmedPlatform = selectedPlatform.trim();
+            String key = normalizeKey(trimmedPlatform);
+            if (type == ArtworkType.VIDEOGAME) {
+                gamePlatforms.putIfAbsent(key, trimmedPlatform);
+            } else if (type == ArtworkType.FILM || type == ArtworkType.SERIE) {
+                whereToSee.putIfAbsent(key, trimmedPlatform);
+            } else if (!whereToSee.containsKey(key) && !gamePlatforms.containsKey(key)) {
+                whereToSee.put(key, trimmedPlatform);
+            }
+        }
+        if (selectedBookFormat != null) {
+            bookFormats.add(selectedBookFormat);
+        }
+        if (selectedYear != null) {
+            years.add(selectedYear);
+        }
+
+        List<BookFormat> orderedFormats = Arrays.stream(BookFormat.values())
+                .filter(bookFormats::contains)
+                .toList();
+
+        return new AvailableFilterOptions(
+                sortSpanish(categories.values()),
+                sortSpanish(franchises.values()),
+                sortSpanish(whereToSee.values()),
+                sortSpanish(gamePlatforms.values()),
+                orderedFormats,
+                new ArrayList<>(years));
+    }
+
+    /**
+     * Lists unique years covered by record date intervals (capped at
+     * {@value #MAX_INTERVAL_YEARS} years per record) for artworks of the
+     * specified type, ordered newest to oldest.
      */
     public List<Integer> listYears(ArtworkType type) {
         List<Artwork> artworks = query(artworkDAO::findAll, "Could not load artworks.");
@@ -169,8 +292,7 @@ public class ArtworkService {
             if (allowedArtworkIds != null && !allowedArtworkIds.contains(record.artworkId())) {
                 continue;
             }
-            extractYear(record.beginDate()).ifPresent(years::add);
-            extractYear(record.endDate()).ifPresent(years::add);
+            years.addAll(coveredYears(record));
         }
         return new ArrayList<>(years);
     }
@@ -678,14 +800,106 @@ public class ArtworkService {
         };
     }
 
-    private boolean recordMatchesTime(ReviewRecord record, Integer year, Integer month) {
-        if (year == null && month == null) {
-            return true;
+    private static <T> void addEntityNames(
+            Map<String, String> target,
+            List<T> items,
+            Function<T, String> nameGetter) {
+        if (items == null) {
+            return;
         }
-        return dateMatches(record.endDate(), year, month) || dateMatches(record.beginDate(), year, month);
+        for (T item : items) {
+            if (item != null) {
+                putIfNonBlank(target, nameGetter.apply(item));
+            }
+        }
     }
 
-    private int compareByCompletionDate(ReviewRecord a, ReviewRecord b, boolean newestFirst) {
+    private static void putIfNonBlank(Map<String, String> target, String name) {
+        if (name != null && !name.isBlank()) {
+            String trimmed = name.trim();
+            target.putIfAbsent(normalizeKey(trimmed), trimmed);
+        }
+    }
+
+    private void sortEntries(
+            List<CatalogEntry> entries,
+            boolean pendingOnly,
+            boolean newestFirst,
+            ArtworkSortOption sortOption) {
+        if (pendingOnly) {
+            entries.sort((a, b) -> {
+                int rankA = a.record().state() == ReviewState.WATCHING ? 0 : 1;
+                int rankB = b.record().state() == ReviewState.WATCHING ? 0 : 1;
+                int rankCmp = Integer.compare(rankA, rankB);
+                if (rankCmp != 0) {
+                    return rankCmp;
+                }
+                return switch (sortOption) {
+                    case DATE_DESC -> compareDateThenTitle(a, b, true);
+                    case DATE_ASC -> compareDateThenTitle(a, b, false);
+                    case TITLE_ASC -> compareTitleThenOrder(a, b);
+                    case DEFAULT, RATING_DESC -> a.record().state() == ReviewState.WATCHING
+                            ? compareDateThenTitle(a, b, true)
+                            : compareTitleThenOrder(a, b);
+                };
+            });
+            return;
+        }
+
+        entries.sort((a, b) -> switch (sortOption) {
+            case DEFAULT -> compareByCompletionDate(a, b, newestFirst);
+            case DATE_DESC -> compareByCompletionDate(a, b, true);
+            case DATE_ASC -> compareByCompletionDate(a, b, false);
+            case RATING_DESC -> {
+                Integer rA = a.record().rating();
+                Integer rB = b.record().rating();
+                if ((rA != null) != (rB != null)) {
+                    yield rA != null ? -1 : 1;
+                }
+                if (rA != null) {
+                    int ratingCmp = Integer.compare(rB, rA);
+                    if (ratingCmp != 0) {
+                        yield ratingCmp;
+                    }
+                }
+                yield compareByCompletionDate(a, b, true);
+            }
+            case TITLE_ASC -> {
+                int titleCmp = compareTitles(a.artwork(), b.artwork());
+                yield titleCmp != 0 ? titleCmp : compareByCompletionDate(a, b, true);
+            }
+        });
+    }
+
+    private int compareDateThenTitle(CatalogEntry a, CatalogEntry b, boolean newestFirst) {
+        int dateCmp = compareSortableDates(a.record(), b.record(), newestFirst);
+        if (dateCmp != 0) {
+            return dateCmp;
+        }
+        return compareTitleThenOrder(a, b);
+    }
+
+    private int compareTitleThenOrder(CatalogEntry a, CatalogEntry b) {
+        int titleCmp = compareTitles(a.artwork(), b.artwork());
+        return titleCmp != 0 ? titleCmp : Long.compare(b.record().creationOrder(), a.record().creationOrder());
+    }
+
+    private int compareTitles(Artwork a, Artwork b) {
+        return SPANISH_COLLATOR.compare(
+                Objects.toString(a.getTitle(), ""),
+                Objects.toString(b.getTitle(), ""));
+    }
+
+    private int compareByCompletionDate(CatalogEntry a, CatalogEntry b, boolean newestFirst) {
+        int dateCmp = compareSortableDates(a.record(), b.record(), newestFirst);
+        if (dateCmp != 0) {
+            return dateCmp;
+        }
+        int orderCmp = Long.compare(b.record().creationOrder(), a.record().creationOrder());
+        return orderCmp != 0 ? orderCmp : compareTitles(a.artwork(), b.artwork());
+    }
+
+    private int compareSortableDates(ReviewRecord a, ReviewRecord b, boolean newestFirst) {
         int[] dateA = parseSortableDate(a);
         int[] dateB = parseSortableDate(b);
         boolean hasA = dateA != null;
@@ -702,7 +916,120 @@ public class ArtworkService {
                 }
             }
         }
-        return Long.compare(b.creationOrder(), a.creationOrder());
+        return 0;
+    }
+
+    private boolean overlapsPeriod(ReviewRecord record, Integer year, Integer month) {
+        if (year == null && month == null) {
+            return true;
+        }
+        PartialDate begin = parsePartialDate(record.beginDate());
+        PartialDate end = parsePartialDate(record.endDate());
+        if (begin == null && end == null) {
+            return false;
+        }
+        PartialDate start = begin != null ? begin : end;
+        PartialDate finish = end != null ? end : begin;
+        if (comparePartialDateOrder(finish, start) < 0) {
+            PartialDate tmp = start;
+            start = finish;
+            finish = tmp;
+        }
+
+        boolean anomalousSpan = (finish.year() - start.year()) > MAX_INTERVAL_YEARS;
+        if (month == null) {
+            return anomalousSpan
+                    ? (year == start.year() || year == finish.year())
+                    : (start.year() <= year && year <= finish.year());
+        }
+
+        if (start.equals(finish) && start.month() == null) {
+            return false;
+        }
+        if (anomalousSpan) {
+            boolean startMatches = start.month() != null && start.month().equals(month)
+                    && (year == null || start.year() == year);
+            boolean endMatches = finish.month() != null && finish.month().equals(month)
+                    && (year == null || finish.year() == year);
+            return startMatches || endMatches;
+        }
+
+        int startYm = start.month() != null
+                ? toYearMonth(start.year(), start.month())
+                : toYearMonth(start.year() + 1, 1);
+        int endYm = finish.month() != null
+                ? toYearMonth(finish.year(), finish.month())
+                : toYearMonth(finish.year() - 1, 12);
+        if (startYm > endYm) {
+            return false;
+        }
+        if (year != null) {
+            int target = toYearMonth(year, month);
+            return startYm <= target && target <= endYm;
+        }
+        if (endYm - startYm >= 11) {
+            return true;
+        }
+        for (int ym = startYm; ym <= endYm; ym++) {
+            if ((ym % 12) + 1 == month) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Set<Integer> coveredYears(ReviewRecord record) {
+        PartialDate begin = parsePartialDate(record.beginDate());
+        PartialDate end = parsePartialDate(record.endDate());
+        if (begin == null && end == null) {
+            return Set.of();
+        }
+        if (begin == null) {
+            return Set.of(end.year());
+        }
+        if (end == null) {
+            return Set.of(begin.year());
+        }
+        int minYear = Math.min(begin.year(), end.year());
+        int maxYear = Math.max(begin.year(), end.year());
+        if (maxYear - minYear > MAX_INTERVAL_YEARS) {
+            Set<Integer> bounds = new TreeSet<>(Comparator.reverseOrder());
+            bounds.add(minYear);
+            bounds.add(maxYear);
+            return bounds;
+        }
+        Set<Integer> years = new TreeSet<>(Comparator.reverseOrder());
+        for (int y = minYear; y <= maxYear; y++) {
+            years.add(y);
+        }
+        return years;
+    }
+
+    private static int comparePartialDateOrder(PartialDate a, PartialDate b) {
+        int yearCmp = Integer.compare(a.year(), b.year());
+        if (yearCmp != 0) {
+            return yearCmp;
+        }
+        int mA = a.month() != null ? a.month() : 0;
+        int mB = b.month() != null ? b.month() : 0;
+        return Integer.compare(mA, mB);
+    }
+
+    private static int toYearMonth(int year, int month) {
+        return year * 12 + (month - 1);
+    }
+
+    private PartialDate parsePartialDate(String rawDate) {
+        if (rawDate == null || rawDate.isBlank()) {
+            return null;
+        }
+        Matcher matcher = YEAR_PATTERN.matcher(rawDate.trim());
+        if (!matcher.matches()) {
+            return null;
+        }
+        int year = Integer.parseInt(matcher.group(1));
+        Integer month = matcher.group(2) != null ? Integer.parseInt(matcher.group(2)) : null;
+        return new PartialDate(year, month);
     }
 
     private int[] parseSortableDate(ReviewRecord record) {
@@ -721,35 +1048,11 @@ public class ArtworkService {
         };
     }
 
-    private boolean dateMatches(String rawDate, Integer year, Integer month) {
-        if (rawDate == null || rawDate.isBlank()) {
-            return false;
-        }
-        Matcher matcher = YEAR_PATTERN.matcher(rawDate.trim());
-        if (!matcher.matches()) {
-            return false;
-        }
-        if (year != null && Integer.parseInt(matcher.group(1)) != year) {
-            return false;
-        }
-        if (month != null) {
-            String monthGroup = matcher.group(2);
-            if (monthGroup == null || Integer.parseInt(monthGroup) != month) {
-                return false;
-            }
-        }
-        return true;
-    }
-
-    private Optional<Integer> extractYear(String rawDate) {
-        if (rawDate == null || rawDate.isBlank()) {
-            return Optional.empty();
-        }
-        Matcher matcher = YEAR_PATTERN.matcher(rawDate.trim());
-        return matcher.matches() ? Optional.of(Integer.parseInt(matcher.group(1))) : Optional.empty();
-    }
-
     private boolean isAllFilter(String value) {
-        return value == null || value.isBlank() || value.trim().toLowerCase(Locale.ROOT).startsWith("todas ");
+        if (value == null || value.isBlank()) {
+            return true;
+        }
+        String lower = value.trim().toLowerCase(Locale.ROOT);
+        return lower.startsWith("todas ") || lower.startsWith("todos ");
     }
 }

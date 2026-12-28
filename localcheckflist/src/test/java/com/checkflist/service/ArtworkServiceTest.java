@@ -174,8 +174,207 @@ class ArtworkServiceTest {
         reviewService.create(arbol.getArtworkId(), ReviewState.DONE, "2019", "2024-05-01", null, "", null, null, null, null);
         reviewService.create(epica.getArtworkId(), ReviewState.DONE, "", "2022", null, "", null, null, null, null);
 
-        assertEquals(List.of(2024, 2022, 2019), artworkService.listYears(null));
-        assertEquals(List.of(2024, 2019), artworkService.listYears(ArtworkType.FILM));
+        assertEquals(List.of(2024, 2023, 2022, 2021, 2020, 2019), artworkService.listYears(null));
+        assertEquals(List.of(2024, 2023, 2022, 2021, 2020, 2019), artworkService.listYears(ArtworkType.FILM));
+    }
+
+    @Test
+    void overlapsPeriodCoversIntermediateMonthsAndYearsAndCapsAt30Years() {
+        Artwork span = artworkService.save(new Film(null, "Span Film", null, List.of(), List.of(), null));
+        reviewService.create(span.getArtworkId(), ReviewState.DONE, "2024-12", "2025-02", 8, "",
+                null, null, null, null);
+
+        Artwork yearSpan = artworkService.save(new Book(null, "Year Span Book", null, List.of(), List.of(), 300, null));
+        reviewService.create(yearSpan.getArtworkId(), ReviewState.DONE, "2022", "2025", 9, "",
+                null, null, null, BookFormat.DIGITAL);
+
+        Artwork typoSpan = artworkService.save(new Film(null, "Typo Span", null, List.of(), List.of(), null));
+        reviewService.create(typoSpan.getArtworkId(), ReviewState.DONE, "1980", "2025", null, "",
+                null, null, null, null);
+
+        // 2024-12..2025-02 overlaps Jan 2025, Dec 2024, Feb 2025, and month=1 with null year.
+        assertTrue(titlesFor(ArtworkType.FILM, null, null, 2025, 1, false).contains("Span Film"));
+        assertTrue(titlesFor(ArtworkType.FILM, null, null, null, 1, false).contains("Span Film"));
+        assertTrue(titlesFor(ArtworkType.FILM, null, null, 2024, 12, false).contains("Span Film"));
+        assertTrue(titlesFor(ArtworkType.FILM, null, null, 2025, 2, false).contains("Span Film"));
+        assertFalse(titlesFor(ArtworkType.FILM, null, null, 2024, 11, false).contains("Span Film"));
+        assertFalse(titlesFor(ArtworkType.FILM, null, null, 2025, 3, false).contains("Span Film"));
+
+        // Year-only interval 2022..2025 covers 2023 (and months inside 2023), not months in boundary 2022.
+        assertTrue(titlesFor(ArtworkType.BOOK, null, null, 2023, null, false).contains("Year Span Book"));
+        assertTrue(titlesFor(ArtworkType.BOOK, null, null, 2023, 6, false).contains("Year Span Book"));
+        assertFalse(titlesFor(ArtworkType.BOOK, null, null, 2022, 6, false).contains("Year Span Book"));
+
+        // Anomalous >30 year span only exposes its endpoints and does not match intermediate year 2000.
+        assertFalse(artworkService.listYears(ArtworkType.FILM).contains(2000));
+        assertTrue(artworkService.listYears(ArtworkType.FILM).contains(1980));
+        assertTrue(artworkService.listYears(ArtworkType.FILM).contains(2025));
+        assertFalse(titlesFor(ArtworkType.FILM, null, null, 2000, null, false).contains("Typo Span"));
+        assertTrue(titlesFor(ArtworkType.FILM, null, null, 1980, null, false).contains("Typo Span"));
+    }
+
+    @Test
+    void filtersByRatingFilterAndBookFormat() {
+        Artwork fUnrated = artworkService.save(new Film(null, "Unrated", null, List.of(), List.of(), null));
+        Artwork f6 = artworkService.save(new Film(null, "Six", null, List.of(), List.of(), null));
+        Artwork f7 = artworkService.save(new Film(null, "Seven", null, List.of(), List.of(), null));
+        Artwork f8 = artworkService.save(new Film(null, "Eight", null, List.of(), List.of(), null));
+        Artwork f9 = artworkService.save(new Film(null, "Nine", null, List.of(), List.of(), null));
+        Artwork f10 = artworkService.save(new Film(null, "Ten", null, List.of(), List.of(), null));
+
+        reviewService.create(fUnrated.getArtworkId(), ReviewState.DONE, "", "2024", null, "", null, null, null, null);
+        reviewService.create(f6.getArtworkId(), ReviewState.DONE, "", "2024", 6, "", null, null, null, null);
+        reviewService.create(f7.getArtworkId(), ReviewState.DONE, "", "2024", 7, "", null, null, null, null);
+        reviewService.create(f8.getArtworkId(), ReviewState.DONE, "", "2024", 8, "", null, null, null, null);
+        reviewService.create(f9.getArtworkId(), ReviewState.DONE, "", "2024", 9, "", null, null, null, null);
+        reviewService.create(f10.getArtworkId(), ReviewState.DONE, "", "2024", 10, "", null, null, null, null);
+
+        assertEquals(6, titlesFor(ArtworkType.FILM, null, RatingFilter.ANY, null, null, false).size());
+        assertEquals(4, titlesFor(ArtworkType.FILM, null, RatingFilter.MIN_7, null, null, false).size());
+        assertEquals(3, titlesFor(ArtworkType.FILM, null, RatingFilter.MIN_8, null, null, false).size());
+        assertEquals(2, titlesFor(ArtworkType.FILM, null, RatingFilter.MIN_9, null, null, false).size());
+        assertEquals(List.of("Ten"), titlesFor(ArtworkType.FILM, null, RatingFilter.EXACT_10, null, null, false));
+        assertEquals(List.of("Unrated"), titlesFor(ArtworkType.FILM, null, RatingFilter.UNRATED, null, null, false));
+
+        Artwork bPaper = artworkService.save(new Book(null, "Paper Book", null, List.of(), List.of(), 200, null));
+        Artwork bDigital = artworkService.save(new Book(null, "Digital Book", null, List.of(), List.of(), 200, null));
+        Artwork bAudio = artworkService.save(new Book(null, "Audio Book", null, List.of(), List.of(), 200, null));
+
+        reviewService.create(bPaper.getArtworkId(), ReviewState.DONE, "", "2024", 8, "", null, null, null, BookFormat.PAPER);
+        reviewService.create(bDigital.getArtworkId(), ReviewState.DONE, "", "2024", 9, "", null, null, null, BookFormat.DIGITAL);
+        reviewService.create(bAudio.getArtworkId(), ReviewState.DONE, "", "2024", 10, "", null, null, null, BookFormat.AUDIOBOOK);
+
+        assertEquals(List.of("Paper Book"), titlesFor(ArtworkType.BOOK, BookFormat.PAPER, RatingFilter.ANY, null, null, false));
+        assertEquals(List.of("Digital Book"), titlesFor(ArtworkType.BOOK, BookFormat.DIGITAL, RatingFilter.ANY, null, null, false));
+        assertEquals(List.of("Audio Book"), titlesFor(ArtworkType.BOOK, BookFormat.AUDIOBOOK, RatingFilter.ANY, null, null, false));
+    }
+
+    @Test
+    void sortsPendingAndHistoryWithArtworkSortOption() {
+        Artwork wOld = artworkService.save(new Film(null, "Watching Old", null, List.of(), List.of(), null));
+        Artwork wNew = artworkService.save(new Film(null, "Watching New", null, List.of(), List.of(), null));
+        Artwork pZ = artworkService.save(new Film(null, "Zelda", null, List.of(), List.of(), null));
+        Artwork pB = artworkService.save(new Film(null, "Barco", null, List.of(), List.of(), null));
+        Artwork pA = artworkService.save(new Film(null, "Árbol", null, List.of(), List.of(), null));
+
+        reviewService.create(wOld.getArtworkId(), ReviewState.WATCHING, "2024-01", "", null, "", null, null, null, null);
+        reviewService.create(wNew.getArtworkId(), ReviewState.WATCHING, "2025-02", "", null, "", null, null, null, null);
+        reviewService.create(pZ.getArtworkId(), ReviewState.PENDING, "2026-01", "", null, "", null, null, null, null);
+        reviewService.create(pB.getArtworkId(), ReviewState.PENDING, "2024-05", "", null, "", null, null, null, null);
+        reviewService.create(pA.getArtworkId(), ReviewState.PENDING, "", "", null, "", null, null, null, null);
+
+        // Pending DEFAULT: WATCHING date DESC, then PENDING alphabetically in Spanish.
+        assertEquals(
+                List.of("Watching New", "Watching Old", "Árbol", "Barco", "Zelda"),
+                artworkService.listEntries(null, null, null, null, null, null, RatingFilter.ANY,
+                        null, null, true, true, ArtworkSortOption.DEFAULT)
+                        .stream().map(e -> e.artwork().getTitle()).toList());
+
+        assertEquals(
+                List.of("Watching Old", "Watching New", "Barco", "Zelda", "Árbol"),
+                artworkService.listEntries(null, null, null, null, null, null, RatingFilter.ANY,
+                        null, null, true, true, ArtworkSortOption.DATE_ASC)
+                        .stream().map(e -> e.artwork().getTitle()).toList());
+
+        assertEquals(
+                List.of("Watching New", "Watching Old", "Árbol", "Barco", "Zelda"),
+                artworkService.listEntries(null, null, null, null, null, null, RatingFilter.ANY,
+                        null, null, true, true, ArtworkSortOption.TITLE_ASC)
+                        .stream().map(e -> e.artwork().getTitle()).toList());
+
+        // History RATING_DESC (unrated last) and TITLE_ASC.
+        Artwork h1 = artworkService.save(new Film(null, "Beta", null, List.of(), List.of(), null));
+        Artwork h2 = artworkService.save(new Film(null, "Alfa", null, List.of(), List.of(), null));
+        Artwork h3 = artworkService.save(new Film(null, "Gamma", null, List.of(), List.of(), null));
+        reviewService.create(h1.getArtworkId(), ReviewState.DONE, "", "2024-01", 8, "", null, null, null, null);
+        reviewService.create(h2.getArtworkId(), ReviewState.DONE, "", "2023-01", 10, "", null, null, null, null);
+        reviewService.create(h3.getArtworkId(), ReviewState.DONE, "", "2025-01", null, "", null, null, null, null);
+
+        assertEquals(
+                List.of("Alfa", "Beta", "Gamma"),
+                artworkService.listEntries(null, null, null, null, null, null, RatingFilter.ANY,
+                        null, null, false, true, ArtworkSortOption.RATING_DESC)
+                        .stream().map(e -> e.artwork().getTitle()).toList());
+
+        assertEquals(
+                List.of("Alfa", "Beta", "Gamma"),
+                artworkService.listEntries(null, null, null, null, null, null, RatingFilter.ANY,
+                        null, null, false, true, ArtworkSortOption.TITLE_ASC)
+                        .stream().map(e -> e.artwork().getTitle()).toList());
+
+        assertEquals(
+                List.of("Gamma", "Beta", "Alfa"),
+                artworkService.listEntries(null, null, null, null, null, null, RatingFilter.ANY,
+                        null, null, false, true, ArtworkSortOption.DATE_DESC)
+                        .stream().map(e -> e.artwork().getTitle()).toList());
+
+        assertEquals(
+                List.of("Alfa", "Beta", "Gamma"),
+                artworkService.listEntries(null, null, null, null, null, null, RatingFilter.ANY,
+                        null, null, false, true, ArtworkSortOption.DATE_ASC)
+                        .stream().map(e -> e.artwork().getTitle()).toList());
+    }
+
+    @Test
+    void getAvailableFilterOptionsReturnsOnlyContextualValuesAndPreservesSelected() {
+        Artwork doneFilm = artworkService.save(new Film(
+                null, "Done Film", null,
+                artworkService.resolveCategories("Drama"),
+                artworkService.resolveFranchises("Saga A"),
+                120f));
+        reviewService.create(doneFilm.getArtworkId(), ReviewState.DONE, "", "2023-05", 9, "",
+                null, new WhereToSee(0, "Filmin"), null, null);
+
+        Artwork pendingGame = artworkService.save(new Videogame(
+                null, "Pending Game", null,
+                artworkService.resolveCategories("RPG"),
+                artworkService.resolveFranchises("Saga B"),
+                50f));
+        reviewService.create(pendingGame.getArtworkId(), ReviewState.PENDING, "2026-01", "", null, "",
+                "Base", null, new GamePlatform(0, "Steam"), null);
+
+        // History films only contain Drama, Saga A, Filmin, 2023.
+        AvailableFilterOptions historyFilms = artworkService.getAvailableFilterOptions(
+                ArtworkType.FILM, false,
+                "Todas las categorías", "Todas las franquicias", "Todas las plataformas", null, null);
+        assertEquals(List.of("Drama"), historyFilms.categories());
+        assertEquals(List.of("Saga A"), historyFilms.franchises());
+        assertEquals(List.of("Filmin"), historyFilms.whereToSee());
+        assertTrue(historyFilms.gamePlatforms().isEmpty());
+        assertTrue(historyFilms.bookFormats().isEmpty());
+        assertEquals(List.of(2023), historyFilms.years());
+
+        // Preserves currently selected values even when they no longer exist in the context.
+        AvailableFilterOptions withSelected = artworkService.getAvailableFilterOptions(
+                ArtworkType.FILM, false,
+                "Comedia", "Saga Z", "Netflix", BookFormat.AUDIOBOOK, 2020);
+        assertTrue(withSelected.categories().contains("Comedia"));
+        assertTrue(withSelected.franchises().contains("Saga Z"));
+        assertTrue(withSelected.whereToSee().contains("Netflix"));
+        assertTrue(withSelected.bookFormats().contains(BookFormat.AUDIOBOOK));
+        assertTrue(withSelected.years().contains(2020));
+
+        // Pending videogames only contain RPG, Saga B, Steam, 2026.
+        AvailableFilterOptions pendingGames = artworkService.getAvailableFilterOptions(
+                ArtworkType.VIDEOGAME, true, null, null, null, null, null);
+        assertEquals(List.of("RPG"), pendingGames.categories());
+        assertEquals(List.of("Saga B"), pendingGames.franchises());
+        assertTrue(pendingGames.whereToSee().isEmpty());
+        assertEquals(List.of("Steam"), pendingGames.gamePlatforms());
+        assertEquals(List.of(2026), pendingGames.years());
+    }
+
+    private List<String> titlesFor(
+            ArtworkType type,
+            BookFormat format,
+            RatingFilter rating,
+            Integer year,
+            Integer month,
+            boolean pendingOnly) {
+        return artworkService.listEntries(
+                type, null, null, null, null, format, rating, year, month,
+                pendingOnly, true, ArtworkSortOption.DEFAULT)
+                .stream().map(e -> e.artwork().getTitle()).toList();
     }
 
     @Test
