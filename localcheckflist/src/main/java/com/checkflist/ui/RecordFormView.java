@@ -1,9 +1,12 @@
 package com.checkflist.ui;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
@@ -16,24 +19,27 @@ import com.checkflist.service.ReviewService;
 
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.stage.Window;
 
 /**
  * Embedded view in the main window for creating a consumption record. In
- * catalog mode it shows a filterable list of artworks on the left (with
- * "+ Añadir obra" at the top and "← Volver" at the bottom) and the record card
- * with its actions on the right.
+ * catalog mode it shows a filterable list of artworks with quick type filters,
+ * live search, direct {@code + Crear «…»} chained creation, and unsaved-changes
+ * protection.
  */
 public class RecordFormView extends BorderPane {
 
@@ -44,19 +50,22 @@ public class RecordFormView extends BorderPane {
     private final ReviewService reviewService;
     private final ReviewState defaultState;
     private final boolean catalogMode;
-    private final Runnable onRequestNewArtwork;
+    private final BiConsumer<ArtworkType, String> onRequestNewArtwork;
     private final Consumer<Artwork> onRequestEditArtwork;
     private final Consumer<ReviewRecord> onSave;
     private final Runnable onBack;
 
     private final List<Artwork> allArtworks = new ArrayList<>();
     private final TextField searchArtworkField = new TextField();
-    private final ComboBox<ArtworkType> artworkTypeFilter = new ComboBox<>();
+    private final ToggleGroup typeFilterGroup = new ToggleGroup();
+    private final ToggleButton allTypesChip = new ToggleButton("Todo");
+    private final Map<ArtworkType, ToggleButton> typeChips = new EnumMap<>(ArtworkType.class);
     private final VBox artworksList = new VBox(8);
 
     private Artwork selectedArtwork;
     private final TextField selectedArtworkField = new TextField();
-    private final RecordEditorPane editor = new RecordEditorPane();
+    private final RecordEditorPane editor;
+    private boolean savedSuccessfully;
 
     private RecordFormView(
             ArtworkService artworkService,
@@ -64,11 +73,11 @@ public class RecordFormView extends BorderPane {
             Artwork artwork,
             ReviewState defaultState,
             boolean catalogMode,
-            Runnable onRequestNewArtwork,
+            BiConsumer<ArtworkType, String> onRequestNewArtwork,
             Consumer<Artwork> onRequestEditArtwork,
             Consumer<ReviewRecord> onSave,
             Runnable onBack) {
-        this.artworkService = artworkService;
+        this.artworkService = Objects.requireNonNull(artworkService, "Artwork service is required");
         this.reviewService = Objects.requireNonNull(reviewService, "Review service is required");
         this.selectedArtwork = artwork;
         this.defaultState = defaultState == null ? ReviewState.DONE : defaultState;
@@ -77,20 +86,20 @@ public class RecordFormView extends BorderPane {
         this.onRequestEditArtwork = onRequestEditArtwork;
         this.onSave = Objects.requireNonNull(onSave, "Save callback is required");
         this.onBack = Objects.requireNonNull(onBack, "Back callback is required");
+        this.editor = new RecordEditorPane(artworkService);
 
         buildLayout();
     }
 
-    /** Opens the view from the catalog, allowing artwork selection, creation, or editing. */
+    /** Opens the view from the catalog, allowing artwork selection, chained creation, or editing. */
     public static RecordFormView forCreateFromCatalog(
             ArtworkService artworkService,
             ReviewService reviewService,
             ReviewState defaultState,
-            Runnable onRequestNewArtwork,
+            BiConsumer<ArtworkType, String> onRequestNewArtwork,
             Consumer<Artwork> onRequestEditArtwork,
             Consumer<ReviewRecord> onSave,
             Runnable onBack) {
-        Objects.requireNonNull(artworkService, "Artwork service is required");
         return new RecordFormView(
                 artworkService,
                 reviewService,
@@ -105,13 +114,14 @@ public class RecordFormView extends BorderPane {
 
     /** Creates the view for adding a new record to a specific artwork. */
     public static RecordFormView forCreate(
+            ArtworkService artworkService,
             ReviewService reviewService,
             Artwork artwork,
             Consumer<ReviewRecord> onSave,
             Runnable onBack) {
         Objects.requireNonNull(artwork, "Artwork is required");
         return new RecordFormView(
-                null,
+                artworkService,
                 reviewService,
                 artwork,
                 ReviewState.DONE,
@@ -124,9 +134,15 @@ public class RecordFormView extends BorderPane {
 
     /** Reloads the artworks list and selects the newly created artwork. */
     public void selectCreatedArtwork(Artwork artwork) {
-        if (catalogMode && artwork != null) {
-            reloadArtworks(artwork.getArtworkId());
+        if (!catalogMode || artwork == null) {
+            return;
         }
+        searchArtworkField.clear();
+        ArtworkType activeFilter = getSelectedTypeFilter();
+        if (activeFilter != null && activeFilter != artwork.getType()) {
+            allTypesChip.setSelected(true);
+        }
+        reloadArtworks(artwork.getArtworkId());
     }
 
     /** Reloads the list after editing an artwork while preserving filter and selection. */
@@ -139,6 +155,25 @@ public class RecordFormView extends BorderPane {
             selectedArtwork = edited;
         }
         reloadArtworks(selectedId);
+    }
+
+    /** Indicates whether there are unsaved modifications in the record editor. */
+    public boolean hasUnsavedChanges() {
+        return !savedSuccessfully && editor.hasUnsavedChanges();
+    }
+
+    /** Prompts before discarding unsaved record changes when closing the view. */
+    public boolean confirmClose() {
+        if (!hasUnsavedChanges()) {
+            return true;
+        }
+        return ConfirmDialog.show(
+                getOwnerWindow(),
+                "¿Descartar cambios?",
+                "Hay cambios sin guardar en el registro. Si sales ahora, se perderán.",
+                "Seguir editando",
+                "Descartar",
+                true);
     }
 
     private void buildLayout() {
@@ -185,21 +220,13 @@ public class RecordFormView extends BorderPane {
         addArtworkButton.getStyleClass().add("primary-button");
         addArtworkButton.setMaxWidth(Double.MAX_VALUE);
         addArtworkButton.setAccessibleText("Añadir una nueva obra al catálogo");
-        addArtworkButton.setOnAction(event -> {
-            if (onRequestNewArtwork != null) {
-                onRequestNewArtwork.run();
-            }
-        });
+        addArtworkButton.setOnAction(event -> requestNewArtwork(getSearchTextTrimmed()));
 
         searchArtworkField.setPromptText("Buscar obra por título");
         searchArtworkField.setAccessibleText("Filtrar obras por título");
         searchArtworkField.textProperty().addListener((obs, previous, next) -> renderArtworksList());
-        HBox.setHgrow(searchArtworkField, Priority.ALWAYS);
 
-        configureArtworkTypeFilter();
-
-        HBox filtersRow = new HBox(8, searchArtworkField, artworkTypeFilter);
-        filtersRow.setAlignment(Pos.CENTER_LEFT);
+        FlowPane typeFiltersRow = buildQuickTypeFilters();
 
         ScrollPane artworksScroll = UiUtils.createVerticalScroll(artworksList, false);
         VBox.setVgrow(artworksScroll, Priority.ALWAYS);
@@ -209,7 +236,7 @@ public class RecordFormView extends BorderPane {
         backButton.setAccessibleText("Volver a la lista de obras");
         backButton.setOnAction(event -> onBack.run());
 
-        VBox column = new VBox(10, addArtworkButton, filtersRow, artworksScroll, backButton);
+        VBox column = new VBox(10, addArtworkButton, typeFiltersRow, searchArtworkField, artworksScroll, backButton);
         column.setMinWidth(ARTWORKS_COLUMN_WIDTH);
         column.setPrefWidth(ARTWORKS_COLUMN_WIDTH);
         column.setMaxWidth(ARTWORKS_COLUMN_WIDTH);
@@ -217,19 +244,55 @@ public class RecordFormView extends BorderPane {
         return column;
     }
 
-    private void configureArtworkTypeFilter() {
-        artworkTypeFilter.getItems().setAll(
-                null,
-                ArtworkType.FILM,
-                ArtworkType.SERIE,
-                ArtworkType.VIDEOGAME,
-                ArtworkType.BOOK);
-        UiUtils.configureComboBox(artworkTypeFilter, type -> type == null ? "Todo" : Formats.formatArtworkType(type));
-        artworkTypeFilter.setValue(null);
-        artworkTypeFilter.setMinWidth(108);
-        artworkTypeFilter.setPrefWidth(120);
-        artworkTypeFilter.setAccessibleText("Filtrar obras por tipo");
-        artworkTypeFilter.valueProperty().addListener((obs, previous, next) -> renderArtworksList());
+    private FlowPane buildQuickTypeFilters() {
+        FlowPane row = new FlowPane(6, 6);
+        row.setAlignment(Pos.CENTER_LEFT);
+
+        configureTypeChip(allTypesChip, null);
+        allTypesChip.setSelected(true);
+        row.getChildren().add(allTypesChip);
+
+        for (ArtworkType type : ArtworkType.values()) {
+            ToggleButton chip = new ToggleButton(switch (type) {
+                case FILM -> "Películas";
+                case SERIE -> "Series";
+                case VIDEOGAME -> "Videojuegos";
+                case BOOK -> "Libros";
+            });
+            configureTypeChip(chip, type);
+            typeChips.put(type, chip);
+            row.getChildren().add(chip);
+        }
+
+        typeFilterGroup.selectedToggleProperty().addListener((obs, previous, next) -> renderArtworksList());
+        return row;
+    }
+
+    private void configureTypeChip(ToggleButton chip, ArtworkType type) {
+        chip.setToggleGroup(typeFilterGroup);
+        chip.setUserData(type);
+        chip.getStyleClass().add("quick-type-chip");
+        chip.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (chip.isSelected()) {
+                event.consume();
+            }
+        });
+    }
+
+    private ArtworkType getSelectedTypeFilter() {
+        var selected = typeFilterGroup.getSelectedToggle();
+        return selected == null ? null : (ArtworkType) selected.getUserData();
+    }
+
+    private String getSearchTextTrimmed() {
+        String raw = searchArtworkField.getText();
+        return raw == null ? "" : raw.trim();
+    }
+
+    private void requestNewArtwork(String initialTitle) {
+        if (onRequestNewArtwork != null) {
+            onRequestNewArtwork.accept(getSelectedTypeFilter(), initialTitle);
+        }
     }
 
     private VBox buildFormPanel() {
@@ -240,6 +303,7 @@ public class RecordFormView extends BorderPane {
         updateSelectedArtworkField();
 
         editor.setMinReviewHeight(56);
+        editor.setArtworkType(selectedArtwork != null ? selectedArtwork.getType() : null);
         editor.initForNew(defaultState);
 
         Button cancelButton = new Button("Cancelar");
@@ -252,10 +316,16 @@ public class RecordFormView extends BorderPane {
         HBox buttonsRow = new HBox(10, cancelButton, saveButton);
         buttonsRow.setAlignment(Pos.CENTER_RIGHT);
 
-        VBox panel = new VBox(12,
+        VBox formFields = new VBox(12,
                 UiUtils.createFieldGroup("Obra", selectedArtworkField),
-                editor,
-                buttonsRow);
+                editor);
+        formFields.setMinWidth(0);
+
+        ScrollPane formScroll = UiUtils.createVerticalScroll(formFields, false);
+        formScroll.setMinHeight(0);
+        VBox.setVgrow(formScroll, Priority.ALWAYS);
+
+        VBox panel = new VBox(12, formScroll, buttonsRow);
         panel.getStyleClass().add("form-panel");
         panel.setMinHeight(0);
         return panel;
@@ -263,16 +333,14 @@ public class RecordFormView extends BorderPane {
 
     private void reloadArtworks(Integer idToSelect) {
         allArtworks.clear();
-        if (artworkService != null) {
-            try {
-                for (Artwork artwork : artworkService.listAll()) {
-                    if (!reviewService.isCurrentlyPending(artwork.getArtworkId())) {
-                        allArtworks.add(artwork);
-                    }
+        try {
+            for (Artwork artwork : artworkService.listAll()) {
+                if (!reviewService.isCurrentlyPending(artwork.getArtworkId())) {
+                    allArtworks.add(artwork);
                 }
-            } catch (PersistenceException ex) {
-                editor.showError("No se pudieron cargar las obras desde la base de datos.", null);
             }
+        } catch (PersistenceException ex) {
+            editor.showError("No se pudieron cargar las obras desde la base de datos.", null);
         }
         Integer targetId = idToSelect != null
                 ? idToSelect
@@ -282,18 +350,32 @@ public class RecordFormView extends BorderPane {
                 .findFirst()
                 .orElse(null);
         updateSelectedArtworkField();
+        editor.setArtworkType(selectedArtwork != null ? selectedArtwork.getType() : null);
         renderArtworksList();
     }
 
     private void renderArtworksList() {
-        String filter = UiUtils.normalizeKey(searchArtworkField.getText());
-        ArtworkType typeFilter = artworkTypeFilter.getValue();
+        String rawSearch = getSearchTextTrimmed();
+        String filter = UiUtils.normalizeKey(rawSearch);
+        ArtworkType typeFilter = getSelectedTypeFilter();
         List<Artwork> visible = allArtworks.stream()
                 .filter(a -> typeFilter == null || a.getType() == typeFilter)
                 .filter(a -> filter.isEmpty() || UiUtils.normalizeKey(a.getTitle()).contains(filter))
                 .toList();
 
         artworksList.getChildren().clear();
+
+        boolean exactMatchExists = !filter.isEmpty() && visible.stream()
+                .anyMatch(a -> UiUtils.normalizeKey(a.getTitle()).equals(filter));
+        if (!rawSearch.isEmpty() && !exactMatchExists && onRequestNewArtwork != null) {
+            Button createButton = new Button("+ Crear «" + rawSearch + "»");
+            createButton.getStyleClass().add("relation-picker-quick-create");
+            createButton.setMaxWidth(Double.MAX_VALUE);
+            createButton.setAccessibleText("Crear nueva obra " + rawSearch);
+            createButton.setOnAction(event -> requestNewArtwork(rawSearch));
+            artworksList.getChildren().add(createButton);
+        }
+
         if (visible.isEmpty()) {
             boolean hasFilter = !filter.isEmpty() || typeFilter != null;
             Label empty = new Label(hasFilter
@@ -371,6 +453,7 @@ public class RecordFormView extends BorderPane {
         Runnable select = () -> {
             selectedArtwork = artwork;
             updateSelectedArtworkField();
+            editor.setArtworkType(artwork.getType());
             renderArtworksList();
             editor.hideError();
         };
@@ -412,10 +495,12 @@ public class RecordFormView extends BorderPane {
                     v.endDate(),
                     v.rating(),
                     v.review(),
-                    null,
-                    null,
-                    null,
-                    null);
+                    v.partLabel(),
+                    v.whereToSee(),
+                    v.gamePlatform(),
+                    v.bookFormat());
+            editor.markSaved();
+            savedSuccessfully = true;
             onSave.accept(saved);
         } catch (IllegalStateException ex) {
             editor.showError(
@@ -424,5 +509,9 @@ public class RecordFormView extends BorderPane {
         } catch (PersistenceException | IllegalArgumentException ex) {
             editor.showError("No se pudo guardar el registro en la base de datos.", null);
         }
+    }
+
+    private Window getOwnerWindow() {
+        return getScene() != null ? getScene().getWindow() : null;
     }
 }

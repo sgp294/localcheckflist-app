@@ -9,9 +9,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
@@ -26,13 +27,13 @@ import com.checkflist.service.CoverSearchService;
 import com.checkflist.service.LocalImageStorage;
 import com.checkflist.service.PersistenceException;
 import com.checkflist.service.WebCoverResult;
+import com.checkflist.ui.RelationPickerPane.OptionItem;
 
 import javafx.application.Platform;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
@@ -56,8 +57,8 @@ import javafx.stage.Window;
 
 /**
  * Embedded 3-column resizable view for creating or editing an artwork:
- * cover preview / web search (left), main form (center), and 3-tab selection
- * panel (right).
+ * cover preview / web search (left), main form (center), and 2-tab relation
+ * picker panel (right).
  */
 public class ArtworkFormView extends StackPane {
 
@@ -71,6 +72,19 @@ public class ArtworkFormView extends StackPane {
             Integer episodes,
             Integer pages,
             Integer chapters) {
+    }
+
+    private record FormSnapshot(
+            ArtworkType type,
+            String title,
+            String duration,
+            String seasons,
+            String episodes,
+            String pages,
+            String chapters,
+            String imageState,
+            Set<String> categories,
+            Set<String> franchises) {
     }
 
     private static final double PREVIEW_COVER_WIDTH = 140;
@@ -118,16 +132,15 @@ public class ArtworkFormView extends StackPane {
     private VBox categoriesTabContent;
     private VBox franchisesTabContent;
 
-    private final TextField categoriesFilter = new TextField();
-    private final VBox categoriesListPane = new VBox(6);
-    private final TextField franchisesFilter = new TextField();
-    private final VBox franchisesListPane = new VBox(6);
+    private RelationPickerPane categoriesPicker;
+    private RelationPickerPane franchisesPicker;
 
     private final CoverLightbox coverLightbox = new CoverLightbox();
 
     // Selected state (kept in sync between form chips and side tabs)
     private final Map<String, String> selectedCategories = new LinkedHashMap<>();
     private final Map<String, String> selectedFranchises = new LinkedHashMap<>();
+    private final List<String> sessionTempImages = new ArrayList<>();
 
     private File selectedImageFile;
     private WebCoverResult selectedWebCover;
@@ -136,10 +149,13 @@ public class ArtworkFormView extends StackPane {
     private String currentImagePath;
     private String imageError;
     private boolean copyInProgress;
+    private boolean savedSuccessfully;
+    private FormSnapshot initialSnapshot;
 
     private ArtworkFormView(
             ArtworkService artworkService,
             ArtworkType defaultType,
+            String initialTitle,
             Artwork existingArtwork,
             Consumer<Artwork> onSave,
             Runnable onBack) {
@@ -156,7 +172,7 @@ public class ArtworkFormView extends StackPane {
             }
         });
 
-        buildLayout(defaultType, existingArtwork != null);
+        buildLayout(defaultType, initialTitle, existingArtwork != null);
     }
 
     /** Creates the embedded view in artwork creation mode. */
@@ -165,8 +181,23 @@ public class ArtworkFormView extends StackPane {
             ArtworkType defaultType,
             Consumer<Artwork> onSave,
             Runnable onBack) {
+        return forCreate(artworkService, defaultType, null, onSave, onBack);
+    }
+
+    /** Creates the embedded view in artwork creation mode with an optional prefilled title. */
+    public static ArtworkFormView forCreate(
+            ArtworkService artworkService,
+            ArtworkType defaultType,
+            String initialTitle,
+            Consumer<Artwork> onSave,
+            Runnable onBack) {
         return new ArtworkFormView(
-                artworkService, defaultType != null ? defaultType : ArtworkType.FILM, null, onSave, onBack);
+                artworkService,
+                defaultType != null ? defaultType : ArtworkType.FILM,
+                initialTitle,
+                null,
+                onSave,
+                onBack);
     }
 
     /** Creates the embedded view in artwork editing mode. */
@@ -176,11 +207,42 @@ public class ArtworkFormView extends StackPane {
             Consumer<Artwork> onSave,
             Runnable onBack) {
         Objects.requireNonNull(existing, "Artwork to edit is required");
-        return new ArtworkFormView(artworkService, existing.getType(), existing, onSave, onBack);
+        return new ArtworkFormView(artworkService, existing.getType(), null, existing, onSave, onBack);
     }
 
-    public boolean isCopying() {
-        return copyInProgress;
+    /** Indicates whether the form has modifications compared to its initial state. */
+    public boolean hasUnsavedChanges() {
+        if (savedSuccessfully || initialSnapshot == null) {
+            return false;
+        }
+        return !initialSnapshot.equals(captureSnapshot());
+    }
+
+    /**
+     * Checks whether the view may close, asking confirmation on unsaved edits
+     * and cleaning up any temporary cover images created during the session.
+     */
+    public boolean confirmClose() {
+        if (copyInProgress) {
+            return false;
+        }
+        if (savedSuccessfully || !hasUnsavedChanges()) {
+            webSearchPane.cancel();
+            cleanupSessionTempImages();
+            return true;
+        }
+        boolean discard = ConfirmDialog.show(
+                getOwnerWindow(),
+                "¿Descartar cambios?",
+                "Hay cambios sin guardar en la obra. Si sales ahora, se perderán.",
+                "Seguir editando",
+                "Descartar",
+                true);
+        if (discard) {
+            webSearchPane.cancel();
+            cleanupSessionTempImages();
+        }
+        return discard;
     }
 
     public boolean isWebSearchOpen() {
@@ -199,17 +261,23 @@ public class ArtworkFormView extends StackPane {
         coverLightbox.close();
     }
 
-    private void buildLayout(ArtworkType defaultType, boolean editing) {
+    private void buildLayout(ArtworkType defaultType, String initialTitle, boolean editing) {
         VBox leftColumn = buildLeftColumn();
         ScrollPane centerColumn = buildCenterColumn(defaultType, editing);
         VBox rightColumn = buildRightColumn();
 
         if (editing) {
             loadExistingData();
+        } else if (initialTitle != null && !initialTitle.isBlank()) {
+            titleField.setText(initialTitle.trim());
         }
+        categoriesPicker.setSelectedNames(selectedCategories);
+        franchisesPicker.setSelectedNames(selectedFranchises);
+
         updateViewForType(typeSelector.getValue());
         updatePreviewAndImageStatus();
-        refreshAll();
+        refreshChips();
+        initialSnapshot = captureSnapshot();
 
         SplitPane mainSplit = new SplitPane(leftColumn, centerColumn, rightColumn);
         mainSplit.getStyleClass().add("artwork-form-split");
@@ -219,7 +287,10 @@ public class ArtworkFormView extends StackPane {
 
         getChildren().setAll(mainSplit, coverLightbox);
         if (!editing) {
-            Platform.runLater(titleField::requestFocus);
+            Platform.runLater(() -> {
+                titleField.requestFocus();
+                titleField.end();
+            });
         }
     }
 
@@ -292,7 +363,7 @@ public class ArtworkFormView extends StackPane {
 
         backButton.setMaxWidth(Double.MAX_VALUE);
         backButton.setAccessibleText("Volver a la vista anterior");
-        backButton.setOnAction(event -> cancelIfAllowed());
+        backButton.setOnAction(event -> onBack.run());
 
         VBox column = new VBox(10, leftScroll, backButton);
         column.getStyleClass().add("artwork-form-left-column");
@@ -317,7 +388,7 @@ public class ArtworkFormView extends StackPane {
             UiUtils.hideError(errorLabel);
             webSearchPane.setArtworkType(newType);
             updateViewForType(newType);
-            refreshAll();
+            refreshChips();
         });
 
         titleField.setPromptText("Título de la obra");
@@ -329,15 +400,15 @@ public class ArtworkFormView extends StackPane {
         imageStatusLabel.setWrapText(true);
 
         VBox categoriesSection = buildSelectionSection(
-                new Label("Categorías"), categoryChips, () -> openTab(categoriesTabButton, categoriesFilter));
+                new Label("Categorías"), categoryChips, () -> openTab(categoriesTabButton, categoriesPicker));
         VBox franchisesSection = buildSelectionSection(
-                new Label("Franquicias"), franchiseChips, () -> openTab(franchisesTabButton, franchisesFilter));
+                new Label("Franquicias"), franchiseChips, () -> openTab(franchisesTabButton, franchisesPicker));
 
         errorLabel.getStyleClass().add("error-message");
         errorLabel.setWrapText(true);
         UiUtils.hideError(errorLabel);
 
-        cancelButton.setOnAction(event -> cancelIfAllowed());
+        cancelButton.setOnAction(event -> onBack.run());
         saveButton.getStyleClass().add("primary-button");
         saveButton.setOnAction(event -> save());
 
@@ -384,7 +455,7 @@ public class ArtworkFormView extends StackPane {
     }
 
     // =========================================================================
-    // Column 3: 3-tab side panel
+    // Column 3: 2-tab relation picker panel
     // =========================================================================
 
     private ToggleButton createSideTabButton(String label) {
@@ -405,15 +476,32 @@ public class ArtworkFormView extends StackPane {
     }
 
     private VBox buildRightColumn() {
-        categoriesTabContent = buildTextTabContent(
-                categoriesFilter, "Filtrar o nueva categoría", categoriesListPane,
-                () -> addTextEntry(categoriesFilter, selectedCategories,
-                        raw -> artworkService.addCategory(raw).getCategory()));
+        categoriesPicker = RelationPickerPane.multiSelect(
+                "Buscar o crear categoría…",
+                "Sin categorías todavía.",
+                () -> artworkService.listAllCategories().stream().map(OptionItem::new).toList(),
+                name -> new OptionItem(artworkService.addCategory(name).getCategory()),
+                () -> {
+                    selectedCategories.clear();
+                    selectedCategories.putAll(categoriesPicker.getSelectedMap());
+                    refreshChips();
+                },
+                msg -> UiUtils.showError(errorLabel, msg, null));
 
-        franchisesTabContent = buildTextTabContent(
-                franchisesFilter, "Filtrar o nueva franquicia", franchisesListPane,
-                () -> addTextEntry(franchisesFilter, selectedFranchises,
-                        raw -> artworkService.addFranchise(raw).getFranchise()));
+        franchisesPicker = RelationPickerPane.multiSelect(
+                "Buscar o crear franquicia…",
+                "Sin franquicias todavía.",
+                () -> artworkService.listAllFranchises().stream().map(OptionItem::new).toList(),
+                name -> new OptionItem(artworkService.addFranchise(name).getFranchise()),
+                () -> {
+                    selectedFranchises.clear();
+                    selectedFranchises.putAll(franchisesPicker.getSelectedMap());
+                    refreshChips();
+                },
+                msg -> UiUtils.showError(errorLabel, msg, null));
+
+        categoriesTabContent = wrapPickerTab(categoriesPicker);
+        franchisesTabContent = wrapPickerTab(franchisesPicker);
 
         HBox tabBar = new HBox(categoriesTabButton, franchisesTabButton);
         tabBar.getStyleClass().add("side-panel-tab-bar");
@@ -440,35 +528,18 @@ public class ArtworkFormView extends StackPane {
         return column;
     }
 
-    private VBox buildTextTabContent(
-            TextField filterField,
-            String prompt,
-            VBox listPane,
-            Runnable addAction) {
-        Button addButton = new Button("+ Añadir");
-        addButton.getStyleClass().add("primary-button");
-        addButton.setMaxWidth(Double.MAX_VALUE);
-        addButton.setOnAction(event -> addAction.run());
-
-        filterField.setPromptText(prompt);
-        filterField.setAccessibleText(prompt);
-        filterField.textProperty().addListener((obs, previous, next) -> refreshSideLists());
-        filterField.setOnAction(event -> addAction.run());
-
-        ScrollPane scroll = UiUtils.createVerticalScroll(listPane, false);
-        scroll.setMinHeight(0);
-        VBox.setVgrow(scroll, Priority.ALWAYS);
-
-        VBox content = new VBox(8, addButton, filterField, scroll);
+    private VBox wrapPickerTab(RelationPickerPane picker) {
+        VBox.setVgrow(picker, Priority.ALWAYS);
+        VBox content = new VBox(picker);
         content.getStyleClass().add("side-tab-content");
         content.setMinHeight(0);
         return content;
     }
 
-    private void openTab(ToggleButton button, TextField focusTarget) {
+    private void openTab(ToggleButton button, RelationPickerPane picker) {
         button.setSelected(true);
-        if (focusTarget != null && focusTarget.isVisible()) {
-            focusTarget.requestFocus();
+        if (picker != null) {
+            picker.focusSearch();
         }
     }
 
@@ -501,7 +572,7 @@ public class ArtworkFormView extends StackPane {
 
     private static <T> void loadNamesIntoMap(
             List<T> items,
-            Function<T, String> nameGetter,
+            java.util.function.Function<T, String> nameGetter,
             Map<String, String> target) {
         if (items == null) {
             return;
@@ -574,17 +645,12 @@ public class ArtworkFormView extends StackPane {
     // Synchronization between side lists and form chips
     // =========================================================================
 
-    private void refreshAll() {
-        refreshChips();
-        refreshSideLists();
-    }
-
     private void refreshChips() {
-        refreshTextChips(categoryChips, selectedCategories);
-        refreshTextChips(franchiseChips, selectedFranchises);
+        refreshTextChips(categoryChips, selectedCategories, categoriesPicker);
+        refreshTextChips(franchiseChips, selectedFranchises, franchisesPicker);
     }
 
-    private void refreshTextChips(FlowPane container, Map<String, String> selection) {
+    private void refreshTextChips(FlowPane container, Map<String, String> selection, RelationPickerPane picker) {
         container.getChildren().clear();
         if (selection.isEmpty()) {
             container.getChildren().add(emptyLabel("Ninguna seleccionada"));
@@ -598,7 +664,10 @@ public class ArtworkFormView extends StackPane {
             chip.setAccessibleText("Quitar " + name);
             chip.setOnAction(event -> {
                 selection.remove(key);
-                refreshAll();
+                if (picker != null) {
+                    picker.removeSelected(key);
+                }
+                refreshChips();
             });
             container.getChildren().add(chip);
         }
@@ -610,138 +679,6 @@ public class ArtworkFormView extends StackPane {
         return label;
     }
 
-    private void refreshSideLists() {
-        try {
-            refreshTextList(
-                    categoriesListPane, artworkService.listAllCategories(),
-                    categoriesFilter.getText(), selectedCategories, "categoría",
-                    name -> confirmDelete("¿Eliminar categoría?",
-                            "Se eliminará «" + name + "» del catálogo y se quitará de todas las obras que la tengan.",
-                            () -> {
-                                try {
-                                    artworkService.deleteCategory(name);
-                                    selectedCategories.remove(UiUtils.normalizeKey(name));
-                                    refreshAll();
-                                } catch (PersistenceException ex) {
-                                    ConfirmDialog.showError(
-                                            getOwnerWindow(),
-                                            "Error al eliminar",
-                                            "No se pudo eliminar el elemento en la base de datos.");
-                                }
-                            }));
-            refreshTextList(
-                    franchisesListPane, artworkService.listAllFranchises(),
-                    franchisesFilter.getText(), selectedFranchises, "franquicia",
-                    name -> confirmDelete("¿Eliminar franquicia?",
-                            "Se eliminará «" + name + "» del catálogo y se quitará de todas las obras que la tengan.",
-                            () -> {
-                                try {
-                                    artworkService.deleteFranchise(name);
-                                    selectedFranchises.remove(UiUtils.normalizeKey(name));
-                                    refreshAll();
-                                } catch (PersistenceException ex) {
-                                    ConfirmDialog.showError(
-                                            getOwnerWindow(),
-                                            "Error al eliminar",
-                                            "No se pudo eliminar el elemento en la base de datos.");
-                                }
-                            }));
-        } catch (PersistenceException ex) {
-            UiUtils.showError(
-                    errorLabel,
-                    "No se pudieron cargar las categorías o franquicias desde la base de datos.",
-                    null);
-        }
-    }
-
-    private void refreshTextList(
-            VBox target,
-            List<String> allItems,
-            String filterText,
-            Map<String, String> selection,
-            String typeName,
-            Consumer<String> onDelete) {
-        String filter = UiUtils.normalizeKey(filterText);
-        List<String> filtered = allItems.stream()
-                .filter(n -> filter.isEmpty() || UiUtils.normalizeKey(n).contains(filter))
-                .toList();
-
-        target.getChildren().clear();
-        if (filtered.isEmpty()) {
-            Label empty = new Label(filter.isEmpty()
-                    ? "Sin elementos todavía."
-                    : "Sin coincidencias. Pulsa «Añadir» para crear.");
-            empty.getStyleClass().add("muted-text");
-            empty.setWrapText(true);
-            target.getChildren().add(empty);
-            return;
-        }
-
-        for (String name : filtered) {
-            String key = UiUtils.normalizeKey(name);
-            CheckBox checkBox = new CheckBox();
-            checkBox.setSelected(selection.containsKey(key));
-            checkBox.setAccessibleText("Seleccionar " + typeName + " " + name);
-            checkBox.selectedProperty().addListener((obs, previous, checked) -> {
-                if (Boolean.TRUE.equals(checked)) {
-                    selection.put(key, name);
-                } else {
-                    selection.remove(key);
-                }
-                refreshChips();
-            });
-
-            Label label = new Label(name);
-            label.setTextOverrun(OverrunStyle.ELLIPSIS);
-            label.setMinWidth(0);
-            label.setMaxWidth(Double.MAX_VALUE);
-            label.setOnMouseClicked(event -> checkBox.setSelected(!checkBox.isSelected()));
-            HBox.setHgrow(label, Priority.ALWAYS);
-
-            Button deleteButton = new Button("Eliminar");
-            deleteButton.getStyleClass().addAll("danger-button", "item-edit-button");
-            deleteButton.setMinWidth(Region.USE_PREF_SIZE);
-            deleteButton.setAccessibleText("Eliminar " + typeName + " " + name);
-            deleteButton.setOnAction(event -> onDelete.accept(name));
-
-            HBox row = new HBox(8, checkBox, label, deleteButton);
-            row.setAlignment(Pos.CENTER_LEFT);
-            row.getStyleClass().add("checklist-item-row");
-            target.getChildren().add(row);
-        }
-    }
-
-    // =========================================================================
-    // Add and delete actions
-    // =========================================================================
-
-    private void addTextEntry(
-            TextField field,
-            Map<String, String> selection,
-            Function<String, String> creator) {
-        String raw = field.getText();
-        if (raw == null || raw.isBlank()) {
-            field.requestFocus();
-            return;
-        }
-        String created;
-        try {
-            created = creator.apply(raw.trim());
-        } catch (PersistenceException ex) {
-            UiUtils.showError(errorLabel, "No se pudo guardar el elemento en la base de datos.", field);
-            return;
-        }
-        selection.put(UiUtils.normalizeKey(created), created);
-        field.clear();
-        refreshAll();
-    }
-
-    private void confirmDelete(String title, String message, Runnable action) {
-        if (ConfirmDialog.show(getOwnerWindow(), title, message, "Cancelar", "Eliminar", true)) {
-            action.run();
-        }
-    }
-
     // =========================================================================
     // Artwork cover image handling
     // =========================================================================
@@ -750,6 +687,7 @@ public class ArtworkFormView extends StackPane {
         if (result == null) {
             return;
         }
+        cleanupSessionTempImages();
         selectedWebCover = result;
         selectedWebThumbnail = thumbnail;
         selectedImageFile = null;
@@ -762,6 +700,7 @@ public class ArtworkFormView extends StackPane {
         if (selected == null) {
             return;
         }
+        cleanupSessionTempImages();
         selectedImageFile = selected;
         selectedWebCover = null;
         selectedWebThumbnail = null;
@@ -770,12 +709,23 @@ public class ArtworkFormView extends StackPane {
     }
 
     private void removeImage() {
+        cleanupSessionTempImages();
         selectedImageFile = null;
         selectedWebCover = null;
         selectedWebThumbnail = null;
         currentImagePath = null;
         imageError = null;
         updatePreviewAndImageStatus();
+    }
+
+    private void cleanupSessionTempImages() {
+        for (String tempPath : sessionTempImages) {
+            try {
+                artworkService.deleteImageIfUnused(tempPath);
+            } catch (PersistenceException ignored) {
+            }
+        }
+        sessionTempImages.clear();
     }
 
     private void updatePreviewAndImageStatus() {
@@ -954,7 +904,11 @@ public class ArtworkFormView extends StackPane {
         task.setOnSucceeded(event -> {
             setCopyInProgress(false);
             imageError = null;
-            persistArtwork(draft, task.getValue());
+            String storedPath = task.getValue();
+            if (storedPath != null && !storedPath.isBlank()) {
+                sessionTempImages.add(storedPath);
+            }
+            persistArtwork(draft, storedPath);
         });
         task.setOnFailed(event -> {
             setCopyInProgress(false);
@@ -978,11 +932,43 @@ public class ArtworkFormView extends StackPane {
         };
         try {
             Artwork saved = artworkService.save(artwork);
+            if (imagePath != null) {
+                sessionTempImages.remove(imagePath);
+            }
+            cleanupSessionTempImages();
+            savedSuccessfully = true;
+            initialSnapshot = captureSnapshot();
             webSearchPane.cancel();
             onSave.accept(saved);
         } catch (PersistenceException | IllegalArgumentException ex) {
             UiUtils.showError(errorLabel, "No se pudo guardar la obra en la base de datos.", null);
         }
+    }
+
+    private FormSnapshot captureSnapshot() {
+        String imageState;
+        if (selectedImageFile != null) {
+            imageState = "FILE:" + selectedImageFile.getAbsolutePath();
+        } else if (selectedWebCover != null) {
+            imageState = "WEB:" + Objects.toString(selectedWebCover.fullUrl(), selectedWebCover.thumbnailUrl());
+        } else {
+            imageState = "SAVED:" + (currentImagePath == null ? "" : currentImagePath.trim());
+        }
+        return new FormSnapshot(
+                typeSelector.getValue(),
+                safeTrim(titleField.getText()),
+                safeTrim(durationField.getText()),
+                safeTrim(seasonsField.getText()),
+                safeTrim(episodesField.getText()),
+                safeTrim(pagesField.getText()),
+                safeTrim(chaptersField.getText()),
+                imageState,
+                new TreeSet<>(selectedCategories.keySet()),
+                new TreeSet<>(selectedFranchises.keySet()));
+    }
+
+    private static String safeTrim(String text) {
+        return text == null ? "" : text.trim();
     }
 
     // =========================================================================
@@ -1033,13 +1019,6 @@ public class ArtworkFormView extends StackPane {
         webSearchButton.setDisable(inProgress);
         localFileButton.setDisable(inProgress);
         updatePreviewAndImageStatus();
-    }
-
-    private void cancelIfAllowed() {
-        if (!copyInProgress) {
-            webSearchPane.cancel();
-            onBack.run();
-        }
     }
 
     private Window getOwnerWindow() {

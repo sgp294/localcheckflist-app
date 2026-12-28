@@ -496,7 +496,7 @@ public class MainController {
         view.pushSubView(detail, () -> {
             reloadFilterOptions();
             reload();
-        }, () -> true);
+        }, detail::confirmClose);
     }
 
     private void openArtworkEditor(Artwork artwork, DetailView detail) {
@@ -508,16 +508,17 @@ public class MainController {
                 view::popSubView);
         ref[0] = form;
 
-        view.pushSubView(form, detail::refresh, () -> !ref[0].isCopying());
+        view.pushSubView(form, detail::refresh, () -> ref[0].confirmClose());
     }
 
     private void openNewRecordForArtwork(Artwork artwork, DetailView detail) {
         RecordFormView form = RecordFormView.forCreate(
+                artworkService,
                 reviewService,
                 artwork,
                 saved -> view.popSubView(),
                 view::popSubView);
-        view.pushSubView(form, detail::refresh, () -> true);
+        view.pushSubView(form, detail::refresh, form::confirmClose);
     }
 
     private void onNewRecordClicked() {
@@ -533,7 +534,7 @@ public class MainController {
                 artworkService,
                 reviewService,
                 initialState,
-                () -> openNewArtworkFromRecord(recordFormRef[0]),
+                (requestedType, initialTitle) -> openNewArtworkFromRecord(recordFormRef[0], requestedType, initialTitle),
                 artworkToEdit -> openEditArtworkFromRecord(artworkToEdit, recordFormRef[0]),
                 saved -> view.popSubView(),
                 view::popSubView);
@@ -542,14 +543,15 @@ public class MainController {
         view.pushSubView(recordForm, () -> {
             reloadFilterOptions();
             reload();
-        }, () -> true);
+        }, recordForm::confirmClose);
     }
 
-    private void openNewArtworkFromRecord(RecordFormView recordForm) {
+    private void openNewArtworkFromRecord(RecordFormView recordForm, ArtworkType requestedType, String initialTitle) {
         ArtworkFormView[] artworkFormRef = new ArtworkFormView[1];
         ArtworkFormView artworkForm = ArtworkFormView.forCreate(
                 artworkService,
-                getActiveType(),
+                requestedType != null ? requestedType : getActiveType(),
+                initialTitle,
                 created -> {
                     recordForm.selectCreatedArtwork(created);
                     view.popSubView();
@@ -557,7 +559,7 @@ public class MainController {
                 view::popSubView);
         artworkFormRef[0] = artworkForm;
 
-        view.pushSubView(artworkForm, null, () -> !artworkFormRef[0].isCopying());
+        view.pushSubView(artworkForm, null, () -> artworkFormRef[0].confirmClose());
     }
 
     private void openEditArtworkFromRecord(Artwork artwork, RecordFormView recordForm) {
@@ -572,7 +574,7 @@ public class MainController {
                 view::popSubView);
         artworkFormRef[0] = artworkForm;
 
-        view.pushSubView(artworkForm, null, () -> !artworkFormRef[0].isCopying());
+        view.pushSubView(artworkForm, null, () -> artworkFormRef[0].confirmClose());
     }
 
     private void openNewArtworkFromCatalog(ArtworkType defaultType) {
@@ -585,7 +587,7 @@ public class MainController {
         artworkFormRef[0] = artworkForm;
 
         view.pushSubView(artworkForm, () -> view.getCatalogButton().setSelected(true),
-                () -> !artworkFormRef[0].isCopying());
+                () -> artworkFormRef[0].confirmClose());
     }
 
     private void openEditArtworkFromCatalog(Artwork artwork) {
@@ -598,6 +600,6 @@ public class MainController {
         artworkFormRef[0] = artworkForm;
 
         view.pushSubView(artworkForm, () -> view.getCatalogButton().setSelected(true),
-                () -> !artworkFormRef[0].isCopying());
+                () -> artworkFormRef[0].confirmClose());
     }
 }

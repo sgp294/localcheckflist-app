@@ -196,7 +196,7 @@ public class CoverSearchService {
         Files.createDirectories(targetFolder);
         Path destination = targetFolder.resolve(fileName);
         Files.write(destination, image.bytes());
-        return destination.toAbsolutePath().toString();
+        return LocalImageStorage.toManagedRelativePath(destination);
     }
 
     private List<SourceQuery> buildPrimarySources(String query, ArtworkType type) {

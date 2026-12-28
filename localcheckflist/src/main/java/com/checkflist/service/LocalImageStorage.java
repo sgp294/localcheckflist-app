@@ -57,8 +57,22 @@ public final class LocalImageStorage {
     }
 
     /**
+     * Converts a path inside the managed covers directory into a portable
+     * relative path using forward slashes ({@code covers/...}). Paths outside
+     * the managed directory are returned normalized as-is.
+     */
+    public static String toManagedRelativePath(Path path) {
+        Path normalized = path.toAbsolutePath().normalize();
+        Path coversDir = getCoversDir();
+        if (normalized.startsWith(coversDir) && !normalized.equals(coversDir)) {
+            return "covers/" + coversDir.relativize(normalized).toString().replace('\\', '/');
+        }
+        return normalized.toString();
+    }
+
+    /**
      * Copies a local file into {@code targetFolder} under a unique filename and
-     * returns the resulting absolute destination path.
+     * returns the portable relative path ({@code covers/...}).
      */
     public static String copyToManagedFolder(File source, Path targetFolder) throws IOException {
         String originalName = source.getName();
@@ -68,7 +82,7 @@ public final class LocalImageStorage {
         Files.createDirectories(targetFolder);
         Path destination = targetFolder.resolve(uniqueFileName(base, extension));
         Files.copy(source.toPath(), destination, StandardCopyOption.REPLACE_EXISTING);
-        return destination.toAbsolutePath().toString();
+        return toManagedRelativePath(destination);
     }
 
     /**

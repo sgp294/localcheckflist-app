@@ -159,6 +159,11 @@
     -fx-padding: 16;
 }
 
+.form-panel .scroll-area,
+.form-panel .scroll-area > .viewport {
+    -fx-background-color: transparent;
+}
+
 .cover-lightbox-card {
     -fx-padding: 14;
 }
@@ -1078,6 +1083,16 @@
     -fx-text-fill: -fx-text-color;
 }
 
+.card-platform-chip {
+    -fx-padding: 1 6 1 3;
+    -fx-border-radius: 4;
+    -fx-background-radius: 4;
+}
+
+.card-platform-chip .platform-chip-text {
+    -fx-font-size: 11px;
+}
+
 .extra-platforms-counter {
     -fx-font-size: 11px;
     -fx-font-weight: bold;
@@ -1377,6 +1392,75 @@
     -fx-border-color: -fx-border-line-color transparent transparent transparent;
     -fx-border-width: 1 0 0 0;
     -fx-padding: 8 0 2 0;
+}
+
+.relation-picker {
+    -fx-background-color: transparent;
+}
+
+.button.relation-picker-quick-create {
+    -fx-background-color: -fx-surface-subtle-color;
+    -fx-border-color: -fx-accent-link-color;
+    -fx-text-fill: -fx-accent-link-color;
+    -fx-font-weight: bold;
+    -fx-font-size: 12.5px;
+    -fx-alignment: center-left;
+    -fx-padding: 6 10 6 10;
+}
+
+.button.relation-picker-quick-create:hover {
+    -fx-background-color: -fx-surface-color;
+    -fx-border-color: -fx-accent-color;
+}
+
+.relation-picker-option {
+    -fx-background-color: -fx-surface-subtle-color;
+    -fx-border-color: -fx-border-line-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 5 8 5 8;
+    -fx-cursor: hand;
+}
+
+.relation-picker-option:hover {
+    -fx-border-color: -fx-accent-color;
+}
+
+.relation-picker-option-selected {
+    -fx-background-color: -fx-surface-color;
+    -fx-border-color: -fx-accent-link-color;
+    -fx-border-width: 1 1 1 3;
+}
+
+.toggle-button.quick-type-chip {
+    -fx-background-color: -fx-surface-color;
+    -fx-border-color: -fx-border-line-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 3 9 3 9;
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-text-muted-color;
+    -fx-cursor: hand;
+}
+
+.toggle-button.quick-type-chip:hover {
+    -fx-background-color: -fx-surface-subtle-color;
+    -fx-text-fill: -fx-text-color;
+}
+
+.toggle-button.quick-type-chip:selected {
+    -fx-background-color: -fx-accent-color;
+    -fx-border-color: -fx-accent-color;
+    -fx-text-fill: -fx-accent-text-color;
+    -fx-font-weight: bold;
+}
+
+.toggle-button.quick-type-chip:focused {
+    -fx-border-color: -fx-accent-color;
+    -fx-border-width: 2;
+    -fx-border-insets: -1;
 }
 
 /* ==========================================================================

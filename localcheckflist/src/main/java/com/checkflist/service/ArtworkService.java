@@ -500,16 +500,25 @@ public class ArtworkService {
         }
     }
 
-    private void deleteImageIfUnused(String imagePath) {
+    /**
+     * Deletes a managed image file inside {@code covers/} only if no row in
+     * {@code artwork}, {@code gamePlatform}, or {@code whereToSee} still
+     * references it (checking raw, absolute, and portable relative forms).
+     */
+    public void deleteImageIfUnused(String imagePath) {
         Path managed = LocalImageStorage.normalizeManagedPath(imagePath);
         if (managed == null) {
             return;
         }
         String trimmed = imagePath.trim();
-        String managedPath = managed.toString();
+        String absolutePath = managed.toString();
+        String relativePath = LocalImageStorage.toManagedRelativePath(managed);
         boolean referenced = query(
                 () -> artworkDAO.isImageReferenced(trimmed)
-                        || (!managedPath.equals(trimmed) && artworkDAO.isImageReferenced(managedPath)),
+                        || (!absolutePath.equals(trimmed) && artworkDAO.isImageReferenced(absolutePath))
+                        || (!relativePath.equals(trimmed)
+                                && !relativePath.equals(absolutePath)
+                                && artworkDAO.isImageReferenced(relativePath)),
                 "Could not verify image references.");
         if (!referenced) {
             LocalImageStorage.deleteIfManaged(trimmed);

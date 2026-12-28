@@ -9,6 +9,7 @@ import com.checkflist.model.BookFormat;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.control.Label;
+import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
@@ -121,12 +122,26 @@ public final class PlatformBadge {
     /** Creates a compact pill with icon + name for detail views. */
     public static HBox createPill(String name, String imagePath) {
         String safeName = (name == null || name.isBlank()) ? "Plataforma" : name.trim();
-        return createPillBase(createIcon(safeName, imagePath, 20), safeName);
+        return createPillBase(createIcon(safeName, imagePath, 20), safeName, null);
     }
 
     /** Creates a compact pill with SVG icon + name for a book format. */
     public static HBox createBookFormatPill(BookFormat format) {
-        return createPillBase(createBookFormatIcon(format, 20), Formats.formatBookFormat(format));
+        return createPillBase(createBookFormatIcon(format, 20), Formats.formatBookFormat(format), null);
+    }
+
+    /** Creates an extra-compact pill with 16px icon + name for artwork cards. */
+    public static HBox createCompactPill(String name, String imagePath) {
+        String safeName = (name == null || name.isBlank()) ? "Plataforma" : name.trim();
+        return createPillBase(createIcon(safeName, imagePath, 16), safeName, "card-platform-chip");
+    }
+
+    /** Creates an extra-compact pill with 16px SVG icon + name for a book format on cards. */
+    public static HBox createCompactBookFormatPill(BookFormat format) {
+        return createPillBase(
+                createBookFormatIcon(format, 16),
+                Formats.formatBookFormat(format),
+                "card-platform-chip");
     }
 
     private static StackPane createIconBase(double size) {
@@ -145,12 +160,18 @@ public final class PlatformBadge {
         return icon;
     }
 
-    private static HBox createPillBase(StackPane icon, String text) {
+    private static HBox createPillBase(StackPane icon, String text, String extraClass) {
         Label label = new Label(text);
         label.getStyleClass().add("platform-chip-text");
-        HBox pill = new HBox(7, icon, label);
+        label.setTextOverrun(OverrunStyle.ELLIPSIS);
+        label.setMinWidth(0);
+        HBox pill = new HBox(extraClass != null ? 5 : 7, icon, label);
         pill.setAlignment(Pos.CENTER_LEFT);
         pill.getStyleClass().add("platform-chip");
+        if (extraClass != null) {
+            pill.getStyleClass().add(extraClass);
+        }
+        Tooltip.install(pill, new Tooltip(text));
         return pill;
     }
 

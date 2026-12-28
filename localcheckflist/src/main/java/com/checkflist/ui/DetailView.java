@@ -60,6 +60,7 @@ public class DetailView extends StackPane {
     private Artwork currentArtwork;
     private Integer selectedRecordId;
     private boolean editingCompletedRecord;
+    private RecordEditorPane activeEditor;
 
     /** Creates the integrated master-detail view for the given artwork. */
     public DetailView(
@@ -108,7 +109,7 @@ public class DetailView extends StackPane {
         VBox rightColumn = new VBox(12, headerContainer, selectedRecordContainer);
         rightColumn.setMinWidth(0);
 
-        ScrollPane rightScroll = UiUtils.createVerticalScroll(rightColumn, true);
+        ScrollPane rightScroll = UiUtils.createVerticalScroll(rightColumn, false);
         rightScroll.setMinWidth(0);
         HBox.setHgrow(rightScroll, Priority.ALWAYS);
 
@@ -327,6 +328,9 @@ public class DetailView extends StackPane {
                 + ", " + Formats.formatRecordDateRange(record));
         item.setOnAction(event -> {
             if (selectedRecordId == null || selectedRecordId != record.id()) {
+                if (!confirmClose()) {
+                    return;
+                }
                 try {
                     List<ReviewRecord> current = reviewService.listByArtwork(artworkId);
                     Optional<ReviewRecord> active = reviewService.getActivePendingRecord(artworkId);
@@ -391,6 +395,7 @@ public class DetailView extends StackPane {
                 .findFirst();
 
         if (selectedOpt.isEmpty()) {
+            activeEditor = null;
             Label emptyTitle = new Label("Sin registros todavía");
             emptyTitle.getStyleClass().add("section-subtitle");
             Label hint = new Label("Pulsa «Añadir registro» a la izquierda para registrar la primera vez.");
@@ -415,9 +420,11 @@ public class DetailView extends StackPane {
         });
         panelTitle.getStyleClass().add("section-subtitle");
 
-        RecordEditorPane editor = new RecordEditorPane();
+        RecordEditorPane editor = new RecordEditorPane(artworkService);
+        editor.setArtworkType(currentArtwork.getType());
         editor.loadRecord(record);
         editor.setReadOnly(readOnly);
+        activeEditor = readOnly ? null : editor;
 
         Button deleteButton = new Button("Borrar registro");
         deleteButton.getStyleClass().add("danger-button");
@@ -463,6 +470,9 @@ public class DetailView extends StackPane {
             if (editingCompletedRecord) {
                 Button cancelButton = new Button("Cancelar");
                 cancelButton.setOnAction(event -> {
+                    if (!confirmClose()) {
+                        return;
+                    }
                     editingCompletedRecord = false;
                     updateSelectedRecordPanel(records, activeRecordOpt);
                 });
@@ -495,10 +505,11 @@ public class DetailView extends StackPane {
                             values.endDate(),
                             values.rating(),
                             values.review(),
-                            record.partLabel(),
-                            record.whereToSee(),
-                            record.gamePlatform(),
-                            record.bookFormat());
+                            values.partLabel(),
+                            values.whereToSee(),
+                            values.gamePlatform(),
+                            values.bookFormat());
+                    editor.markSaved();
                     selectedRecordId = record.id();
                     editingCompletedRecord = false;
                     refresh();
@@ -515,8 +526,23 @@ public class DetailView extends StackPane {
 
         VBox panel = new VBox(10, panelTitle, editor, buttonsRow);
         panel.getStyleClass().add("form-panel");
+        panel.setMinHeight(Region.USE_PREF_SIZE);
         VBox.setVgrow(panel, Priority.ALWAYS);
         selectedRecordContainer.getChildren().setAll(panel);
+    }
+
+    /** Checks whether the active record editor has unsaved changes and prompts if so. */
+    public boolean confirmClose() {
+        if (activeEditor == null || !activeEditor.hasUnsavedChanges()) {
+            return true;
+        }
+        return ConfirmDialog.show(
+                getOwnerWindow(),
+                "¿Descartar cambios?",
+                "Hay cambios sin guardar en el registro. Si sales ahora, se perderán.",
+                "Seguir editando",
+                "Descartar",
+                true);
     }
 
     /** Indicates whether the enlarged cover lightbox is currently open. */

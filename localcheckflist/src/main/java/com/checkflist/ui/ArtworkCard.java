@@ -91,13 +91,32 @@ public class ArtworkCard extends Button {
         details.setMinWidth(0);
         HBox.setHgrow(details, Priority.ALWAYS);
 
+        String partLabel = latestRecord.map(ReviewRecord::partLabel).orElse(null);
+
         Label titleLabel = new Label(artwork.getTitle());
         titleLabel.getStyleClass().add("section-subtitle");
         titleLabel.setWrapText(true);
         titleLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
         titleLabel.setMaxHeight(42);
+        titleLabel.setMinWidth(0);
+        titleLabel.setMaxWidth(Double.MAX_VALUE);
         titleLabel.setTooltip(new Tooltip(artwork.getTitle()));
-        details.getChildren().add(titleLabel);
+        if (partLabel != null) {
+            Label partChip = new Label(partLabel);
+            partChip.getStyleClass().addAll("part-tag-chip", "card-franchise-chip");
+            partChip.setTextOverrun(OverrunStyle.ELLIPSIS);
+            partChip.setMinWidth(32);
+            partChip.setMaxWidth(96);
+            partChip.setTooltip(new Tooltip(partLabel));
+
+            HBox.setHgrow(titleLabel, Priority.ALWAYS);
+            HBox titleRow = new HBox(6, titleLabel, partChip);
+            titleRow.setAlignment(Pos.TOP_LEFT);
+            titleRow.setMaxWidth(Double.MAX_VALUE);
+            details.getChildren().add(titleRow);
+        } else {
+            details.getChildren().add(titleLabel);
+        }
 
         String dateText = Formats.formatCardDate(latestRecord, pendingOnly);
         if (!pendingOnly) {
@@ -134,8 +153,7 @@ public class ArtworkCard extends Button {
         }
 
         List<String> badgeNames = new ArrayList<>();
-        List<Node> badgeIcons = buildOriginIcons(latestRecord, badgeNames);
-        String partLabel = latestRecord.map(ReviewRecord::partLabel).orElse(null);
+        Optional<Node> originBadge = buildOriginBadge(latestRecord, badgeNames);
         List<String> franchiseNames = artwork.getFranchises() == null
                 ? List.of()
                 : artwork.getFranchises().stream()
@@ -143,27 +161,17 @@ public class ArtworkCard extends Button {
                         .map(Franchise::getFranchise)
                         .toList();
 
-        if (!badgeIcons.isEmpty() || partLabel != null || !franchiseNames.isEmpty()) {
+        if (originBadge.isPresent() || !franchiseNames.isEmpty()) {
             HBox metaRow = new HBox(6);
             metaRow.setAlignment(Pos.CENTER_LEFT);
             metaRow.getStyleClass().add("platform-franchise-row");
 
-            if (!badgeIcons.isEmpty()) {
-                HBox iconsBox = new HBox(4);
-                iconsBox.setAlignment(Pos.CENTER_LEFT);
-                iconsBox.setMinWidth(Region.USE_PREF_SIZE);
-                iconsBox.getChildren().setAll(badgeIcons);
-                metaRow.getChildren().add(iconsBox);
-            }
-
-            if (partLabel != null) {
-                Label partChip = new Label(partLabel);
-                partChip.getStyleClass().addAll("part-tag-chip", "card-franchise-chip");
-                partChip.setTextOverrun(OverrunStyle.ELLIPSIS);
-                partChip.setMinWidth(0);
-                partChip.setMaxWidth(110);
-                partChip.setTooltip(new Tooltip(partLabel));
-                metaRow.getChildren().add(partChip);
+            if (originBadge.isPresent()) {
+                Node badge = originBadge.get();
+                if (!franchiseNames.isEmpty() && badge instanceof Region region) {
+                    region.setMaxWidth(135);
+                }
+                metaRow.getChildren().add(badge);
             }
 
             if (!franchiseNames.isEmpty()) {
@@ -240,30 +248,27 @@ public class ArtworkCard extends Button {
         }
     }
 
-    private List<Node> buildOriginIcons(Optional<ReviewRecord> recordOpt, List<String> namesOut) {
-        List<Node> nodes = new ArrayList<>();
+    private Optional<Node> buildOriginBadge(Optional<ReviewRecord> recordOpt, List<String> namesOut) {
         if (recordOpt.isEmpty()) {
-            return nodes;
+            return Optional.empty();
         }
         ReviewRecord record = recordOpt.get();
         WhereToSee where = record.whereToSee();
         if (where != null && where.getWhereToSee() != null && !where.getWhereToSee().isBlank()) {
             namesOut.add(where.getWhereToSee());
-            nodes.add(PlatformBadge.createIcon(where.getWhereToSee(), where.getImage(), 20));
-            return nodes;
+            return Optional.of(PlatformBadge.createCompactPill(where.getWhereToSee(), where.getImage()));
         }
         GamePlatform platform = record.gamePlatform();
         if (platform != null && platform.getGameplatform() != null && !platform.getGameplatform().isBlank()) {
             namesOut.add(platform.getGameplatform());
-            nodes.add(PlatformBadge.createIcon(platform.getGameplatform(), platform.getImage(), 20));
-            return nodes;
+            return Optional.of(PlatformBadge.createCompactPill(platform.getGameplatform(), platform.getImage()));
         }
         BookFormat format = record.bookFormat();
         if (format != null) {
             namesOut.add(Formats.formatBookFormat(format));
-            nodes.add(PlatformBadge.createBookFormatIcon(format, 20));
+            return Optional.of(PlatformBadge.createCompactBookFormatPill(format));
         }
-        return nodes;
+        return Optional.empty();
     }
 
     private String buildAccessibleText(
