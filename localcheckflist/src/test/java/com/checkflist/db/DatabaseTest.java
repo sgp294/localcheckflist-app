@@ -66,10 +66,15 @@ class DatabaseTest {
             }
             for (String expected : List.of(
                     "artwork", "category", "franchise", "gamePlatform", "whereToSee", "Review",
-                    "artwork_category", "artwork_franchise", "artwork_gamePlatform",
-                    "artwork_whereToSee", "book_format")) {
+                    "artwork_category", "artwork_franchise",
+                    "review_gamePlatform", "review_whereToSee", "review_book_format")) {
                 assertTrue(tables.contains(expected), "Missing table: " + expected);
             }
+            for (String legacy : List.of(
+                    "artwork_gamePlatform", "artwork_whereToSee", "book_format")) {
+                assertTrue(!tables.contains(legacy), "Legacy table should not exist: " + legacy);
+            }
+            assertTrue(hasColumn("Review", "part_label"));
 
             Set<String> indexes = new HashSet<>();
             try (ResultSet rs = st.executeQuery("SELECT name FROM sqlite_master WHERE type = 'index'")) {
@@ -128,6 +133,79 @@ class DatabaseTest {
 
         // Calling init again must stay idempotent.
         Database.init();
+    }
+
+    @Test
+    void initMigratesV110SchemaToV120AndDropsLegacyTables(@TempDir Path tempDir) throws SQLException {
+        Path legacyDb = tempDir.resolve("v110.db");
+        Database.setDatabaseFile(legacyDb);
+
+        try (Connection conn = Database.getConnection();
+             Statement st = conn.createStatement()) {
+            st.execute("CREATE TABLE artwork ("
+                    + "artwork_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    + "type TEXT NOT NULL CHECK (type IN ('FILM','SERIE','VIDEOGAME','BOOK')), "
+                    + "title TEXT NOT NULL, image TEXT, duration REAL, "
+                    + "num_season INTEGER, num_episode INTEGER, pages INTEGER, chapters INTEGER)");
+            st.execute("CREATE TABLE gamePlatform ("
+                    + "gamePlatform_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    + "name TEXT NOT NULL UNIQUE, image TEXT)");
+            st.execute("CREATE TABLE whereToSee ("
+                    + "whereToSee_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    + "name TEXT NOT NULL UNIQUE, image TEXT)");
+            st.execute("CREATE TABLE Review ("
+                    + "review_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    + "artwork_id INTEGER NOT NULL, rating INTEGER, review TEXT, "
+                    + "state TEXT NOT NULL, beginDate TEXT, endDate TEXT, "
+                    + "FOREIGN KEY (artwork_id) REFERENCES artwork(artwork_id) ON DELETE CASCADE)");
+            st.execute("CREATE TABLE artwork_whereToSee ("
+                    + "artwork_id INTEGER NOT NULL, whereToSee_id INTEGER NOT NULL, "
+                    + "PRIMARY KEY (artwork_id, whereToSee_id))");
+            st.execute("CREATE TABLE artwork_gamePlatform ("
+                    + "artwork_id INTEGER NOT NULL, gamePlatform_id INTEGER NOT NULL, "
+                    + "PRIMARY KEY (artwork_id, gamePlatform_id))");
+            st.execute("CREATE TABLE book_format ("
+                    + "artwork_id INTEGER NOT NULL, format TEXT NOT NULL, "
+                    + "PRIMARY KEY (artwork_id, format))");
+
+            st.execute("INSERT INTO artwork (artwork_id, type, title) VALUES (1, 'FILM', 'Dune')");
+            st.execute("INSERT INTO artwork (artwork_id, type, title) VALUES (2, 'VIDEOGAME', 'Elden Ring')");
+            st.execute("INSERT INTO artwork (artwork_id, type, title) VALUES (3, 'BOOK', 'Fundación')");
+            st.execute("INSERT INTO whereToSee (whereToSee_id, name, image) VALUES (10, 'Max', 'covers/platforms/max.png')");
+            st.execute("INSERT INTO gamePlatform (gamePlatform_id, name, image) VALUES (20, 'PC', 'covers/platforms/pc.png')");
+            st.execute("INSERT INTO artwork_whereToSee (artwork_id, whereToSee_id) VALUES (1, 10)");
+            st.execute("INSERT INTO artwork_gamePlatform (artwork_id, gamePlatform_id) VALUES (2, 20)");
+            st.execute("INSERT INTO book_format (artwork_id, format) VALUES (3, 'DIGITAL')");
+            st.execute("INSERT INTO Review (review_id, artwork_id, state, endDate) VALUES (100, 1, 'DONE', '2024-03-01')");
+            st.execute("INSERT INTO Review (review_id, artwork_id, state, endDate) VALUES (101, 2, 'DONE', '2024-04-01')");
+            st.execute("INSERT INTO Review (review_id, artwork_id, state, endDate) VALUES (102, 3, 'DONE', '2024-05-01')");
+        }
+
+        Database.init();
+        // Second init verifies idempotency.
+        Database.init();
+
+        assertTrue(hasColumn("Review", "part_label"));
+        try (Connection conn = Database.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT name FROM sqlite_master WHERE type = 'table'")) {
+            Set<String> tables = new HashSet<>();
+            while (rs.next()) {
+                tables.add(rs.getString("name"));
+            }
+            assertTrue(!tables.contains("artwork_whereToSee"));
+            assertTrue(!tables.contains("artwork_gamePlatform"));
+            assertTrue(!tables.contains("book_format"));
+            assertTrue(tables.contains("review_whereToSee"));
+            assertTrue(tables.contains("review_gamePlatform"));
+            assertTrue(tables.contains("review_book_format"));
+        }
+
+        ReviewDAO reviewDAO = new ReviewDAO();
+        assertEquals("Max", reviewDAO.findById(100).whereToSee().getWhereToSee());
+        assertEquals("PC", reviewDAO.findById(101).gamePlatform().getGameplatform());
+        assertEquals(com.checkflist.model.BookFormat.DIGITAL, reviewDAO.findById(102).bookFormat());
+        assertNull(reviewDAO.findById(100).partLabel());
     }
 
     private boolean hasColumn(String table, String column) throws SQLException {

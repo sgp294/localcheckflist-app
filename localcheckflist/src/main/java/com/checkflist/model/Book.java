@@ -6,7 +6,6 @@ import java.util.List;
 public class Book extends Artwork {
     private Integer numPages;
     private Integer numChapters;
-    private List<BookFormat> formats;
 
     /**
      * Creates a book with its general and bibliographic data.
@@ -18,13 +17,18 @@ public class Book extends Artwork {
      * @param franchises the associated franchises
      * @param numPages the number of pages
      * @param numChapters the number of chapters
-     * @param formats the available formats
      */
-    public Book(Integer artworkId, String title, String image, List<Category> categories, List<Franchise> franchises, Integer numPages, Integer numChapters, List<BookFormat> formats) {
+    public Book(
+            Integer artworkId,
+            String title,
+            String image,
+            List<Category> categories,
+            List<Franchise> franchises,
+            Integer numPages,
+            Integer numChapters) {
         super(artworkId, title, image, categories, franchises);
         this.numPages = numPages;
         this.numChapters = numChapters;
-        this.formats = formats;
     }
 
     /** {@inheritDoc} */
@@ -51,15 +55,5 @@ public class Book extends Artwork {
     /** @param numChapters the new number of chapters */
     public void setNumChapters(Integer numChapters) {
         this.numChapters = numChapters;
-    }
-
-    /** @return the available formats */
-    public List<BookFormat> getFormats() {
-        return formats;
-    }
-
-    /** @param formats the new available formats */
-    public void setFormats(List<BookFormat> formats) {
-        this.formats = formats;
     }
 }

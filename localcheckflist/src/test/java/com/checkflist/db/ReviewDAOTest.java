@@ -19,13 +19,17 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.checkflist.model.BookFormat;
 import com.checkflist.model.Film;
+import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
+import com.checkflist.model.WhereToSee;
 
 /**
  * Integration tests for {@link ReviewDAO} covering multiple records per
- * artwork, partial text dates, CRUD operations, and validation.
+ * artwork, review-level origins, {@code part_label}, partial text dates,
+ * ordering, CRUD operations, and validation.
  */
 class ReviewDAOTest {
 
@@ -41,7 +45,7 @@ class ReviewDAOTest {
         Database.setDatabaseFile(tempDir.resolve("test.db"));
         Database.init();
         artworkId = artworkDAO.insert(
-                new Film(null, "Inception", null, List.of(), List.of(), 148f, List.of())).getArtworkId();
+                new Film(null, "Inception", null, List.of(), List.of(), 148f)).getArtworkId();
     }
 
     @AfterEach
@@ -50,32 +54,61 @@ class ReviewDAOTest {
     }
 
     @Test
-    void supportsMultipleRecordsPerArtworkOrderedNewestFirst() throws SQLException {
-        ReviewRecord r1 = reviewDAO.insert(new ReviewRecord(0, artworkId, ReviewState.DONE, "", "2018", 8, "", 0));
-        ReviewRecord r2 = reviewDAO.insert(new ReviewRecord(0, artworkId, ReviewState.DONE, "", "2022-05", 9, "", 0));
-        ReviewRecord r3 = reviewDAO.insert(new ReviewRecord(0, artworkId, ReviewState.PENDING, "", "", null, "", 0));
-
-        assertEquals(r1.id(), r1.creationOrder());
-        assertEquals(r2.id(), r2.creationOrder());
-        assertEquals(r3.id(), r3.creationOrder());
+    void ordersByActiveFirstThenEndDateDescThenBeginDateDescThenIdDesc() throws SQLException {
+        ReviewRecord oldEnd = reviewDAO.insert(
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "2018-01", "2018-02", 8, "", null, null, null, null, 0));
+        ReviewRecord newEnd = reviewDAO.insert(
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "2020-01", "2022-05", 9, "", null, null, null, null, 0));
+        ReviewRecord sameEndOlderBegin = reviewDAO.insert(
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "2021-01", "2022-05", 9, "", null, null, null, null, 0));
+        ReviewRecord active = reviewDAO.insert(
+                new ReviewRecord(0, artworkId, ReviewState.PENDING, "2026-01", "", null, "", null, null, null, null, 0));
+        ReviewRecord noDates = reviewDAO.insert(
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "", "", 7, "", null, null, null, null, 0));
 
         List<ReviewRecord> byArtwork = reviewDAO.findAllByArtworkId(artworkId);
-        assertEquals(List.of(r3.id(), r2.id(), r1.id()), byArtwork.stream().map(ReviewRecord::id).toList());
+        assertEquals(
+                List.of(active.id(), sameEndOlderBegin.id(), newEnd.id(), oldEnd.id(), noDates.id()),
+                byArtwork.stream().map(ReviewRecord::id).toList());
 
         List<ReviewRecord> all = reviewDAO.findAll();
-        assertEquals(List.of(r1.id(), r2.id(), r3.id()), all.stream().map(ReviewRecord::id).toList());
+        assertEquals(
+                List.of(oldEnd.id(), newEnd.id(), sameEndOlderBegin.id(), active.id(), noDates.id()),
+                all.stream().map(ReviewRecord::id).toList());
+    }
+
+    @Test
+    void persistsReviewOriginsAndPartLabel() throws SQLException {
+        ReviewRecord withWhere = reviewDAO.insert(new ReviewRecord(
+                0, artworkId, ReviewState.DONE, "2024-01", "2024-01", 9, "Great", "T1",
+                new WhereToSee(0, "Max", "covers/platforms/max.png"), null, null, 0));
+        assertEquals("T1", withWhere.partLabel());
+        assertNotNull(withWhere.whereToSee());
+        assertEquals("Max", withWhere.whereToSee().getWhereToSee());
+        assertEquals("covers/platforms/max.png", withWhere.whereToSee().getImage());
+
+        ReviewRecord updated = withWhere.withDetails(
+                ReviewState.DONE, "2024-01", "2024-02", 10, "Rewatched", "T1-T2",
+                null, new GamePlatform(0, "PC", null), BookFormat.DIGITAL);
+        assertTrue(reviewDAO.update(updated));
+
+        ReviewRecord reloaded = reviewDAO.findById(withWhere.id());
+        assertEquals("T1-T2", reloaded.partLabel());
+        assertNull(reloaded.whereToSee());
+        assertEquals("PC", reloaded.gamePlatform().getGameplatform());
+        assertEquals(BookFormat.DIGITAL, reloaded.bookFormat());
     }
 
     @Test
     void persistsPartialAndEmptyTextDates() throws SQLException {
         ReviewRecord full = reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.DONE, "2024-03-01", "2024-03-18", 10, "Full", 0));
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "2024-03-01", "2024-03-18", 10, "Full", null, null, null, null, 0));
         ReviewRecord month = reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.DONE, "2024-02", "2024-03", 8, "Month", 0));
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "2024-02", "2024-03", 8, "Month", null, null, null, null, 0));
         ReviewRecord year = reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.DONE, "2019", "2019", 7, "Year", 0));
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "2019", "2019", 7, "Year", null, null, null, null, 0));
         ReviewRecord empty = reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.PENDING, "", null, null, "", 0));
+                new ReviewRecord(0, artworkId, ReviewState.PENDING, "", null, null, "", "   ", null, null, null, 0));
 
         assertEquals("2024-03-01", reviewDAO.findById(full.id()).beginDate());
         assertEquals("2024-03-18", reviewDAO.findById(full.id()).endDate());
@@ -88,16 +121,18 @@ class ReviewDAOTest {
         assertEquals("", loadedEmpty.beginDate());
         assertEquals("", loadedEmpty.endDate());
         assertEquals("", loadedEmpty.review());
+        assertNull(loadedEmpty.partLabel());
 
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement(
-                     "SELECT beginDate, endDate, review FROM Review WHERE review_id = ?")) {
+                     "SELECT beginDate, endDate, review, part_label FROM Review WHERE review_id = ?")) {
             ps.setInt(1, empty.id());
             try (ResultSet rs = ps.executeQuery()) {
                 assertTrue(rs.next());
                 assertNull(rs.getString("beginDate"));
                 assertNull(rs.getString("endDate"));
                 assertNull(rs.getString("review"));
+                assertNull(rs.getString("part_label"));
             }
         }
     }
@@ -105,9 +140,10 @@ class ReviewDAOTest {
     @Test
     void updatesAndDeletesReviewRecord() throws SQLException {
         ReviewRecord inserted = reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.WATCHING, "2024-01-10", "", 9, "Great so far", 0));
+                new ReviewRecord(0, artworkId, ReviewState.WATCHING, "2024-01-10", "", 9, "Great so far", null, null, null, null, 0));
 
-        ReviewRecord modified = inserted.withDetails(ReviewState.DONE, "2024-01-10", "2024-01-12", null, "");
+        ReviewRecord modified = inserted.withDetails(
+                ReviewState.DONE, "2024-01-10", "2024-01-12", null, "", null, null, null, null);
         assertTrue(reviewDAO.update(modified));
 
         ReviewRecord loaded = reviewDAO.findById(inserted.id());
@@ -127,16 +163,16 @@ class ReviewDAOTest {
     void validatesArtworkIdRatingAndPartialDates() {
         assertThrows(IllegalArgumentException.class, () -> reviewDAO.insert(null));
         assertThrows(IllegalArgumentException.class, () -> reviewDAO.insert(
-                new ReviewRecord(0, 0, ReviewState.PENDING, "", "", null, "", 0)));
+                new ReviewRecord(0, 0, ReviewState.PENDING, "", "", null, "", null, null, null, null, 0)));
         assertThrows(IllegalArgumentException.class, () -> reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.DONE, "", "", 0, "", 0)));
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "", "", 0, "", null, null, null, null, 0)));
         assertThrows(IllegalArgumentException.class, () -> reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.DONE, "", "", 11, "", 0)));
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "", "", 11, "", null, null, null, null, 0)));
         assertThrows(IllegalArgumentException.class, () -> reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.DONE, "2024/03/18", "", null, "", 0)));
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "2024/03/18", "", null, "", null, null, null, null, 0)));
         assertThrows(IllegalArgumentException.class, () -> reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.DONE, "", "24-03", null, "", 0)));
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "", "24-03", null, "", null, null, null, null, 0)));
         assertThrows(IllegalArgumentException.class, () -> reviewDAO.insert(
-                new ReviewRecord(0, artworkId, ReviewState.DONE, "invalid", "", null, "", 0)));
+                new ReviewRecord(0, artworkId, ReviewState.DONE, "invalid", "", null, "", null, null, null, null, 0)));
     }
 }

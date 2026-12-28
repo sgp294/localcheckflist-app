@@ -13,11 +13,16 @@ public class Film extends AudioVisual {
      * @param image the image path or reference
      * @param categories the associated categories
      * @param franchises the associated franchises
-     * @param duration the film duration
-     * @param whereToSee places or services where it can be watched
+     * @param duration the film duration (in minutes)
      */
-    public Film(Integer artworkId, String title, String image, List<Category> categories, List<Franchise> franchises, Float duration, List<WhereToSee> whereToSee) {
-        super(artworkId, title, image, categories, franchises, duration, whereToSee);
+    public Film(
+            Integer artworkId,
+            String title,
+            String image,
+            List<Category> categories,
+            List<Franchise> franchises,
+            Float duration) {
+        super(artworkId, title, image, categories, franchises, duration);
     }
 
     /** {@inheritDoc} */
@@ -25,5 +30,4 @@ public class Film extends AudioVisual {
     public ArtworkType getType() {
         return ArtworkType.FILM;
     }
-    
 }

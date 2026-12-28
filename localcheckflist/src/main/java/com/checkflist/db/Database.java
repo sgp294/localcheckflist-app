@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -82,10 +83,66 @@ public final class Database {
         }
     }
 
-    /** Adds new columns idempotently to existing databases. */
+    /** Adds new columns and migrates legacy v1.1.0 join tables idempotently. */
     private static void migrateSchema(Connection conn) throws SQLException {
         ensureColumn(conn, "gamePlatform", "image", "TEXT");
         ensureColumn(conn, "whereToSee", "image", "TEXT");
+        ensureColumn(conn, "Review", "part_label", "TEXT");
+
+        migrateLegacyArtworkOriginTables(conn);
+    }
+
+    /**
+     * Migrates v1.1.0 artwork-level platform/service/format tables into the
+     * v1.2.0 review-level 1:0..1 tables and drops the legacy tables.
+     */
+    private static void migrateLegacyArtworkOriginTables(Connection conn) throws SQLException {
+        if (tableExists(conn, "artwork_whereToSee")) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("INSERT OR IGNORE INTO review_whereToSee (review_id, whereToSee_id) "
+                        + "SELECT r.review_id, MIN(aw.whereToSee_id) "
+                        + "FROM Review r "
+                        + "JOIN artwork a ON a.artwork_id = r.artwork_id "
+                        + "JOIN artwork_whereToSee aw ON aw.artwork_id = r.artwork_id "
+                        + "WHERE a.type IN ('FILM', 'SERIE') "
+                        + "GROUP BY r.review_id");
+                st.execute("DROP TABLE IF EXISTS artwork_whereToSee");
+            }
+        }
+        if (tableExists(conn, "artwork_gamePlatform")) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("INSERT OR IGNORE INTO review_gamePlatform (review_id, gamePlatform_id) "
+                        + "SELECT r.review_id, MIN(ap.gamePlatform_id) "
+                        + "FROM Review r "
+                        + "JOIN artwork a ON a.artwork_id = r.artwork_id "
+                        + "JOIN artwork_gamePlatform ap ON ap.artwork_id = r.artwork_id "
+                        + "WHERE a.type = 'VIDEOGAME' "
+                        + "GROUP BY r.review_id");
+                st.execute("DROP TABLE IF EXISTS artwork_gamePlatform");
+            }
+        }
+        if (tableExists(conn, "book_format")) {
+            try (Statement st = conn.createStatement()) {
+                st.execute("INSERT OR IGNORE INTO review_book_format (review_id, format) "
+                        + "SELECT r.review_id, MIN(bf.format) "
+                        + "FROM Review r "
+                        + "JOIN artwork a ON a.artwork_id = r.artwork_id "
+                        + "JOIN book_format bf ON bf.artwork_id = r.artwork_id "
+                        + "WHERE a.type = 'BOOK' "
+                        + "GROUP BY r.review_id");
+                st.execute("DROP TABLE IF EXISTS book_format");
+            }
+        }
+    }
+
+    private static boolean tableExists(Connection conn, String tableName) throws SQLException {
+        String sql = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, tableName);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        }
     }
 
     private static void ensureColumn(Connection conn, String table, String column, String type)

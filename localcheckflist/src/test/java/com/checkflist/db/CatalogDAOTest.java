@@ -22,6 +22,8 @@ import com.checkflist.model.Category;
 import com.checkflist.model.Film;
 import com.checkflist.model.Franchise;
 import com.checkflist.model.GamePlatform;
+import com.checkflist.model.ReviewRecord;
+import com.checkflist.model.ReviewState;
 import com.checkflist.model.Videogame;
 import com.checkflist.model.WhereToSee;
 
@@ -32,6 +34,7 @@ import com.checkflist.model.WhereToSee;
 class CatalogDAOTest {
 
     private final ArtworkDAO artworkDAO = new ArtworkDAO();
+    private final ReviewDAO reviewDAO = new ReviewDAO();
     private Path previousDb;
 
     @BeforeEach
@@ -65,7 +68,7 @@ class CatalogDAOTest {
             assertEquals("Science Fiction", dao.findById(inserted.getCategoryId()).getCategory());
 
             Artwork film = artworkDAO.insert(new Film(
-                    null, "Arrival", null, List.of(inserted), List.of(), 116f, List.of()));
+                    null, "Arrival", null, List.of(inserted), List.of(), 116f));
             assertTrue(dao.delete(inserted.getCategoryId()));
             assertFalse(dao.delete(inserted.getCategoryId()));
             assertNull(dao.findById(inserted.getCategoryId()));
@@ -112,7 +115,7 @@ class CatalogDAOTest {
             assertEquals("Ghibli", dao.findById(inserted.getFranchiseId()).getFranchise());
 
             Artwork film = artworkDAO.insert(new Film(
-                    null, "Totoro", null, List.of(), List.of(inserted), 86f, List.of()));
+                    null, "Totoro", null, List.of(), List.of(inserted), 86f));
             assertTrue(dao.delete(inserted.getFranchiseId()));
             assertFalse(dao.delete(inserted.getFranchiseId()));
             assertNull(dao.findById(inserted.getFranchiseId()));
@@ -179,17 +182,20 @@ class CatalogDAOTest {
         }
 
         @Test
-        void deleteCascadesJoinRowsAndKeepsVideogame() throws SQLException {
+        void deleteCascadesJoinRowsAndKeepsReviewAndVideogame() throws SQLException {
             GamePlatform platform = dao.insert("Switch");
             Artwork game = artworkDAO.insert(new Videogame(
-                    null, "Hades", null, List.of(), List.of(), 1200f, List.of(platform)));
+                    null, "Hades", null, List.of(), List.of(), 20f));
+            ReviewRecord record = reviewDAO.insert(new ReviewRecord(
+                    0, game.getArtworkId(), ReviewState.DONE, "", "2024", 9, "", null,
+                    null, platform, null, 0));
 
             assertTrue(dao.delete(platform.getGamePlatformId()));
             assertNull(dao.findById(platform.getGamePlatformId()));
 
-            Videogame reloaded = (Videogame) artworkDAO.findById(game.getArtworkId());
+            ReviewRecord reloaded = reviewDAO.findById(record.id());
             assertNotNull(reloaded);
-            assertTrue(reloaded.getPlatform().isEmpty());
+            assertNull(reloaded.gamePlatform());
         }
     }
 
@@ -229,17 +235,20 @@ class CatalogDAOTest {
         }
 
         @Test
-        void deleteCascadesJoinRowsAndKeepsFilm() throws SQLException {
+        void deleteCascadesJoinRowsAndKeepsReviewAndFilm() throws SQLException {
             WhereToSee service = dao.insert("Disney+");
             Artwork film = artworkDAO.insert(new Film(
-                    null, "Soul", null, List.of(), List.of(), 100f, List.of(service)));
+                    null, "Soul", null, List.of(), List.of(), 100f));
+            ReviewRecord record = reviewDAO.insert(new ReviewRecord(
+                    0, film.getArtworkId(), ReviewState.DONE, "", "2024", 8, "", null,
+                    service, null, null, 0));
 
             assertTrue(dao.delete(service.getWhereToSeeId()));
             assertNull(dao.findById(service.getWhereToSeeId()));
 
-            Film reloaded = (Film) artworkDAO.findById(film.getArtworkId());
+            ReviewRecord reloaded = reviewDAO.findById(record.id());
             assertNotNull(reloaded);
-            assertTrue(reloaded.getWhereToSee().isEmpty());
+            assertNull(reloaded.whereToSee());
         }
     }
 }

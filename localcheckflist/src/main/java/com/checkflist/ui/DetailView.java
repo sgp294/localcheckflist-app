@@ -6,13 +6,10 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
-import com.checkflist.model.AudioVisual;
-import com.checkflist.model.Book;
 import com.checkflist.model.Category;
 import com.checkflist.model.Franchise;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
-import com.checkflist.model.Videogame;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.PersistenceException;
 import com.checkflist.service.ReviewService;
@@ -232,8 +229,6 @@ public class DetailView extends StackPane {
             infoColumn.getChildren().add(franchisesPane);
         }
 
-        createOriginBlock(currentArtwork).ifPresent(infoColumn.getChildren()::add);
-
         Button editArtworkButton = new Button("Editar obra");
         editArtworkButton.setMaxWidth(Double.MAX_VALUE);
         editArtworkButton.setAccessibleText("Editar datos de la obra");
@@ -269,40 +264,6 @@ public class DetailView extends StackPane {
         }
 
         headerContainer.getChildren().setAll(header);
-    }
-
-    private Optional<VBox> createOriginBlock(Artwork artwork) {
-        if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
-            List<Node> pills = audioVisual.getWhereToSee().stream()
-                    .filter(s -> s != null && s.getWhereToSee() != null && !s.getWhereToSee().isBlank())
-                    .<Node>map(s -> PlatformBadge.createPill(s.getWhereToSee(), s.getImage()))
-                    .toList();
-            return pills.isEmpty() ? Optional.empty() : Optional.of(createBadgesBlock("Dónde ver", pills));
-        }
-        if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
-            List<Node> pills = videogame.getPlatform().stream()
-                    .filter(p -> p != null && p.getGameplatform() != null && !p.getGameplatform().isBlank())
-                    .<Node>map(p -> PlatformBadge.createPill(p.getGameplatform(), p.getImage()))
-                    .toList();
-            return pills.isEmpty() ? Optional.empty() : Optional.of(createBadgesBlock("Jugado en", pills));
-        }
-        if (artwork instanceof Book book && book.getFormats() != null) {
-            List<Node> pills = book.getFormats().stream()
-                    .filter(Objects::nonNull)
-                    .<Node>map(PlatformBadge::createBookFormatPill)
-                    .toList();
-            return pills.isEmpty() ? Optional.empty() : Optional.of(createBadgesBlock("Formatos", pills));
-        }
-        return Optional.empty();
-    }
-
-    private VBox createBadgesBlock(String labelText, List<? extends Node> badges) {
-        Label label = new Label(labelText);
-        label.getStyleClass().add("secondary-text");
-        FlowPane row = new FlowPane(6, 6);
-        row.setAlignment(Pos.CENTER_LEFT);
-        row.getChildren().setAll(badges);
-        return new VBox(4, label, row);
     }
 
     private void updateRecordsList(List<ReviewRecord> records) {
@@ -342,6 +303,11 @@ public class DetailView extends StackPane {
         VBox content = new VBox(4, topRow, datesLabel);
         content.setMaxWidth(Double.MAX_VALUE);
 
+        HBox metaRow = createRecordMetaRow(record);
+        if (metaRow != null) {
+            content.getChildren().add(metaRow);
+        }
+
         if (!record.review().isBlank()) {
             Label preview = new Label(record.review().replace('\n', ' '));
             preview.getStyleClass().add("muted-text");
@@ -377,6 +343,44 @@ public class DetailView extends StackPane {
             }
         });
         return item;
+    }
+
+    private HBox createRecordMetaRow(ReviewRecord record) {
+        boolean hasWhere = record.whereToSee() != null
+                && record.whereToSee().getWhereToSee() != null
+                && !record.whereToSee().getWhereToSee().isBlank();
+        boolean hasPlatform = record.gamePlatform() != null
+                && record.gamePlatform().getGameplatform() != null
+                && !record.gamePlatform().getGameplatform().isBlank();
+        boolean hasFormat = record.bookFormat() != null;
+        boolean hasPart = record.partLabel() != null;
+
+        if (!hasWhere && !hasPlatform && !hasFormat && !hasPart) {
+            return null;
+        }
+
+        HBox metaRow = new HBox(6);
+        metaRow.setAlignment(Pos.CENTER_LEFT);
+
+        if (hasWhere) {
+            metaRow.getChildren().add(PlatformBadge.createPill(
+                    record.whereToSee().getWhereToSee(), record.whereToSee().getImage()));
+        } else if (hasPlatform) {
+            metaRow.getChildren().add(PlatformBadge.createPill(
+                    record.gamePlatform().getGameplatform(), record.gamePlatform().getImage()));
+        } else if (hasFormat) {
+            metaRow.getChildren().add(PlatformBadge.createBookFormatPill(record.bookFormat()));
+        }
+
+        if (hasPart) {
+            Label partChip = new Label(record.partLabel());
+            partChip.getStyleClass().addAll("part-tag-chip", "card-franchise-chip");
+            partChip.setTextOverrun(OverrunStyle.ELLIPSIS);
+            partChip.setMinWidth(0);
+            partChip.setTooltip(new Tooltip(record.partLabel()));
+            metaRow.getChildren().add(partChip);
+        }
+        return metaRow;
     }
 
     private void updateSelectedRecordPanel(
@@ -490,10 +494,18 @@ public class DetailView extends StackPane {
                             values.beginDate(),
                             values.endDate(),
                             values.rating(),
-                            values.review());
+                            values.review(),
+                            record.partLabel(),
+                            record.whereToSee(),
+                            record.gamePlatform(),
+                            record.bookFormat());
                     selectedRecordId = record.id();
                     editingCompletedRecord = false;
                     refresh();
+                } catch (IllegalStateException ex) {
+                    editor.showError(
+                            "Ya existe otro registro pendiente o en curso en esta obra. Complétalo o bórralo antes.",
+                            editor.getStateFocusControl());
                 } catch (PersistenceException | IllegalArgumentException ex) {
                     editor.showError("No se pudieron guardar los cambios en la base de datos.", null);
                 }

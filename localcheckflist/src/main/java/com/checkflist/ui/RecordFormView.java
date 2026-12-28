@@ -411,7 +411,11 @@ public class RecordFormView extends BorderPane {
                     v.beginDate(),
                     v.endDate(),
                     v.rating(),
-                    v.review());
+                    v.review(),
+                    null,
+                    null,
+                    null,
+                    null);
             onSave.accept(saved);
         } catch (IllegalStateException ex) {
             editor.showError(

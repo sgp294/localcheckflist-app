@@ -3,13 +3,12 @@ package com.checkflist.ui;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -17,14 +16,11 @@ import java.util.function.Function;
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
 import com.checkflist.model.Book;
-import com.checkflist.model.BookFormat;
 import com.checkflist.model.Category;
 import com.checkflist.model.Film;
 import com.checkflist.model.Franchise;
-import com.checkflist.model.GamePlatform;
 import com.checkflist.model.Serie;
 import com.checkflist.model.Videogame;
-import com.checkflist.model.WhereToSee;
 import com.checkflist.service.ArtworkService;
 import com.checkflist.service.CoverSearchService;
 import com.checkflist.service.LocalImageStorage;
@@ -70,14 +66,11 @@ public class ArtworkFormView extends StackPane {
             String title,
             List<Category> categories,
             List<Franchise> franchises,
-            Integer duration,
+            Float duration,
             Integer seasons,
             Integer episodes,
             Integer pages,
-            Integer chapters,
-            List<BookFormat> formats,
-            List<WhereToSee> whereToSee,
-            List<GamePlatform> gamePlatforms) {
+            Integer chapters) {
     }
 
     private static final double PREVIEW_COVER_WIDTH = 140;
@@ -112,40 +105,29 @@ public class ArtworkFormView extends StackPane {
 
     private final FlowPane categoryChips = new FlowPane(6, 6);
     private final FlowPane franchiseChips = new FlowPane(6, 6);
-    private final Label thirdSectionLabel = new Label("Dónde ver");
-    private final FlowPane thirdSectionChips = new FlowPane(6, 6);
 
     private final Label errorLabel = new Label();
     private final Button cancelButton = new Button("Cancelar");
     private final Button saveButton = new Button("Guardar obra");
 
-    // Column 3: 3-tab side panel
+    // Column 3: 2-tab side panel (categories & franchises)
     private final ToggleGroup sideTabGroup = new ToggleGroup();
     private final ToggleButton categoriesTabButton = createSideTabButton("Categorías");
     private final ToggleButton franchisesTabButton = createSideTabButton("Franquicias");
-    private final ToggleButton thirdTabButton = createSideTabButton("Plataformas");
     private final StackPane sideTabContentHost = new StackPane();
     private VBox categoriesTabContent;
     private VBox franchisesTabContent;
-    private VBox thirdTabContent;
 
     private final TextField categoriesFilter = new TextField();
     private final VBox categoriesListPane = new VBox(6);
     private final TextField franchisesFilter = new TextField();
     private final VBox franchisesListPane = new VBox(6);
-    private final Button addThirdButton = new Button("+ Añadir");
-    private final TextField thirdFilter = new TextField();
-    private final VBox thirdListPane = new VBox(6);
-    private final Label thirdIconStatusLabel = new Label();
 
     private final CoverLightbox coverLightbox = new CoverLightbox();
 
     // Selected state (kept in sync between form chips and side tabs)
     private final Map<String, String> selectedCategories = new LinkedHashMap<>();
     private final Map<String, String> selectedFranchises = new LinkedHashMap<>();
-    private final Map<String, String> selectedWhereToSee = new LinkedHashMap<>();
-    private final Map<String, String> selectedGamePlatforms = new LinkedHashMap<>();
-    private final Set<BookFormat> selectedBookFormats = EnumSet.noneOf(BookFormat.class);
 
     private File selectedImageFile;
     private WebCoverResult selectedWebCover;
@@ -153,8 +135,6 @@ public class ArtworkFormView extends StackPane {
     private Image currentPreviewImage;
     private String currentImagePath;
     private String imageError;
-    private String editingPlatformName;
-    private boolean editingPlatformIsGame;
     private boolean copyInProgress;
 
     private ArtworkFormView(
@@ -352,9 +332,6 @@ public class ArtworkFormView extends StackPane {
                 new Label("Categorías"), categoryChips, () -> openTab(categoriesTabButton, categoriesFilter));
         VBox franchisesSection = buildSelectionSection(
                 new Label("Franquicias"), franchiseChips, () -> openTab(franchisesTabButton, franchisesFilter));
-        VBox thirdSection = buildSelectionSection(
-                thirdSectionLabel, thirdSectionChips,
-                () -> openTab(thirdTabButton, typeSelector.getValue() == ArtworkType.BOOK ? null : thirdFilter));
 
         errorLabel.getStyleClass().add("error-message");
         errorLabel.setWrapText(true);
@@ -374,7 +351,6 @@ public class ArtworkFormView extends StackPane {
                 typeSpecificSection,
                 categoriesSection,
                 franchisesSection,
-                thirdSection,
                 errorLabel,
                 actionsRow);
         formPanel.getStyleClass().add("form-panel");
@@ -439,9 +415,7 @@ public class ArtworkFormView extends StackPane {
                 () -> addTextEntry(franchisesFilter, selectedFranchises,
                         raw -> artworkService.addFranchise(raw).getFranchise()));
 
-        thirdTabContent = buildThirdTabContent();
-
-        HBox tabBar = new HBox(categoriesTabButton, franchisesTabButton, thirdTabButton);
+        HBox tabBar = new HBox(categoriesTabButton, franchisesTabButton);
         tabBar.getStyleClass().add("side-panel-tab-bar");
         tabBar.setFillHeight(true);
 
@@ -455,8 +429,6 @@ public class ArtworkFormView extends StackPane {
                 sideTabContentHost.getChildren().setAll(categoriesTabContent);
             } else if (next == franchisesTabButton) {
                 sideTabContentHost.getChildren().setAll(franchisesTabContent);
-            } else if (next == thirdTabButton) {
-                sideTabContentHost.getChildren().setAll(thirdTabContent);
             }
         });
 
@@ -493,30 +465,6 @@ public class ArtworkFormView extends StackPane {
         return content;
     }
 
-    private VBox buildThirdTabContent() {
-        addThirdButton.getStyleClass().add("primary-button");
-        addThirdButton.setMaxWidth(Double.MAX_VALUE);
-        addThirdButton.setOnAction(event -> addNewPlatform());
-
-        thirdFilter.setPromptText("Filtrar o añadir plataforma");
-        thirdFilter.setAccessibleText("Filtrar o añadir plataforma");
-        thirdFilter.textProperty().addListener((obs, previous, next) -> refreshThirdList());
-        thirdFilter.setOnAction(event -> addNewPlatform());
-
-        thirdIconStatusLabel.getStyleClass().add("secondary-text");
-        thirdIconStatusLabel.setWrapText(true);
-        UiUtils.hideError(thirdIconStatusLabel);
-
-        ScrollPane scroll = UiUtils.createVerticalScroll(thirdListPane, false);
-        scroll.setMinHeight(0);
-        VBox.setVgrow(scroll, Priority.ALWAYS);
-
-        VBox content = new VBox(8, addThirdButton, thirdFilter, thirdIconStatusLabel, scroll);
-        content.getStyleClass().add("side-tab-content");
-        content.setMinHeight(0);
-        return content;
-    }
-
     private void openTab(ToggleButton button, TextField focusTarget) {
         button.setSelected(true);
         if (focusTarget != null && focusTarget.isVisible()) {
@@ -535,26 +483,16 @@ public class ArtworkFormView extends StackPane {
         loadNamesIntoMap(existingArtwork.getFranchises(), Franchise::getFranchise, selectedFranchises);
 
         switch (existingArtwork) {
-            case Film film -> {
-                setFloatField(durationField, film.getDuration());
-                loadNamesIntoMap(film.getWhereToSee(), WhereToSee::getWhereToSee, selectedWhereToSee);
-            }
+            case Film film -> setFloatField(durationField, film.getDuration());
             case Serie serie -> {
                 setFloatField(durationField, serie.getDuration());
                 setIntField(seasonsField, serie.getNumSeason());
                 setIntField(episodesField, serie.getNumEpisodes());
-                loadNamesIntoMap(serie.getWhereToSee(), WhereToSee::getWhereToSee, selectedWhereToSee);
             }
-            case Videogame game -> {
-                setFloatField(durationField, game.getDuration());
-                loadNamesIntoMap(game.getPlatform(), GamePlatform::getGameplatform, selectedGamePlatforms);
-            }
+            case Videogame game -> setHoursField(durationField, game.getDuration());
             case Book book -> {
                 setIntField(pagesField, book.getNumPages());
                 setIntField(chaptersField, book.getNumChapters());
-                if (book.getFormats() != null) {
-                    selectedBookFormats.addAll(book.getFormats());
-                }
             }
             default -> {
             }
@@ -584,6 +522,17 @@ public class ArtworkFormView extends StackPane {
         }
     }
 
+    private static void setHoursField(TextField field, Float hours) {
+        if (hours != null && hours > 0) {
+            int rounded = Math.round(hours);
+            if (Math.abs(hours - rounded) < 0.001f) {
+                field.setText(String.valueOf(rounded));
+            } else {
+                field.setText(String.format(Locale.forLanguageTag("es"), "%.1f", hours));
+            }
+        }
+    }
+
     private static void setIntField(TextField field, Integer value) {
         if (value != null) {
             field.setText(String.valueOf(value));
@@ -592,35 +541,25 @@ public class ArtworkFormView extends StackPane {
 
     private void updateViewForType(ArtworkType type) {
         typeSpecificSection.getChildren().clear();
-        boolean isBook = type == ArtworkType.BOOK;
 
         switch (type) {
             case FILM -> {
+                durationField.setPromptText("Ej.: 125");
                 typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
-                configureThirdLabels("Dónde ver", "Plataformas", "Filtrar o añadir servicio");
             }
             case SERIE -> {
+                durationField.setPromptText("Ej.: 45");
                 typeSpecificSection.getChildren().addAll(
                         UiUtils.createFieldGroup("Duración (minutos)", durationField),
                         createFieldPair("Temporadas", seasonsField, "Episodios", episodesField));
-                configureThirdLabels("Dónde ver", "Plataformas", "Filtrar o añadir servicio");
             }
             case VIDEOGAME -> {
-                typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
-                configureThirdLabels("Jugado en", "Plataformas", "Filtrar o añadir consola");
+                durationField.setPromptText("Ej.: 45 o 12,5");
+                typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (horas)", durationField));
             }
-            case BOOK -> {
-                typeSpecificSection.getChildren().add(
-                        createFieldPair("Páginas", pagesField, "Capítulos", chaptersField));
-                configureThirdLabels("Formatos", "Formatos", null);
-            }
+            case BOOK -> typeSpecificSection.getChildren().add(
+                    createFieldPair("Páginas", pagesField, "Capítulos", chaptersField));
         }
-
-        addThirdButton.setVisible(!isBook);
-        addThirdButton.setManaged(!isBook);
-        thirdFilter.setVisible(!isBook);
-        thirdFilter.setManaged(!isBook);
-        editingPlatformName = null;
     }
 
     private HBox createFieldPair(String label1, TextField field1, String label2, TextField field2) {
@@ -629,14 +568,6 @@ public class ArtworkFormView extends StackPane {
         HBox.setHgrow(g1, Priority.ALWAYS);
         HBox.setHgrow(g2, Priority.ALWAYS);
         return new HBox(12, g1, g2);
-    }
-
-    private void configureThirdLabels(String formLabel, String tabTitle, String prompt) {
-        thirdSectionLabel.setText(formLabel);
-        thirdTabButton.setText(tabTitle);
-        if (prompt != null) {
-            thirdFilter.setPromptText(prompt);
-        }
     }
 
     // =========================================================================
@@ -651,7 +582,6 @@ public class ArtworkFormView extends StackPane {
     private void refreshChips() {
         refreshTextChips(categoryChips, selectedCategories);
         refreshTextChips(franchiseChips, selectedFranchises);
-        refreshThirdChips();
     }
 
     private void refreshTextChips(FlowPane container, Map<String, String> selection) {
@@ -672,62 +602,6 @@ public class ArtworkFormView extends StackPane {
             });
             container.getChildren().add(chip);
         }
-    }
-
-    private void refreshThirdChips() {
-        thirdSectionChips.getChildren().clear();
-        ArtworkType type = typeSelector.getValue();
-        if (type == ArtworkType.BOOK) {
-            if (selectedBookFormats.isEmpty()) {
-                thirdSectionChips.getChildren().add(emptyLabel("Ninguno seleccionado"));
-                return;
-            }
-            for (BookFormat format : BookFormat.values()) {
-                if (selectedBookFormats.contains(format)) {
-                    thirdSectionChips.getChildren().add(createIconChip(
-                            PlatformBadge.createBookFormatIcon(format, 18),
-                            Formats.formatBookFormat(format),
-                            () -> {
-                                selectedBookFormats.remove(format);
-                                refreshThirdChips();
-                                refreshThirdList();
-                            }));
-                }
-            }
-            return;
-        }
-
-        boolean isGame = type == ArtworkType.VIDEOGAME;
-        Map<String, String> selection = isGame ? selectedGamePlatforms : selectedWhereToSee;
-        if (selection.isEmpty()) {
-            thirdSectionChips.getChildren().add(emptyLabel("Ninguna seleccionada"));
-            return;
-        }
-        Map<String, String> images = getPlatformImageMap(isGame);
-        for (Map.Entry<String, String> entry : selection.entrySet()) {
-            String key = entry.getKey();
-            String name = entry.getValue();
-            thirdSectionChips.getChildren().add(createIconChip(
-                    PlatformBadge.createIcon(name, images.get(key), 18),
-                    name,
-                    () -> {
-                        selection.remove(key);
-                        refreshThirdChips();
-                        refreshThirdList();
-                    }));
-        }
-    }
-
-    private Button createIconChip(Node icon, String name, Runnable onRemove) {
-        HBox content = new HBox(6, icon, new Label(name), new Label("×"));
-        content.setAlignment(Pos.CENTER_LEFT);
-        Button chip = new Button();
-        chip.setGraphic(content);
-        chip.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-        chip.getStyleClass().addAll("selected-chip", "platform-chip-selected");
-        chip.setAccessibleText("Quitar " + name);
-        chip.setOnAction(event -> onRemove.run());
-        return chip;
     }
 
     private static Label emptyLabel(String text) {
@@ -772,11 +646,10 @@ public class ArtworkFormView extends StackPane {
                                             "No se pudo eliminar el elemento en la base de datos.");
                                 }
                             }));
-            refreshThirdList();
         } catch (PersistenceException ex) {
             UiUtils.showError(
                     errorLabel,
-                    "No se pudieron cargar las categorías, franquicias o plataformas desde la base de datos.",
+                    "No se pudieron cargar las categorías o franquicias desde la base de datos.",
                     null);
         }
     }
@@ -838,147 +711,8 @@ public class ArtworkFormView extends StackPane {
         }
     }
 
-    private void refreshThirdList() {
-        thirdListPane.getChildren().clear();
-        ArtworkType type = typeSelector.getValue();
-        if (type == ArtworkType.BOOK) {
-            for (BookFormat format : BookFormat.values()) {
-                String formatName = Formats.formatBookFormat(format);
-                CheckBox checkBox = new CheckBox();
-                checkBox.setSelected(selectedBookFormats.contains(format));
-                checkBox.setAccessibleText("Seleccionar formato " + formatName);
-                checkBox.selectedProperty().addListener((obs, previous, checked) -> {
-                    if (Boolean.TRUE.equals(checked)) {
-                        selectedBookFormats.add(format);
-                    } else {
-                        selectedBookFormats.remove(format);
-                    }
-                    refreshThirdChips();
-                });
-
-                Label label = new Label(formatName);
-                label.setMaxWidth(Double.MAX_VALUE);
-                label.setOnMouseClicked(event -> checkBox.setSelected(!checkBox.isSelected()));
-                HBox.setHgrow(label, Priority.ALWAYS);
-
-                HBox row = new HBox(8, checkBox, PlatformBadge.createBookFormatIcon(format, 22), label);
-                row.setAlignment(Pos.CENTER_LEFT);
-                row.getStyleClass().add("checklist-item-row");
-                thirdListPane.getChildren().add(row);
-            }
-            return;
-        }
-
-        boolean isGame = type == ArtworkType.VIDEOGAME;
-        String filter = UiUtils.normalizeKey(thirdFilter.getText());
-        Map<String, String> selection = isGame ? selectedGamePlatforms : selectedWhereToSee;
-        List<PlatformBadge.Item> filtered = loadPlatforms(isGame).stream()
-                .filter(i -> filter.isEmpty() || UiUtils.normalizeKey(i.name()).contains(filter))
-                .toList();
-
-        if (filtered.isEmpty()) {
-            Label empty = new Label(filter.isEmpty()
-                    ? "Sin plataformas todavía."
-                    : "Sin coincidencias. Pulsa «Añadir» para crear.");
-            empty.getStyleClass().add("muted-text");
-            empty.setWrapText(true);
-            thirdListPane.getChildren().add(empty);
-            return;
-        }
-
-        for (PlatformBadge.Item item : filtered) {
-            String key = UiUtils.normalizeKey(item.name());
-            boolean isExpanded = editingPlatformName != null
-                    && editingPlatformIsGame == isGame
-                    && UiUtils.normalizeKey(editingPlatformName).equals(key);
-
-            CheckBox checkBox = new CheckBox();
-            checkBox.setSelected(selection.containsKey(key));
-            checkBox.setAccessibleText("Seleccionar " + item.name());
-            checkBox.selectedProperty().addListener((obs, previous, checked) -> {
-                if (Boolean.TRUE.equals(checked)) {
-                    selection.put(key, item.name());
-                } else {
-                    selection.remove(key);
-                }
-                refreshThirdChips();
-            });
-
-            Runnable toggleEditor = () -> {
-                editingPlatformName = isExpanded ? null : item.name();
-                editingPlatformIsGame = isGame;
-                refreshThirdList();
-            };
-
-            Button iconButton = new Button();
-            iconButton.setGraphic(PlatformBadge.createIcon(item.name(), item.image(), 22));
-            iconButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
-            iconButton.getStyleClass().add("platform-icon-button");
-            iconButton.setTooltip(new Tooltip(isExpanded ? "Cerrar edición" : "Editar " + item.name()));
-            iconButton.setAccessibleText(isExpanded ? "Cerrar edición de " + item.name() : "Editar " + item.name());
-            iconButton.setOnAction(event -> toggleEditor.run());
-
-            Label label = new Label(item.name());
-            label.setTextOverrun(OverrunStyle.ELLIPSIS);
-            label.setMinWidth(0);
-            label.setMaxWidth(Double.MAX_VALUE);
-            label.setOnMouseClicked(event -> checkBox.setSelected(!checkBox.isSelected()));
-            HBox.setHgrow(label, Priority.ALWAYS);
-
-            Button editButton = new Button(isExpanded ? "Cerrar" : "Editar");
-            editButton.getStyleClass().add("item-edit-button");
-            editButton.setMinWidth(Region.USE_PREF_SIZE);
-            editButton.setAccessibleText(isExpanded ? "Cerrar edición de " + item.name() : "Editar " + item.name());
-            editButton.setOnAction(event -> toggleEditor.run());
-
-            Button deleteButton = new Button("Eliminar");
-            deleteButton.getStyleClass().addAll("danger-button", "item-edit-button");
-            deleteButton.setMinWidth(Region.USE_PREF_SIZE);
-            deleteButton.setAccessibleText("Eliminar " + item.name());
-            deleteButton.setOnAction(event -> confirmDelete(
-                    "¿Eliminar plataforma?",
-                    "Se eliminará «" + item.name() + "» del catálogo y su imagen local si no se usa en ningún otro sitio.",
-                    () -> {
-                        try {
-                            if (isGame) {
-                                artworkService.deleteGamePlatform(item.name());
-                                selectedGamePlatforms.remove(key);
-                            } else {
-                                artworkService.deleteWhereToSee(item.name());
-                                selectedWhereToSee.remove(key);
-                            }
-                            if (editingPlatformName != null && UiUtils.normalizeKey(editingPlatformName).equals(key)) {
-                                editingPlatformName = null;
-                            }
-                            refreshThirdChips();
-                            refreshThirdList();
-                        } catch (PersistenceException ex) {
-                            ConfirmDialog.showError(
-                                    getOwnerWindow(),
-                                    "Error al eliminar plataforma",
-                                    "No se pudo eliminar la plataforma en la base de datos.");
-                        }
-                    }));
-
-            HBox actions = new HBox(4, editButton, deleteButton);
-            actions.setAlignment(Pos.CENTER_RIGHT);
-            actions.setMinWidth(Region.USE_PREF_SIZE);
-
-            HBox row = new HBox(8, checkBox, iconButton, label, actions);
-            row.setAlignment(Pos.CENTER_LEFT);
-
-            VBox itemCard = new VBox(8, row);
-            itemCard.getStyleClass().add("checklist-item-row");
-            if (isExpanded) {
-                itemCard.getStyleClass().add("checklist-item-row-expanded");
-                itemCard.getChildren().add(buildPlatformEditorBody(item, isGame));
-            }
-            thirdListPane.getChildren().add(itemCard);
-        }
-    }
-
     // =========================================================================
-    // Add, inline edit, and delete actions
+    // Add and delete actions
     // =========================================================================
 
     private void addTextEntry(
@@ -1002,189 +736,10 @@ public class ArtworkFormView extends StackPane {
         refreshAll();
     }
 
-    private void addNewPlatform() {
-        String raw = thirdFilter.getText();
-        if (raw == null || raw.isBlank()) {
-            thirdFilter.requestFocus();
-            return;
-        }
-        String trimmed = raw.trim();
-        boolean isGame = typeSelector.getValue() == ArtworkType.VIDEOGAME;
-        try {
-            String img = getPlatformImageMap(isGame).get(UiUtils.normalizeKey(trimmed));
-            if (isGame) {
-                GamePlatform created = artworkService.saveGamePlatform(trimmed, img);
-                selectedGamePlatforms.put(UiUtils.normalizeKey(created.getGameplatform()), created.getGameplatform());
-            } else {
-                WhereToSee created = artworkService.saveWhereToSee(trimmed, img);
-                selectedWhereToSee.put(UiUtils.normalizeKey(created.getWhereToSee()), created.getWhereToSee());
-            }
-            UiUtils.hideError(thirdIconStatusLabel);
-            thirdFilter.clear();
-            refreshThirdChips();
-            refreshThirdList();
-        } catch (PersistenceException ex) {
-            showIconStatus("No se pudo guardar la plataforma en la base de datos.", true);
-        }
-    }
-
     private void confirmDelete(String title, String message, Runnable action) {
         if (ConfirmDialog.show(getOwnerWindow(), title, message, "Cancelar", "Eliminar", true)) {
             action.run();
         }
-    }
-
-    private VBox buildPlatformEditorBody(PlatformBadge.Item item, boolean isGame) {
-        TextField nameField = new TextField(item.name());
-        nameField.setPromptText("Nombre de la plataforma");
-        nameField.setAccessibleText("Editar nombre de " + item.name());
-        HBox.setHgrow(nameField, Priority.ALWAYS);
-
-        Button saveNameButton = new Button("Guardar");
-        saveNameButton.getStyleClass().addAll("primary-button", "item-edit-button");
-        saveNameButton.setMinWidth(Region.USE_PREF_SIZE);
-
-        Label editorError = new Label();
-        editorError.getStyleClass().add("error-message");
-        editorError.setWrapText(true);
-        UiUtils.hideError(editorError);
-
-        Runnable saveName = () -> {
-            String newName = nameField.getText() == null ? "" : nameField.getText().trim();
-            if (newName.isEmpty()) {
-                UiUtils.showError(editorError, "El nombre no puede estar vacío.", nameField);
-                return;
-            }
-            try {
-                String oldKey = UiUtils.normalizeKey(item.name());
-                String newKey = UiUtils.normalizeKey(newName);
-                if (isGame) {
-                    GamePlatform renamed = artworkService.renameGamePlatform(item.name(), newName);
-                    if (selectedGamePlatforms.remove(oldKey) != null) {
-                        selectedGamePlatforms.put(newKey, renamed.getGameplatform());
-                    }
-                    editingPlatformName = renamed.getGameplatform();
-                } else {
-                    WhereToSee renamed = artworkService.renameWhereToSee(item.name(), newName);
-                    if (selectedWhereToSee.remove(oldKey) != null) {
-                        selectedWhereToSee.put(newKey, renamed.getWhereToSee());
-                    }
-                    editingPlatformName = renamed.getWhereToSee();
-                }
-                refreshThirdChips();
-                refreshThirdList();
-            } catch (PersistenceException ex) {
-                UiUtils.showError(
-                        editorError,
-                        "No se pudo renombrar la plataforma en la base de datos.",
-                        nameField);
-            } catch (IllegalArgumentException ex) {
-                String oldKey = UiUtils.normalizeKey(item.name());
-                String newKey = UiUtils.normalizeKey(newName);
-                boolean nameTaken = !oldKey.equals(newKey) && getPlatformImageMap(isGame).containsKey(newKey);
-                String userMessage = nameTaken
-                        ? "Ya existe una plataforma llamada «" + newName + "»."
-                        : "No se pudo renombrar la plataforma.";
-                UiUtils.showError(editorError, userMessage, nameField);
-            }
-        };
-        nameField.setOnAction(event -> saveName.run());
-        saveNameButton.setOnAction(event -> saveName.run());
-
-        TextField urlField = new TextField();
-        urlField.setPromptText("https://ejemplo.com/logo.png");
-        urlField.setAccessibleText("URL directa del icono");
-        HBox.setHgrow(urlField, Priority.ALWAYS);
-
-        Button urlButton = new Button("URL");
-        urlButton.getStyleClass().add("item-edit-button");
-        urlButton.setMinWidth(Region.USE_PREF_SIZE);
-        urlButton.setOnAction(event -> {
-            String trimmedUrl = urlField.getText() == null ? "" : urlField.getText().trim();
-            if (!(trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://"))) {
-                UiUtils.showError(editorError, "Introduce una URL válida (http:// o https://).", urlField);
-                return;
-            }
-            UiUtils.hideError(editorError);
-            runIconTask(item.name(), "Descargando imagen de «" + item.name() + "»…",
-                    "No se pudo descargar el icono desde esa URL.", "platform-icon-download", isGame,
-                    () -> coverSearchService.downloadToFolder(
-                            trimmedUrl, null, item.name(), LocalImageStorage.getPlatformIconsDir()));
-        });
-
-        Button fileButton = new Button("Buscar en local");
-        fileButton.getStyleClass().add("item-edit-button");
-        fileButton.setOnAction(event -> {
-            File file = UiUtils.chooseImageFile(getOwnerWindow(), "Elegir imagen para " + item.name());
-            if (file != null) {
-                runIconTask(item.name(), "Copiando imagen de «" + item.name() + "»…",
-                        "No se pudo copiar la imagen de la plataforma.", "platform-icon-copy", isGame,
-                        () -> LocalImageStorage.copyToManagedFolder(file, LocalImageStorage.getPlatformIconsDir()));
-            }
-        });
-
-        Button removeButton = new Button("Quitar imagen");
-        removeButton.getStyleClass().addAll("danger-button", "item-edit-button");
-        removeButton.setDisable(item.image() == null || item.image().isBlank());
-        removeButton.setOnAction(event -> savePlatformIcon(item.name(), null, isGame));
-
-        HBox nameRow = new HBox(6, nameField, saveNameButton);
-        nameRow.setAlignment(Pos.CENTER_LEFT);
-        HBox urlRow = new HBox(6, urlField, urlButton);
-        urlRow.setAlignment(Pos.CENTER_LEFT);
-        HBox imageActionsRow = new HBox(6, fileButton, removeButton);
-        imageActionsRow.setAlignment(Pos.CENTER_LEFT);
-
-        VBox body = new VBox(6, nameRow, urlRow, imageActionsRow, editorError);
-        body.getStyleClass().add("expanded-platform-editor");
-        return body;
-    }
-
-    private void runIconTask(
-            String name,
-            String progressMessage,
-            String errorMessage,
-            String threadName,
-            boolean isGame,
-            Callable<String> action) {
-        showIconStatus(progressMessage, false);
-        Task<String> task = new Task<>() {
-            @Override
-            protected String call() throws Exception {
-                return action.call();
-            }
-        };
-        task.setOnSucceeded(event -> {
-            if (savePlatformIcon(name, task.getValue(), isGame)) {
-                UiUtils.hideError(thirdIconStatusLabel);
-            }
-        });
-        task.setOnFailed(event -> showIconStatus(errorMessage, true));
-        UiUtils.runDaemonTask(task, threadName);
-    }
-
-    private boolean savePlatformIcon(String name, String path, boolean isGame) {
-        try {
-            if (isGame) {
-                artworkService.saveGamePlatform(name, path);
-            } else {
-                artworkService.saveWhereToSee(name, path);
-            }
-            refreshThirdChips();
-            refreshThirdList();
-            return true;
-        } catch (PersistenceException ex) {
-            showIconStatus("No se pudo guardar el icono en la base de datos.", true);
-            return false;
-        }
-    }
-
-    private void showIconStatus(String message, boolean isError) {
-        thirdIconStatusLabel.setText(message);
-        thirdIconStatusLabel.getStyleClass().removeAll("secondary-text", "error-message");
-        thirdIconStatusLabel.getStyleClass().add(isError ? "error-message" : "secondary-text");
-        thirdIconStatusLabel.setVisible(true);
-        thirdIconStatusLabel.setManaged(true);
     }
 
     // =========================================================================
@@ -1299,20 +854,28 @@ public class ArtworkFormView extends StackPane {
         }
 
         ArtworkType type = typeSelector.getValue();
-        Integer duration = null;
+        Float duration = null;
         Integer seasons = null;
         Integer episodes = null;
         Integer pages = null;
         Integer chapters = null;
 
         switch (type) {
-            case FILM, VIDEOGAME -> {
+            case FILM -> {
                 Optional<Integer> d = readPositiveInteger(durationField,
                         "La duración debe ser un número entero positivo.");
                 if (d == null) {
                     return;
                 }
-                duration = d.orElse(null);
+                duration = d.map(Integer::floatValue).orElse(null);
+            }
+            case VIDEOGAME -> {
+                Optional<Float> h = readPositiveFloat(durationField,
+                        "La duración en horas debe ser un número positivo.");
+                if (h == null) {
+                    return;
+                }
+                duration = h.orElse(null);
             }
             case SERIE -> {
                 Optional<Integer> d = readPositiveInteger(durationField,
@@ -1324,7 +887,7 @@ public class ArtworkFormView extends StackPane {
                 if (e == null) {
                     return;
                 }
-                duration = d.orElse(null);
+                duration = d.map(Integer::floatValue).orElse(null);
                 seasons = s.orElse(null);
                 episodes = e.orElse(null);
             }
@@ -1348,14 +911,7 @@ public class ArtworkFormView extends StackPane {
                     title.trim(),
                     artworkService.resolveCategories(new ArrayList<>(selectedCategories.values())),
                     artworkService.resolveFranchises(new ArrayList<>(selectedFranchises.values())),
-                    duration, seasons, episodes, pages, chapters,
-                    type == ArtworkType.BOOK ? new ArrayList<>(selectedBookFormats) : List.of(),
-                    (type == ArtworkType.FILM || type == ArtworkType.SERIE)
-                            ? artworkService.resolveWhereToSee(new ArrayList<>(selectedWhereToSee.values()))
-                            : List.of(),
-                    type == ArtworkType.VIDEOGAME
-                            ? artworkService.resolveGamePlatforms(new ArrayList<>(selectedGamePlatforms.values()))
-                            : List.of());
+                    duration, seasons, episodes, pages, chapters);
         } catch (PersistenceException ex) {
             UiUtils.showError(
                     errorLabel,
@@ -1410,16 +966,15 @@ public class ArtworkFormView extends StackPane {
 
     private void persistArtwork(ArtworkDraft draft, String imagePath) {
         Integer id = existingArtwork != null ? existingArtwork.getArtworkId() : null;
-        Float durationFloat = draft.duration() != null ? draft.duration().floatValue() : null;
         Artwork artwork = switch (draft.type()) {
             case FILM -> new Film(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
-                    durationFloat, draft.whereToSee());
+                    draft.duration());
             case SERIE -> new Serie(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
-                    durationFloat, draft.whereToSee(), draft.seasons(), draft.episodes());
+                    draft.duration(), draft.seasons(), draft.episodes());
             case VIDEOGAME -> new Videogame(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
-                    durationFloat, draft.gamePlatforms());
+                    draft.duration());
             case BOOK -> new Book(id, draft.title(), imagePath, draft.categories(), draft.franchises(),
-                    draft.pages(), draft.chapters(), draft.formats());
+                    draft.pages(), draft.chapters());
         };
         try {
             Artwork saved = artworkService.save(artwork);
@@ -1434,25 +989,6 @@ public class ArtworkFormView extends StackPane {
     // Internal helpers
     // =========================================================================
 
-    private List<PlatformBadge.Item> loadPlatforms(boolean isGame) {
-        if (isGame) {
-            return artworkService.listGamePlatforms().stream()
-                    .map(p -> new PlatformBadge.Item(p.getGameplatform(), p.getImage()))
-                    .toList();
-        }
-        return artworkService.listWhereToSee().stream()
-                .map(w -> new PlatformBadge.Item(w.getWhereToSee(), w.getImage()))
-                .toList();
-    }
-
-    private Map<String, String> getPlatformImageMap(boolean isGame) {
-        Map<String, String> map = new LinkedHashMap<>();
-        for (PlatformBadge.Item item : loadPlatforms(isGame)) {
-            map.put(UiUtils.normalizeKey(item.name()), item.image());
-        }
-        return map;
-    }
-
     private Optional<Integer> readPositiveInteger(TextField field, String errorMessage) {
         String raw = field.getText();
         if (raw == null || raw.isBlank()) {
@@ -1461,6 +997,24 @@ public class ArtworkFormView extends StackPane {
         try {
             int value = Integer.parseInt(raw.trim());
             if (value <= 0) {
+                UiUtils.showError(errorLabel, errorMessage, field);
+                return null;
+            }
+            return Optional.of(value);
+        } catch (NumberFormatException ex) {
+            UiUtils.showError(errorLabel, errorMessage, field);
+            return null;
+        }
+    }
+
+    private Optional<Float> readPositiveFloat(TextField field, String errorMessage) {
+        String raw = field.getText();
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            float value = Float.parseFloat(raw.trim().replace(',', '.'));
+            if (!Float.isFinite(value) || value <= 0f) {
                 UiUtils.showError(errorLabel, errorMessage, field);
                 return null;
             }

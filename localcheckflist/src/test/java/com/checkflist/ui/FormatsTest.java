@@ -35,6 +35,8 @@ class FormatsTest {
     void formatRecordDateRangeHandlesAllCombinations() {
         assertEquals("Sin fecha", Formats.formatRecordDateRange(null));
         assertEquals("Sin fecha", Formats.formatRecordDateRange(record(ReviewState.PENDING, "", "")));
+        assertEquals("Estreno: 15 nov 2026",
+                Formats.formatRecordDateRange(record(ReviewState.PENDING, "2026-11-15", "")));
         assertEquals("18 mar 2024", Formats.formatRecordDateRange(record(ReviewState.DONE, "2024-03-18", "2024-03-18")));
         assertEquals("10 mar 2024 – 18 mar 2024",
                 Formats.formatRecordDateRange(record(ReviewState.DONE, "2024-03-10", "2024-03-18")));
@@ -47,6 +49,8 @@ class FormatsTest {
     void formatCardDateHandlesPendingAndHistoryModes() {
         assertEquals("", Formats.formatCardDate(Optional.empty(), true));
         assertEquals("", Formats.formatCardDate(Optional.of(record(ReviewState.PENDING, "", "")), true));
+        assertEquals("Estreno: 20 dic 2026",
+                Formats.formatCardDate(Optional.of(record(ReviewState.PENDING, "2026-12-20", "")), true));
         assertEquals("En curso desde: nov 2026",
                 Formats.formatCardDate(Optional.of(record(ReviewState.WATCHING, "2026-11", "")), true));
 
@@ -54,8 +58,10 @@ class FormatsTest {
         assertEquals("En curso", Formats.formatCardDate(Optional.of(record(ReviewState.WATCHING, "", "")), false));
         assertEquals("En curso · nov 2026",
                 Formats.formatCardDate(Optional.of(record(ReviewState.WATCHING, "2026-11", "")), false));
-        assertEquals("18 mar 2024",
+        assertEquals("ene 2024 – 18 mar 2024",
                 Formats.formatCardDate(Optional.of(record(ReviewState.DONE, "2024-01", "2024-03-18")), false));
+        assertEquals("18 mar 2024",
+                Formats.formatCardDate(Optional.of(record(ReviewState.DONE, "2024-03-18", "2024-03-18")), false));
         assertEquals("Sin fecha",
                 Formats.formatCardDate(Optional.of(record(ReviewState.DONE, "", "")), false));
     }
@@ -90,17 +96,19 @@ class FormatsTest {
     void formatArtworkDetailsHandlesAllFourTypesAndSingularPlural() {
         assertEquals("", Formats.formatArtworkDetails(null));
         assertEquals("125 min",
-                Formats.formatArtworkDetails(new Film(1, "F", null, List.of(), List.of(), 125f, List.of())));
-        assertEquals("2400 min",
-                Formats.formatArtworkDetails(new Videogame(2, "G", null, List.of(), List.of(), 2400f, List.of())));
+                Formats.formatArtworkDetails(new Film(1, "F", null, List.of(), List.of(), 125f)));
+        assertEquals("40 h",
+                Formats.formatArtworkDetails(new Videogame(2, "G", null, List.of(), List.of(), 40f)));
+        assertEquals("12,5 h",
+                Formats.formatArtworkDetails(new Videogame(2, "G2", null, List.of(), List.of(), 12.5f)));
         assertEquals("50 min · 1 temporada · 1 episodio",
-                Formats.formatArtworkDetails(new Serie(3, "S1", null, List.of(), List.of(), 50f, List.of(), 1, 1)));
+                Formats.formatArtworkDetails(new Serie(3, "S1", null, List.of(), List.of(), 50f, 1, 1)));
         assertEquals("48 min · 2 temporadas · 24 episodios",
-                Formats.formatArtworkDetails(new Serie(4, "S2", null, List.of(), List.of(), 48f, List.of(), 2, 24)));
+                Formats.formatArtworkDetails(new Serie(4, "S2", null, List.of(), List.of(), 48f, 2, 24)));
         assertEquals("1 página · 1 capítulo",
-                Formats.formatArtworkDetails(new Book(5, "B1", null, List.of(), List.of(), 1, 1, List.of())));
+                Formats.formatArtworkDetails(new Book(5, "B1", null, List.of(), List.of(), 1, 1)));
         assertEquals("704 páginas · 48 capítulos",
-                Formats.formatArtworkDetails(new Book(6, "B2", null, List.of(), List.of(), 704, 48, List.of())));
+                Formats.formatArtworkDetails(new Book(6, "B2", null, List.of(), List.of(), 704, 48)));
     }
 
     @Test
@@ -123,7 +131,7 @@ class FormatsTest {
         assertEquals("Terminado", Formats.formatReviewState(ReviewState.DONE));
 
         assertEquals("", Formats.formatBookFormat(null));
-        assertEquals("Papel", Formats.formatBookFormat(BookFormat.PAPER));
+        assertEquals("Físico", Formats.formatBookFormat(BookFormat.PAPER));
         assertEquals("Digital", Formats.formatBookFormat(BookFormat.DIGITAL));
         assertEquals("Audiolibro", Formats.formatBookFormat(BookFormat.AUDIOBOOK));
 
@@ -141,6 +149,6 @@ class FormatsTest {
     }
 
     private static ReviewRecord record(ReviewState state, String beginDate, String endDate) {
-        return new ReviewRecord(1, 1, state, beginDate, endDate, null, "", 1);
+        return new ReviewRecord(1, 1, state, beginDate, endDate, null, "", null, null, null, null, 1);
     }
 }

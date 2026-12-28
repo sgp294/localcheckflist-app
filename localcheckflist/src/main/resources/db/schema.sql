@@ -50,6 +50,7 @@ CREATE TABLE IF NOT EXISTS Review (
     state TEXT NOT NULL CHECK (state IN ('PENDING','WATCHING','DONE')),
     beginDate TEXT,
     endDate TEXT,
+    part_label TEXT,
     FOREIGN KEY (artwork_id) REFERENCES artwork(artwork_id) ON DELETE CASCADE
 );
 
@@ -75,25 +76,22 @@ CREATE TABLE IF NOT EXISTS artwork_franchise (
   FOREIGN KEY (franchise_id) REFERENCES franchise(franchise_id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS artwork_gamePlatform (
-  artwork_id INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS review_gamePlatform (
+  review_id INTEGER PRIMARY KEY,
   gamePlatform_id INTEGER NOT NULL,
-  PRIMARY KEY (artwork_id, gamePlatform_id),
-  FOREIGN KEY (artwork_id) REFERENCES artwork(artwork_id) ON DELETE CASCADE,
+  FOREIGN KEY (review_id) REFERENCES Review(review_id) ON DELETE CASCADE,
   FOREIGN KEY (gamePlatform_id) REFERENCES gamePlatform(gamePlatform_id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS artwork_whereToSee (
-  artwork_id INTEGER NOT NULL,
+CREATE TABLE IF NOT EXISTS review_whereToSee (
+  review_id INTEGER PRIMARY KEY,
   whereToSee_id INTEGER NOT NULL,
-  PRIMARY KEY (artwork_id, whereToSee_id),
-  FOREIGN KEY (artwork_id) REFERENCES artwork(artwork_id) ON DELETE CASCADE,
+  FOREIGN KEY (review_id) REFERENCES Review(review_id) ON DELETE CASCADE,
   FOREIGN KEY (whereToSee_id) REFERENCES whereToSee(whereToSee_id) ON DELETE CASCADE
 );
 
-CREATE TABLE IF NOT EXISTS book_format (
-  artwork_id INTEGER NOT NULL,
-  format     TEXT NOT NULL CHECK (format IN ('PAPER','DIGITAL','AUDIOBOOK')),
-  PRIMARY KEY (artwork_id, format),
-  FOREIGN KEY (artwork_id) REFERENCES artwork(artwork_id) ON DELETE CASCADE
+CREATE TABLE IF NOT EXISTS review_book_format (
+  review_id INTEGER PRIMARY KEY,
+  format TEXT NOT NULL CHECK (format IN ('PAPER','DIGITAL','AUDIOBOOK')),
+  FOREIGN KEY (review_id) REFERENCES Review(review_id) ON DELETE CASCADE
 );

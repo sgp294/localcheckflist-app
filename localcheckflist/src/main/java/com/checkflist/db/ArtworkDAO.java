@@ -13,14 +13,11 @@ import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
 import com.checkflist.model.AudioVisual;
 import com.checkflist.model.Book;
-import com.checkflist.model.BookFormat;
 import com.checkflist.model.Category;
 import com.checkflist.model.Film;
 import com.checkflist.model.Franchise;
-import com.checkflist.model.GamePlatform;
 import com.checkflist.model.Serie;
 import com.checkflist.model.Videogame;
-import com.checkflist.model.WhereToSee;
 
 /**
  * Provides data access operations for artworks and their relationships.
@@ -35,8 +32,6 @@ public class ArtworkDAO {
             "artwork_id, type, title, image, duration, num_season, num_episode, pages, chapters";
     private final CategoryDAO categoryDAO = new CategoryDAO();
     private final FranchiseDAO franchiseDAO = new FranchiseDAO();
-    private final GamePlatformDAO gamePlatformDAO = new GamePlatformDAO();
-    private final WhereToSeeDAO whereToSeeDAO = new WhereToSeeDAO();
 
     /**
      * Retrieves all artworks, including their associated data.
@@ -119,19 +114,16 @@ public class ArtworkDAO {
 
                 switch (type) {
                     case FILM:
-                        return new Film(id, title, image, categories, franchises, duration,
-                                findWhereToSee(conn, id));
+                        return new Film(id, title, image, categories, franchises, duration);
                     case SERIE:
                         return new Serie(id, title, image, categories, franchises, duration,
-                                findWhereToSee(conn, id), nullableInteger(rs, "num_season"),
+                                nullableInteger(rs, "num_season"),
                                 nullableInteger(rs, "num_episode"));
                     case VIDEOGAME:
-                        return new Videogame(id, title, image, categories, franchises, duration,
-                                findGamePlatforms(conn, id));
+                        return new Videogame(id, title, image, categories, franchises, duration);
                     case BOOK:
                         return new Book(id, title, image, categories, franchises,
-                                nullableInteger(rs, "pages"), nullableInteger(rs, "chapters"),
-                                findBookFormats(conn, id));
+                                nullableInteger(rs, "pages"), nullableInteger(rs, "chapters"));
                     default:
                         throw new SQLException("Unsupported artwork type: " + type);
                 }
@@ -313,66 +305,7 @@ public class ArtworkDAO {
         return franchises;
     }
 
-    /** Loads the game platforms associated with an artwork. */
-    private List<GamePlatform> findGamePlatforms(Connection conn, int artworkId) throws SQLException {
-        String sql = "SELECT p.gamePlatform_id, p.name, p.image FROM gamePlatform p "
-                + "JOIN artwork_gamePlatform ap ON ap.gamePlatform_id = p.gamePlatform_id "
-                + "WHERE ap.artwork_id = ? ORDER BY p.name";
-        List<GamePlatform> platforms = new ArrayList<>();
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, artworkId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    platforms.add(new GamePlatform(
-                            rs.getInt("gamePlatform_id"),
-                            rs.getString("name"),
-                            rs.getString("image")));
-                }
-            }
-        }
-        return platforms;
-    }
-
-    /** Loads the viewing services associated with an artwork. */
-    private List<WhereToSee> findWhereToSee(Connection conn, int artworkId) throws SQLException {
-        String sql = "SELECT w.whereToSee_id, w.name, w.image FROM whereToSee w "
-                + "JOIN artwork_whereToSee aw ON aw.whereToSee_id = w.whereToSee_id "
-                + "WHERE aw.artwork_id = ? ORDER BY w.name";
-        List<WhereToSee> locations = new ArrayList<>();
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, artworkId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    locations.add(new WhereToSee(
-                            rs.getInt("whereToSee_id"),
-                            rs.getString("name"),
-                            rs.getString("image")));
-                }
-            }
-        }
-        return locations;
-    }
-
-    /** Loads the publication formats associated with a book. */
-    private List<BookFormat> findBookFormats(Connection conn, int artworkId) throws SQLException {
-        String sql = "SELECT format FROM book_format WHERE artwork_id = ? ORDER BY format";
-        List<BookFormat> formats = new ArrayList<>();
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, artworkId);
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    try {
-                        formats.add(BookFormat.valueOf(rs.getString("format")));
-                    } catch (IllegalArgumentException e) {
-                        throw new SQLException("Unsupported book format in the database", e);
-                    }
-                }
-            }
-        }
-        return formats;
-    }
-
-    /** Replaces every category, franchise, and type-specific relationship for an artwork. */
+    /** Replaces every category and franchise relationship for an artwork. */
     private void replaceRelationships(Connection conn, int artworkId, Artwork artwork)
             throws SQLException {
         replaceEntityLinks(conn, "artwork_category", "category_id", artworkId,
@@ -381,35 +314,6 @@ public class ArtworkDAO {
         replaceEntityLinks(conn, "artwork_franchise", "franchise_id", artworkId,
                 artwork.getFranchises(),
                 franchise -> franchiseDAO.findOrCreate(conn, franchise.getFranchise()).getFranchiseId());
-
-        if (artwork instanceof Videogame videogame) {
-            replaceEntityLinks(conn, "artwork_gamePlatform", "gamePlatform_id", artworkId,
-                    videogame.getPlatform(), platform -> gamePlatformDAO
-                            .findOrCreate(conn, platform.getGameplatform(), platform.getImage()).getGamePlatformId());
-        } else {
-            deleteArtworkLinks(conn, "artwork_gamePlatform", artworkId);
-        }
-        if (artwork instanceof AudioVisual audioVisual) {
-            replaceEntityLinks(conn, "artwork_whereToSee", "whereToSee_id", artworkId,
-                    audioVisual.getWhereToSee(), location -> whereToSeeDAO
-                            .findOrCreate(conn, location.getWhereToSee(), location.getImage()).getWhereToSeeId());
-        } else {
-            deleteArtworkLinks(conn, "artwork_whereToSee", artworkId);
-        }
-        if (artwork instanceof Book book) {
-            replaceBookFormats(conn, artworkId, book.getFormats());
-        } else {
-            deleteArtworkLinks(conn, "book_format", artworkId);
-        }
-    }
-
-    /** Deletes all rows for one artwork from a known relationship table. */
-    private void deleteArtworkLinks(Connection conn, String table, int artworkId) throws SQLException {
-        try (PreparedStatement delete = conn.prepareStatement(
-                "DELETE FROM " + table + " WHERE artwork_id = ?")) {
-            delete.setInt(1, artworkId);
-            delete.executeUpdate();
-        }
     }
 
     /** Replaces relationship rows, resolving each entity to its database ID. */
@@ -433,32 +337,6 @@ public class ArtworkDAO {
                 }
                 insert.setInt(1, artworkId);
                 insert.setInt(2, idExtractor.getId(entity));
-                insert.addBatch();
-            }
-            insert.executeBatch();
-        }
-    }
-
-    /** Replaces the stored formats for a book. */
-    private void replaceBookFormats(Connection conn, int artworkId, List<BookFormat> formats)
-            throws SQLException {
-        try (PreparedStatement delete = conn.prepareStatement(
-                "DELETE FROM book_format WHERE artwork_id = ?")) {
-            delete.setInt(1, artworkId);
-            delete.executeUpdate();
-        }
-        if (formats == null) {
-            return;
-        }
-
-        String sql = "INSERT OR IGNORE INTO book_format (artwork_id, format) VALUES (?, ?)";
-        try (PreparedStatement insert = conn.prepareStatement(sql)) {
-            for (BookFormat format : formats) {
-                if (format == null) {
-                    throw new IllegalArgumentException("Book format lists cannot contain null");
-                }
-                insert.setInt(1, artworkId);
-                insert.setString(2, format.name());
                 insert.addBatch();
             }
             insert.executeBatch();

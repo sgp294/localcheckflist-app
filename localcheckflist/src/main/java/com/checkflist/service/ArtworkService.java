@@ -18,7 +18,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -31,13 +30,12 @@ import com.checkflist.db.ReviewDAO;
 import com.checkflist.db.WhereToSeeDAO;
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
-import com.checkflist.model.AudioVisual;
+import com.checkflist.model.BookFormat;
 import com.checkflist.model.Category;
 import com.checkflist.model.Franchise;
 import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
-import com.checkflist.model.Videogame;
 import com.checkflist.model.WhereToSee;
 
 /**
@@ -114,20 +112,22 @@ public class ArtworkService {
                     && !containsNormalized(artwork.getFranchises(), Franchise::getFranchise, normalizedFranchise)) {
                 continue;
             }
-            if (!normalizedPlatform.isEmpty() && !hasPlatform(artwork, normalizedPlatform)) {
-                continue;
-            }
 
             List<ReviewRecord> artworkRecords = recordsByArtwork.getOrDefault(artwork.getArtworkId(), List.of());
             if (pendingOnly) {
                 artworkRecords.stream()
+                        .filter(r -> r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING)
                         .max(Comparator.comparingLong(ReviewRecord::creationOrder))
-                        .filter(r -> (r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING)
-                                && recordMatchesTime(r, year, month))
+                        .filter(r -> recordMatchesTime(r, year, month)
+                                && (normalizedPlatform.isEmpty()
+                                        || recordMatchesPlatform(artwork, r, normalizedPlatform)))
                         .ifPresent(r -> entries.add(new CatalogEntry(artwork, r)));
             } else {
                 for (ReviewRecord record : artworkRecords) {
-                    if (record.state() == ReviewState.DONE && recordMatchesTime(record, year, month)) {
+                    if (record.state() == ReviewState.DONE
+                            && recordMatchesTime(record, year, month)
+                            && (normalizedPlatform.isEmpty()
+                                    || recordMatchesPlatform(artwork, record, normalizedPlatform))) {
                         entries.add(new CatalogEntry(artwork, record));
                     }
                 }
@@ -193,19 +193,8 @@ public class ArtworkService {
         }
         artwork.setTitle(artwork.getTitle().trim());
         artwork.setImage(normalizeOptionalText(artwork.getImage()));
-        artwork.setCategories(sanitizeEntities(artwork.getCategories(), Category::getCategory, null));
-        artwork.setFranchises(sanitizeEntities(artwork.getFranchises(), Franchise::getFranchise, null));
-        if (artwork instanceof AudioVisual audioVisual) {
-            audioVisual.setWhereToSee(sanitizeEntities(
-                    audioVisual.getWhereToSee(),
-                    WhereToSee::getWhereToSee,
-                    (kept, incoming) -> mergeImageIfMissing(kept.getImage(), incoming.getImage(), kept::setImage)));
-        } else if (artwork instanceof Videogame videogame) {
-            videogame.setPlatform(sanitizeEntities(
-                    videogame.getPlatform(),
-                    GamePlatform::getGameplatform,
-                    (kept, incoming) -> mergeImageIfMissing(kept.getImage(), incoming.getImage(), kept::setImage)));
-        }
+        artwork.setCategories(sanitizeEntities(artwork.getCategories(), Category::getCategory));
+        artwork.setFranchises(sanitizeEntities(artwork.getFranchises(), Franchise::getFranchise));
 
         if (artwork.getArtworkId() == null) {
             return query(() -> {
@@ -281,22 +270,6 @@ public class ArtworkService {
         return resolveNames(names, name -> query(() -> franchiseDAO.findOrCreate(name), "Could not save franchise."));
     }
 
-    public List<WhereToSee> resolveWhereToSee(String csv) {
-        return resolveCsv(csv, this::resolveWhereToSee);
-    }
-
-    public List<WhereToSee> resolveWhereToSee(List<String> names) {
-        return resolveNames(names, name -> query(() -> whereToSeeDAO.findOrCreate(name), "Could not save platform."));
-    }
-
-    public List<GamePlatform> resolveGamePlatforms(String csv) {
-        return resolveCsv(csv, this::resolveGamePlatforms);
-    }
-
-    public List<GamePlatform> resolveGamePlatforms(List<String> names) {
-        return resolveNames(names, name -> query(() -> gamePlatformDAO.findOrCreate(name), "Could not save platform."));
-    }
-
     /** Adds a new category (or returns the existing one case-insensitively). */
     public Category addCategory(String name) {
         requireNonBlank(name, "Category name is required.");
@@ -369,19 +342,34 @@ public class ArtworkService {
 
     /**
      * Lists unique platform names (streaming services and game platforms)
-     * present in artworks of the specified type.
+     * present in consumption records for artworks of the specified type.
      */
     public List<String> listPlatforms(ArtworkType type) {
         List<Artwork> artworks = query(artworkDAO::findAll, "Could not load artworks.");
-        Set<String> names = new LinkedHashSet<>();
+        Map<Integer, ArtworkType> typesById = new HashMap<>();
         for (Artwork artwork : artworks) {
-            if (type != null && artwork.getType() != type) {
+            if (type == null || artwork.getType() == type) {
+                typesById.put(artwork.getArtworkId(), artwork.getType());
+            }
+        }
+
+        List<ReviewRecord> records = query(reviewDAO::findAll, "Could not load consumption records.");
+        Set<String> names = new LinkedHashSet<>();
+        for (ReviewRecord record : records) {
+            ArtworkType artworkType = typesById.get(record.artworkId());
+            if (artworkType == null) {
                 continue;
             }
-            if (artwork instanceof AudioVisual av) {
-                addNonBlankNames(names, av.getWhereToSee(), WhereToSee::getWhereToSee);
-            } else if (artwork instanceof Videogame vg) {
-                addNonBlankNames(names, vg.getPlatform(), GamePlatform::getGameplatform);
+            if ((artworkType == ArtworkType.FILM || artworkType == ArtworkType.SERIE)
+                    && record.whereToSee() != null
+                    && record.whereToSee().getWhereToSee() != null
+                    && !record.whereToSee().getWhereToSee().isBlank()) {
+                names.add(record.whereToSee().getWhereToSee());
+            } else if (artworkType == ArtworkType.VIDEOGAME
+                    && record.gamePlatform() != null
+                    && record.gamePlatform().getGameplatform() != null
+                    && !record.gamePlatform().getGameplatform().isBlank()) {
+                names.add(record.gamePlatform().getGameplatform());
             }
         }
         return sortSpanish(names);
@@ -542,10 +530,7 @@ public class ArtworkService {
         }
     }
 
-    private static <T> List<T> sanitizeEntities(
-            List<T> raw,
-            Function<T, String> nameGetter,
-            BiConsumer<T, T> mergeExtra) {
+    private static <T> List<T> sanitizeEntities(List<T> raw, Function<T, String> nameGetter) {
         if (raw == null || raw.isEmpty()) {
             return new ArrayList<>();
         }
@@ -558,25 +543,9 @@ public class ArtworkService {
             if (name == null || name.isBlank()) {
                 continue;
             }
-            String key = normalizeKey(name);
-            T kept = unique.get(key);
-            if (kept == null) {
-                unique.put(key, item);
-            } else if (mergeExtra != null) {
-                mergeExtra.accept(kept, item);
-            }
+            unique.putIfAbsent(normalizeKey(name), item);
         }
         return new ArrayList<>(unique.values());
-    }
-
-    private static void mergeImageIfMissing(
-            String currentImage,
-            String incomingImage,
-            java.util.function.Consumer<String> setter) {
-        if ((currentImage == null || currentImage.isBlank())
-                && incomingImage != null && !incomingImage.isBlank()) {
-            setter.accept(incomingImage.trim());
-        }
     }
 
     private static List<String> sortSpanish(Collection<String> names) {
@@ -674,14 +643,30 @@ public class ArtworkService {
         return false;
     }
 
-    private boolean hasPlatform(Artwork artwork, String normalizedPlatform) {
-        if (artwork instanceof AudioVisual av) {
-            return containsNormalized(av.getWhereToSee(), WhereToSee::getWhereToSee, normalizedPlatform);
+    private boolean recordMatchesPlatform(Artwork artwork, ReviewRecord record, String normalizedPlatform) {
+        return switch (artwork.getType()) {
+            case FILM, SERIE -> record.whereToSee() != null
+                    && normalizeKey(record.whereToSee().getWhereToSee()).equals(normalizedPlatform);
+            case VIDEOGAME -> record.gamePlatform() != null
+                    && normalizeKey(record.gamePlatform().getGameplatform()).equals(normalizedPlatform);
+            case BOOK -> matchesBookFormat(record.bookFormat(), normalizedPlatform);
+        };
+    }
+
+    private boolean matchesBookFormat(BookFormat format, String normalizedTarget) {
+        if (format == null) {
+            return false;
         }
-        if (artwork instanceof Videogame vg) {
-            return containsNormalized(vg.getPlatform(), GamePlatform::getGameplatform, normalizedPlatform);
+        if (format.name().toLowerCase(Locale.ROOT).equals(normalizedTarget)) {
+            return true;
         }
-        return false;
+        return switch (format) {
+            case PAPER -> "físico".equals(normalizedTarget)
+                    || "fisico".equals(normalizedTarget)
+                    || "papel".equals(normalizedTarget);
+            case DIGITAL -> "digital".equals(normalizedTarget);
+            case AUDIOBOOK -> "audiolibro".equals(normalizedTarget);
+        };
     }
 
     private boolean recordMatchesTime(ReviewRecord record, Integer year, Integer month) {

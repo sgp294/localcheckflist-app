@@ -2,6 +2,7 @@ package com.checkflist.ui;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -86,11 +87,15 @@ public final class Formats {
                 return "";
             }
             ReviewRecord record = recordOpt.get();
-            if (record.state() == ReviewState.WATCHING) {
-                String start = formatPartialDate(record.beginDate(), "");
-                return start.isEmpty() ? "" : "En curso desde: " + start;
+            String start = formatPartialDate(record.beginDate(), "");
+            if (start.isEmpty()) {
+                return "";
             }
-            return "";
+            return switch (record.state()) {
+                case WATCHING -> "En curso desde: " + start;
+                case PENDING -> "Estreno: " + start;
+                case DONE -> "";
+            };
         }
 
         if (recordOpt.isEmpty()) {
@@ -101,8 +106,7 @@ public final class Formats {
             String start = formatPartialDate(record.beginDate(), "");
             return start.isEmpty() ? "En curso" : "En curso · " + start;
         }
-        String preferred = !record.endDate().isEmpty() ? record.endDate() : record.beginDate();
-        return formatPartialDate(preferred, "Sin fecha");
+        return formatRecordDateRange(record);
     }
 
     /**
@@ -180,7 +184,7 @@ public final class Formats {
                 addMinutes(parts, film.getDuration());
             }
             case Videogame game -> {
-                addMinutes(parts, game.getDuration());
+                addHours(parts, game.getDuration());
             }
             case Serie serie -> {
                 addMinutes(parts, serie.getDuration());
@@ -209,7 +213,7 @@ public final class Formats {
         return String.join(" · ", parts);
     }
 
-    /** Formats a record's date range for the artwork detail view list. */
+    /** Formats a record's date range for the artwork detail view and history cards. */
     public static String formatRecordDateRange(ReviewRecord record) {
         if (record == null) {
             return "Sin fecha";
@@ -217,21 +221,36 @@ public final class Formats {
         String begin = formatPartialDate(record.beginDate(), "");
         String end = formatPartialDate(record.endDate(), "");
 
+        if (record.state() == ReviewState.PENDING) {
+            return begin.isEmpty() ? "Sin fecha" : "Estreno: " + begin;
+        }
+        if (record.state() == ReviewState.WATCHING) {
+            return begin.isEmpty() ? "Sin fecha" : "Desde " + begin;
+        }
+
         if (begin.isEmpty() && end.isEmpty()) {
             return "Sin fecha";
         }
         if (!begin.isEmpty() && !end.isEmpty()) {
             return begin.equals(end) ? begin : begin + " – " + end;
         }
-        if (!end.isEmpty()) {
-            return end;
-        }
-        return record.state() == ReviewState.WATCHING ? "Desde " + begin : begin;
+        return !end.isEmpty() ? end : begin;
     }
 
     private static void addMinutes(List<String> parts, Float duration) {
         if (duration != null && duration > 0) {
             parts.add(Math.round(duration) + " min");
+        }
+    }
+
+    private static void addHours(List<String> parts, Float hours) {
+        if (hours != null && hours > 0) {
+            int rounded = Math.round(hours);
+            if (Math.abs(hours - rounded) < 0.001f) {
+                parts.add(rounded + " h");
+            } else {
+                parts.add(String.format(Locale.forLanguageTag("es"), "%.1f h", hours));
+            }
         }
     }
 
@@ -279,7 +298,7 @@ public final class Formats {
             return "";
         }
         return switch (format) {
-            case PAPER -> "Papel";
+            case PAPER -> "Físico";
             case DIGITAL -> "Digital";
             case AUDIOBOOK -> "Audiolibro";
         };

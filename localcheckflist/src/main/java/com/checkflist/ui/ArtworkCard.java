@@ -6,15 +6,12 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
-import com.checkflist.model.AudioVisual;
-import com.checkflist.model.Book;
 import com.checkflist.model.BookFormat;
 import com.checkflist.model.Category;
 import com.checkflist.model.Franchise;
 import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
-import com.checkflist.model.Videogame;
 import com.checkflist.model.WhereToSee;
 
 import javafx.geometry.Insets;
@@ -42,7 +39,6 @@ public class ArtworkCard extends Button {
     private static final double CARD_HEIGHT = 158;
     private static final int MAX_VISIBLE_FRANCHISES = 2;
     private static final int MAX_VISIBLE_CATEGORIES = 3;
-    private static final int MAX_VISIBLE_ICONS = 4;
 
     /**
      * Creates a visual card for an artwork.
@@ -138,7 +134,8 @@ public class ArtworkCard extends Button {
         }
 
         List<String> badgeNames = new ArrayList<>();
-        List<Node> badgeIcons = buildOriginIcons(artwork, badgeNames);
+        List<Node> badgeIcons = buildOriginIcons(latestRecord, badgeNames);
+        String partLabel = latestRecord.map(ReviewRecord::partLabel).orElse(null);
         List<String> franchiseNames = artwork.getFranchises() == null
                 ? List.of()
                 : artwork.getFranchises().stream()
@@ -146,7 +143,7 @@ public class ArtworkCard extends Button {
                         .map(Franchise::getFranchise)
                         .toList();
 
-        if (!badgeIcons.isEmpty() || !franchiseNames.isEmpty()) {
+        if (!badgeIcons.isEmpty() || partLabel != null || !franchiseNames.isEmpty()) {
             HBox metaRow = new HBox(6);
             metaRow.setAlignment(Pos.CENTER_LEFT);
             metaRow.getStyleClass().add("platform-franchise-row");
@@ -157,6 +154,16 @@ public class ArtworkCard extends Button {
                 iconsBox.setMinWidth(Region.USE_PREF_SIZE);
                 iconsBox.getChildren().setAll(badgeIcons);
                 metaRow.getChildren().add(iconsBox);
+            }
+
+            if (partLabel != null) {
+                Label partChip = new Label(partLabel);
+                partChip.getStyleClass().addAll("part-tag-chip", "card-franchise-chip");
+                partChip.setTextOverrun(OverrunStyle.ELLIPSIS);
+                partChip.setMinWidth(0);
+                partChip.setMaxWidth(110);
+                partChip.setTooltip(new Tooltip(partLabel));
+                metaRow.getChildren().add(partChip);
             }
 
             if (!franchiseNames.isEmpty()) {
@@ -227,64 +234,34 @@ public class ArtworkCard extends Button {
         setGraphic(content);
 
         setAccessibleText(buildAccessibleText(
-                artwork, displayedRating, pendingOnly, dateText, badgeNames, franchiseNames, categoryNames));
+                artwork, displayedRating, pendingOnly, dateText, badgeNames, partLabel, franchiseNames, categoryNames));
         if (onOpen != null) {
             setOnAction(event -> onOpen.accept(artwork));
         }
     }
 
-    private List<Node> buildOriginIcons(Artwork artwork, List<String> namesOut) {
+    private List<Node> buildOriginIcons(Optional<ReviewRecord> recordOpt, List<String> namesOut) {
         List<Node> nodes = new ArrayList<>();
-        if (artwork instanceof AudioVisual audioVisual && audioVisual.getWhereToSee() != null) {
-            List<WhereToSee> services = audioVisual.getWhereToSee().stream()
-                    .filter(w -> w != null && w.getWhereToSee() != null && !w.getWhereToSee().isBlank())
-                    .toList();
-            for (WhereToSee service : services) {
-                namesOut.add(service.getWhereToSee());
-            }
-            int visible = Math.min(services.size(), MAX_VISIBLE_ICONS);
-            for (int i = 0; i < visible; i++) {
-                WhereToSee s = services.get(i);
-                nodes.add(PlatformBadge.createIcon(s.getWhereToSee(), s.getImage(), 20));
-            }
-            if (services.size() > MAX_VISIBLE_ICONS) {
-                Label extra = new Label("+" + (services.size() - MAX_VISIBLE_ICONS));
-                extra.getStyleClass().add("extra-platforms-counter");
-                nodes.add(extra);
-            }
-        } else if (artwork instanceof Videogame videogame && videogame.getPlatform() != null) {
-            List<GamePlatform> platforms = videogame.getPlatform().stream()
-                    .filter(p -> p != null && p.getGameplatform() != null && !p.getGameplatform().isBlank())
-                    .toList();
-            for (GamePlatform platform : platforms) {
-                namesOut.add(platform.getGameplatform());
-            }
-            int visible = Math.min(platforms.size(), MAX_VISIBLE_ICONS);
-            for (int i = 0; i < visible; i++) {
-                GamePlatform p = platforms.get(i);
-                nodes.add(PlatformBadge.createIcon(p.getGameplatform(), p.getImage(), 20));
-            }
-            if (platforms.size() > MAX_VISIBLE_ICONS) {
-                Label extra = new Label("+" + (platforms.size() - MAX_VISIBLE_ICONS));
-                extra.getStyleClass().add("extra-platforms-counter");
-                nodes.add(extra);
-            }
-        } else if (artwork instanceof Book book && book.getFormats() != null) {
-            List<BookFormat> formats = book.getFormats().stream()
-                    .filter(f -> f != null)
-                    .toList();
-            for (BookFormat format : formats) {
-                namesOut.add(Formats.formatBookFormat(format));
-            }
-            int visible = Math.min(formats.size(), MAX_VISIBLE_ICONS);
-            for (int i = 0; i < visible; i++) {
-                nodes.add(PlatformBadge.createBookFormatIcon(formats.get(i), 20));
-            }
-            if (formats.size() > MAX_VISIBLE_ICONS) {
-                Label extra = new Label("+" + (formats.size() - MAX_VISIBLE_ICONS));
-                extra.getStyleClass().add("extra-platforms-counter");
-                nodes.add(extra);
-            }
+        if (recordOpt.isEmpty()) {
+            return nodes;
+        }
+        ReviewRecord record = recordOpt.get();
+        WhereToSee where = record.whereToSee();
+        if (where != null && where.getWhereToSee() != null && !where.getWhereToSee().isBlank()) {
+            namesOut.add(where.getWhereToSee());
+            nodes.add(PlatformBadge.createIcon(where.getWhereToSee(), where.getImage(), 20));
+            return nodes;
+        }
+        GamePlatform platform = record.gamePlatform();
+        if (platform != null && platform.getGameplatform() != null && !platform.getGameplatform().isBlank()) {
+            namesOut.add(platform.getGameplatform());
+            nodes.add(PlatformBadge.createIcon(platform.getGameplatform(), platform.getImage(), 20));
+            return nodes;
+        }
+        BookFormat format = record.bookFormat();
+        if (format != null) {
+            namesOut.add(Formats.formatBookFormat(format));
+            nodes.add(PlatformBadge.createBookFormatIcon(format, 20));
         }
         return nodes;
     }
@@ -295,6 +272,7 @@ public class ArtworkCard extends Button {
             boolean pendingOnly,
             String dateText,
             List<String> badgeNames,
+            String partLabel,
             List<String> franchiseNames,
             List<String> categoryNames) {
         StringBuilder sb = new StringBuilder();
@@ -316,9 +294,12 @@ public class ArtworkCard extends Button {
             String label = switch (artwork.getType()) {
                 case VIDEOGAME -> "jugado en ";
                 case BOOK -> "formato ";
-                default -> "disponible en ";
+                default -> "visto en ";
             };
             sb.append(", ").append(label).append(String.join(", ", badgeNames));
+        }
+        if (partLabel != null && !partLabel.isBlank()) {
+            sb.append(", ").append(partLabel);
         }
         if (!franchiseNames.isEmpty()) {
             sb.append(", franquicia ").append(String.join(", ", franchiseNames));

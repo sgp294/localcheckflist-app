@@ -2,11 +2,9 @@ package com.checkflist.model;
 
 import java.util.List;
 
-/** Represents a video game, its estimated playtime, and its platforms. */
+/** Represents a video game and its estimated playtime (in hours). */
 public class Videogame extends Artwork {
-    Float duration;
-    
-    List<GamePlatform> platform;
+    private Float duration;
 
     /**
      * Creates a video game with its general and specific data.
@@ -16,14 +14,17 @@ public class Videogame extends Artwork {
      * @param image the image path or reference
      * @param categories the associated categories
      * @param franchises the associated franchises
-     * @param duration the estimated playtime
-     * @param platform the platforms on which it is available
+     * @param duration the estimated playtime (in hours)
      */
-    public Videogame(Integer artworkId, String title, String image, List<Category> categories,
-            List<Franchise> franchises, Float duration, List<GamePlatform> platform) {
+    public Videogame(
+            Integer artworkId,
+            String title,
+            String image,
+            List<Category> categories,
+            List<Franchise> franchises,
+            Float duration) {
         super(artworkId, title, image, categories, franchises);
         this.duration = duration;
-        this.platform = platform;
     }
 
     /** {@inheritDoc} */
@@ -32,23 +33,13 @@ public class Videogame extends Artwork {
         return ArtworkType.VIDEOGAME;
     }
 
-    /** @return the estimated playtime */
+    /** @return the estimated playtime in hours */
     public Float getDuration() {
         return duration;
     }
 
-    /** @param duration the new estimated playtime */
+    /** @param duration the new estimated playtime in hours */
     public void setDuration(Float duration) {
         this.duration = duration;
-    }
-
-    /** @return the platforms on which the game is available */
-    public List<GamePlatform> getPlatform() {
-        return platform;
-    }
-
-    /** @param platform the new available platforms */
-    public void setPlatform(List<GamePlatform> platform) {
-        this.platform = platform;
     }
 }

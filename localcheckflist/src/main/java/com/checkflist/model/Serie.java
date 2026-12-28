@@ -3,7 +3,7 @@ package com.checkflist.model;
 import java.util.List;
 
 /** Represents an audiovisual series with its seasons and episodes. */
-public class Serie extends AudioVisual{
+public class Serie extends AudioVisual {
 
     private Integer numSeason;
     private Integer numEpisodes;
@@ -16,15 +16,20 @@ public class Serie extends AudioVisual{
      * @param image the image path or reference
      * @param categories the associated categories
      * @param franchises the associated franchises
-     * @param duration the series duration
-     * @param whereToSee places or services where it can be watched
+     * @param duration the series episode duration (in minutes)
      * @param numSeason the number of seasons
      * @param numEpisodes the number of episodes
      */
-    public Serie(Integer artworkId, String title, String image, List<Category> categories, List<Franchise> franchises,
-            Float duration, List<WhereToSee> whereToSee, Integer numSeason, Integer numEpisodes) {
-        super(artworkId, title, image, categories, franchises, duration, whereToSee);
-        
+    public Serie(
+            Integer artworkId,
+            String title,
+            String image,
+            List<Category> categories,
+            List<Franchise> franchises,
+            Float duration,
+            Integer numSeason,
+            Integer numEpisodes) {
+        super(artworkId, title, image, categories, franchises, duration);
         this.numSeason = numSeason;
         this.numEpisodes = numEpisodes;
     }

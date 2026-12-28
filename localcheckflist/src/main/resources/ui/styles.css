@@ -19,6 +19,7 @@
     -fx-accent-text-color: #18191c;
     -fx-accent-link-color: #8c6700;
     -fx-stars-color: #c79200;
+    -fx-part-tag-color: #7c3aed;
     -fx-danger-color: #b83832;
     -fx-danger-hover-color: #992c27;
     -fx-danger-text-color: #ffffff;
@@ -58,6 +59,7 @@
     -fx-accent-text-color: #141619;
     -fx-accent-link-color: #e5b324;
     -fx-stars-color: #f0be35;
+    -fx-part-tag-color: #a78bfa;
     -fx-danger-color: #e2746e;
     -fx-danger-hover-color: #ec8d88;
     -fx-danger-text-color: #141619;
@@ -1034,6 +1036,17 @@
     -fx-background-radius: 4;
 }
 
+.part-tag-chip {
+    -fx-font-size: 12px;
+    -fx-text-fill: -fx-part-tag-color;
+    -fx-background-color: -fx-surface-color;
+    -fx-border-color: -fx-part-tag-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-padding: 2 7 2 7;
+}
+
 .button.selected-chip {
     -fx-background-color: -fx-surface-subtle-color;
     -fx-border-color: -fx-border-line-color;
@@ -1063,10 +1076,6 @@
 .platform-chip-text {
     -fx-font-size: 12px;
     -fx-text-fill: -fx-text-color;
-}
-
-.button.platform-chip-selected {
-    -fx-padding: 3 8 3 4;
 }
 
 .extra-platforms-counter {
@@ -1432,23 +1441,6 @@
     -fx-border-color: -fx-accent-color;
     -fx-border-width: 2;
     -fx-border-insets: -2;
-}
-
-.button.platform-icon-button {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-border-width: 1;
-    -fx-border-radius: 5;
-    -fx-padding: 1;
-    -fx-cursor: hand;
-}
-
-.button.platform-icon-button:hover,
-.button.platform-icon-button:focused {
-    -fx-background-color: transparent;
-    -fx-border-color: -fx-accent-color;
-    -fx-border-width: 1;
-    -fx-border-insets: 0;
 }
 
 .toggle-button.header-settings-button:focused {

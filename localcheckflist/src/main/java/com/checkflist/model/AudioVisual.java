@@ -3,12 +3,10 @@ package com.checkflist.model;
 import java.util.List;
 
 /**
- * Base class for audiovisual works, which have a duration and places where they
- * can be watched.
+ * Base class for audiovisual works, which have a duration.
  */
 public abstract class AudioVisual extends Artwork {
     private Float duration;
-    private List<WhereToSee> whereToSee;
 
     /**
      * Creates an audiovisual work with its common and audiovisual data.
@@ -18,13 +16,17 @@ public abstract class AudioVisual extends Artwork {
      * @param image the image path or reference
      * @param categories the associated categories
      * @param franchises the associated franchises
-     * @param duration the duration of the work
-     * @param whereToSee places or services where it can be watched
+     * @param duration the duration of the work (in minutes)
      */
-    public AudioVisual(Integer artworkId, String title, String image, List<Category> categories, List<Franchise> franchises, Float duration, List<WhereToSee> whereToSee) {
+    public AudioVisual(
+            Integer artworkId,
+            String title,
+            String image,
+            List<Category> categories,
+            List<Franchise> franchises,
+            Float duration) {
         super(artworkId, title, image, categories, franchises);
         this.duration = duration;
-        this.whereToSee = whereToSee;
     }
 
     /** @return the duration of the work */
@@ -35,15 +37,5 @@ public abstract class AudioVisual extends Artwork {
     /** @param duration the new duration of the work */
     public void setDuration(Float duration) {
         this.duration = duration;
-    }
-
-    /** @return places or services where the work can be watched */
-    public List<WhereToSee> getWhereToSee() {
-        return whereToSee;
-    }
-
-    /** @param whereToSee the new places or services where the work can be watched */
-    public void setWhereToSee(List<WhereToSee> whereToSee) {
-        this.whereToSee = whereToSee;
     }
 }

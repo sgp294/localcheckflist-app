@@ -6,12 +6,17 @@ import java.util.Optional;
 
 import com.checkflist.db.ArtworkDAO;
 import com.checkflist.db.ReviewDAO;
+import com.checkflist.model.Artwork;
+import com.checkflist.model.ArtworkType;
+import com.checkflist.model.BookFormat;
+import com.checkflist.model.GamePlatform;
 import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
+import com.checkflist.model.WhereToSee;
 
 /**
- * SQLite-backed service for managing multiple consumption records per artwork
- * and derived metrics.
+ * SQLite-backed service for managing multiple consumption records per artwork,
+ * state/type sanitization rules, and derived metrics.
  */
 public class ReviewService {
 
@@ -23,8 +28,11 @@ public class ReviewService {
     }
 
     /**
-     * Lists all records for an artwork ordered newest to oldest by creation
-     * order.
+     * Lists all records for an artwork ordered by:
+     * 1) active records ({@code PENDING}/{@code WATCHING}) first,
+     * 2) most recent {@code endDate},
+     * 3) most recent {@code beginDate},
+     * 4) {@code review_id DESC} as tie-breaker.
      */
     public List<ReviewRecord> listByArtwork(int artworkId) {
         return query(
@@ -33,7 +41,8 @@ public class ReviewService {
     }
 
     /**
-     * Creates a new record for the specified artwork.
+     * Creates a new record for the specified artwork, sanitizing fields
+     * according to the artwork type and record state.
      */
     public ReviewRecord create(
             int artworkId,
@@ -41,25 +50,35 @@ public class ReviewService {
             String beginDate,
             String endDate,
             Integer rating,
-            String review) {
-        ensureArtworkExists(artworkId);
+            String review,
+            String partLabel,
+            WhereToSee whereToSee,
+            GamePlatform gamePlatform,
+            BookFormat bookFormat) {
+        Artwork artwork = requireArtwork(artworkId);
         if (isCurrentlyPending(artworkId)) {
             throw new IllegalStateException("This artwork already has a pending or in-progress record.");
         }
-        ReviewRecord draft = new ReviewRecord(
+        ReviewRecord draft = buildSanitizedRecord(
                 0,
                 artworkId,
+                artwork.getType(),
                 state,
                 beginDate,
                 endDate,
                 rating,
-                review == null ? "" : review,
+                review,
+                partLabel,
+                whereToSee,
+                gamePlatform,
+                bookFormat,
                 0);
         return query(() -> reviewDAO.insert(draft), "Could not create consumption record.");
     }
 
     /**
-     * Updates an existing record while preserving its creation order.
+     * Updates an existing record while preserving its creation order,
+     * enforcing active-record uniqueness and sanitizing fields by type/state.
      */
     public ReviewRecord update(
             int recordId,
@@ -67,16 +86,46 @@ public class ReviewService {
             String beginDate,
             String endDate,
             Integer rating,
-            String review) {
+            String review,
+            String partLabel,
+            WhereToSee whereToSee,
+            GamePlatform gamePlatform,
+            BookFormat bookFormat) {
         ReviewRecord existing = query(
                 () -> reviewDAO.findById(recordId),
                 "Could not load consumption record with id " + recordId + ".");
         if (existing == null) {
             throw new IllegalArgumentException("Record not found with id " + recordId);
         }
-        ReviewRecord updated = existing.withDetails(state, beginDate, endDate, rating, review);
+
+        Artwork artwork = requireArtwork(existing.artworkId());
+        boolean movingToActive = state == ReviewState.PENDING || state == ReviewState.WATCHING;
+        if (movingToActive) {
+            Optional<ReviewRecord> active = getActivePendingRecord(existing.artworkId());
+            if (active.isPresent() && active.get().id() != recordId) {
+                throw new IllegalStateException(
+                        "This artwork already has another pending or in-progress record.");
+            }
+        }
+
+        ReviewRecord updated = buildSanitizedRecord(
+                existing.id(),
+                existing.artworkId(),
+                artwork.getType(),
+                state,
+                beginDate,
+                endDate,
+                rating,
+                review,
+                partLabel,
+                whereToSee,
+                gamePlatform,
+                bookFormat,
+                existing.creationOrder());
         query(() -> reviewDAO.update(updated), "Could not update consumption record.");
-        return updated;
+        return query(
+                () -> reviewDAO.findById(recordId),
+                "Could not reload updated consumption record.");
     }
 
     /** Deletes a single record. */
@@ -84,19 +133,20 @@ public class ReviewService {
         query(() -> reviewDAO.delete(recordId), "Could not delete consumption record.");
     }
 
-    /** Returns the most recently created record for the artwork, if any. */
+    /** Returns the first record in the artwork's ordered history, if any. */
     public Optional<ReviewRecord> getLatestRecord(int artworkId) {
         List<ReviewRecord> records = listByArtwork(artworkId);
         return records.isEmpty() ? Optional.empty() : Optional.of(records.getFirst());
     }
 
     /**
-     * Returns the latest record for the artwork only if its current state is
-     * {@code PENDING} or {@code WATCHING}.
+     * Returns the active record for the artwork whose state is
+     * {@code PENDING} or {@code WATCHING}, if any.
      */
     public Optional<ReviewRecord> getActivePendingRecord(int artworkId) {
-        return getLatestRecord(artworkId)
-                .filter(r -> r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING);
+        return listByArtwork(artworkId).stream()
+                .filter(r -> r.state() == ReviewState.PENDING || r.state() == ReviewState.WATCHING)
+                .findFirst();
     }
 
     /** Indicates whether the artwork currently has a pending or in-progress record. */
@@ -111,13 +161,69 @@ public class ReviewService {
                 .count();
     }
 
-    private void ensureArtworkExists(int artworkId) {
-        boolean exists = query(
-                () -> artworkDAO.findById(artworkId) != null,
+    private ReviewRecord buildSanitizedRecord(
+            int id,
+            int artworkId,
+            ArtworkType type,
+            ReviewState state,
+            String beginDate,
+            String endDate,
+            Integer rating,
+            String review,
+            String partLabel,
+            WhereToSee whereToSee,
+            GamePlatform gamePlatform,
+            BookFormat bookFormat,
+            long creationOrder) {
+        String cleanEndDate = endDate;
+        Integer cleanRating = rating;
+        String cleanReview = review;
+
+        if (state == ReviewState.PENDING) {
+            cleanEndDate = "";
+            cleanRating = null;
+            cleanReview = "";
+        } else if (state == ReviewState.WATCHING) {
+            cleanEndDate = "";
+            cleanRating = null;
+        }
+
+        String cleanPartLabel = (type == ArtworkType.SERIE || type == ArtworkType.VIDEOGAME)
+                ? partLabel
+                : null;
+        WhereToSee cleanWhere = (type == ArtworkType.FILM || type == ArtworkType.SERIE)
+                ? whereToSee
+                : null;
+        GamePlatform cleanGamePlatform = (type == ArtworkType.VIDEOGAME)
+                ? gamePlatform
+                : null;
+        BookFormat cleanBookFormat = (type == ArtworkType.BOOK)
+                ? bookFormat
+                : null;
+
+        return new ReviewRecord(
+                id,
+                artworkId,
+                state,
+                beginDate,
+                cleanEndDate,
+                cleanRating,
+                cleanReview,
+                cleanPartLabel,
+                cleanWhere,
+                cleanGamePlatform,
+                cleanBookFormat,
+                creationOrder);
+    }
+
+    private Artwork requireArtwork(int artworkId) {
+        Artwork artwork = query(
+                () -> artworkDAO.findById(artworkId),
                 "Could not verify artwork " + artworkId + ".");
-        if (!exists) {
+        if (artwork == null) {
             throw new IllegalArgumentException("Artwork not found with id " + artworkId);
         }
+        return artwork;
     }
 
     @FunctionalInterface

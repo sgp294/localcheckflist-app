@@ -22,7 +22,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.Book;
-import com.checkflist.model.BookFormat;
 import com.checkflist.model.Category;
 import com.checkflist.model.Film;
 import com.checkflist.model.Franchise;
@@ -68,8 +67,7 @@ class ArtworkDAOTest {
                 "/covers/dune2.jpg",
                 List.of(new Category(0, "Sci-Fi"), new Category(0, "Adventure")),
                 List.of(new Franchise(0, "Dune")),
-                166f,
-                List.of(new WhereToSee(0, "Max", "/covers/platforms/max.png")));
+                166f);
 
         Artwork inserted = artworkDAO.insert(film);
         assertNotNull(inserted.getArtworkId());
@@ -80,7 +78,6 @@ class ArtworkDAOTest {
         assertEquals(166f, loaded.getDuration());
         assertEquals(2, loaded.getCategories().size());
         assertEquals(1, loaded.getFranchises().size());
-        assertEquals(1, loaded.getWhereToSee().size());
 
         int originalCategoryCount = categoryDAO.findAll().size();
         loaded.setTitle("Dune 2");
@@ -88,7 +85,6 @@ class ArtworkDAOTest {
         loaded.setImage("/covers/dune2-new.jpg");
         loaded.setCategories(List.of(new Category(0, "sci-fi")));
         loaded.setFranchises(List.of());
-        loaded.setWhereToSee(List.of(new WhereToSee(0, "Netflix")));
 
         assertTrue(artworkDAO.update(loaded));
 
@@ -100,7 +96,6 @@ class ArtworkDAOTest {
         assertEquals("Sci-Fi", updated.getCategories().getFirst().getCategory());
         assertEquals(originalCategoryCount, categoryDAO.findAll().size());
         assertTrue(updated.getFranchises().isEmpty());
-        assertEquals(List.of("Netflix"), updated.getWhereToSee().stream().map(WhereToSee::getWhereToSee).toList());
 
         assertTrue(artworkDAO.delete(updated.getArtworkId()));
         assertNull(artworkDAO.findById(updated.getArtworkId()));
@@ -115,7 +110,6 @@ class ArtworkDAOTest {
                 List.of(new Category(0, "Drama")),
                 List.of(new Franchise(0, "Star Wars")),
                 48f,
-                List.of(new WhereToSee(0, "Disney+")),
                 2,
                 24);
 
@@ -135,32 +129,28 @@ class ArtworkDAOTest {
     }
 
     @Test
-    void crudVideogameWithGamePlatforms() throws SQLException {
+    void crudVideogameWithDurationInHours() throws SQLException {
         Videogame game = new Videogame(
                 null,
                 "Hollow Knight",
                 "/covers/hk.jpg",
                 List.of(new Category(0, "Metroidvania")),
                 List.of(),
-                2400f,
-                List.of(new GamePlatform(0, "Nintendo Switch", "/covers/platforms/switch.png")));
+                40.5f);
 
         Artwork inserted = artworkDAO.insert(game);
         Videogame loaded = assertInstanceOf(Videogame.class, artworkDAO.findById(inserted.getArtworkId()));
-        assertEquals(2400f, loaded.getDuration());
-        assertEquals(1, loaded.getPlatform().size());
-        assertEquals("Nintendo Switch", loaded.getPlatform().getFirst().getGameplatform());
-        assertEquals("/covers/platforms/switch.png", loaded.getPlatform().getFirst().getImage());
+        assertEquals(40.5f, loaded.getDuration());
 
-        loaded.setPlatform(List.of(new GamePlatform(0, "PC"), new GamePlatform(0, "Steam Deck")));
+        loaded.setDuration(55f);
         assertTrue(artworkDAO.update(loaded));
 
         Videogame updated = assertInstanceOf(Videogame.class, artworkDAO.findById(inserted.getArtworkId()));
-        assertEquals(2, updated.getPlatform().size());
+        assertEquals(55f, updated.getDuration());
     }
 
     @Test
-    void crudBookWithFormats() throws SQLException {
+    void crudBook() throws SQLException {
         Book book = new Book(
                 null,
                 "Dune",
@@ -168,28 +158,26 @@ class ArtworkDAOTest {
                 List.of(new Category(0, "Sci-Fi")),
                 List.of(new Franchise(0, "Dune")),
                 704,
-                48,
-                List.of(BookFormat.PAPER, BookFormat.DIGITAL));
+                48);
 
         Artwork inserted = artworkDAO.insert(book);
         Book loaded = assertInstanceOf(Book.class, artworkDAO.findById(inserted.getArtworkId()));
         assertEquals(704, loaded.getNumPages());
         assertEquals(48, loaded.getNumChapters());
-        assertEquals(List.of(BookFormat.DIGITAL, BookFormat.PAPER), loaded.getFormats());
 
-        loaded.setFormats(List.of(BookFormat.AUDIOBOOK));
+        loaded.setNumPages(712);
         assertTrue(artworkDAO.update(loaded));
 
         Book updated = assertInstanceOf(Book.class, artworkDAO.findById(inserted.getArtworkId()));
-        assertEquals(List.of(BookFormat.AUDIOBOOK), updated.getFormats());
+        assertEquals(712, updated.getNumPages());
     }
 
     @Test
     void findAllReturnsAllTypesOrderedByTitle() throws SQLException {
-        artworkDAO.insert(new Videogame(null, "Zelda", null, List.of(), List.of(), null, List.of()));
-        artworkDAO.insert(new Book(null, "Dune", null, List.of(), List.of(), 704, null, List.of()));
-        artworkDAO.insert(new Serie(null, "Andor", null, List.of(), List.of(), null, List.of(), 2, 24));
-        artworkDAO.insert(new Film(null, "Memento", null, List.of(), List.of(), 113f, List.of()));
+        artworkDAO.insert(new Videogame(null, "Zelda", null, List.of(), List.of(), null));
+        artworkDAO.insert(new Book(null, "Dune", null, List.of(), List.of(), 704, null));
+        artworkDAO.insert(new Serie(null, "Andor", null, List.of(), List.of(), null, 2, 24));
+        artworkDAO.insert(new Film(null, "Memento", null, List.of(), List.of(), 113f));
 
         List<Artwork> all = artworkDAO.findAll();
         assertEquals(List.of("Andor", "Dune", "Memento", "Zelda"),
@@ -205,18 +193,21 @@ class ArtworkDAOTest {
                 null,
                 List.of(new Category(0, "Animation")),
                 List.of(new Franchise(0, "Ghibli")),
-                125f,
-                List.of(new WhereToSee(0, "Netflix"))));
+                125f));
         int id = inserted.getArtworkId();
 
-        reviewDAO.insert(new ReviewRecord(0, id, ReviewState.DONE, "", "2020", 9, "", 0));
-        reviewDAO.insert(new ReviewRecord(0, id, ReviewState.DONE, "", "2024-03-18", 10, "Great", 0));
+        ReviewRecord r1 = reviewDAO.insert(new ReviewRecord(
+                0, id, ReviewState.DONE, "", "2020", 9, "", null,
+                new WhereToSee(0, "Netflix"), null, null, 0));
+        reviewDAO.insert(new ReviewRecord(
+                0, id, ReviewState.DONE, "", "2024-03-18", 10, "Great", null,
+                null, null, null, 0));
 
         assertTrue(artworkDAO.delete(id));
         assertTrue(reviewDAO.findAllByArtworkId(id).isEmpty());
-        assertEquals(0, countJoinRows("artwork_category", id));
-        assertEquals(0, countJoinRows("artwork_franchise", id));
-        assertEquals(0, countJoinRows("artwork_whereToSee", id));
+        assertEquals(0, countArtworkJoinRows("artwork_category", id));
+        assertEquals(0, countArtworkJoinRows("artwork_franchise", id));
+        assertEquals(0, countReviewJoinRows("review_whereToSee", r1.id()));
         assertNotNull(categoryDAO.findByName("Animation"));
         assertNotNull(franchiseDAO.findByName("Ghibli"));
         assertNotNull(whereToSeeDAO.findByName("Netflix"));
@@ -229,7 +220,7 @@ class ArtworkDAOTest {
         assertFalse(artworkDAO.isImageReferenced("/covers/missing.jpg"));
 
         Artwork artwork = artworkDAO.insert(new Film(
-                null, "Blade Runner", "/covers/br.jpg", List.of(), List.of(), null, List.of()));
+                null, "Blade Runner", "/covers/br.jpg", List.of(), List.of(), null));
         GamePlatform platform = gamePlatformDAO.insert("Steam", "/covers/platforms/steam.png");
         WhereToSee service = whereToSeeDAO.insert("Filmin", "/covers/platforms/filmin.png");
 
@@ -253,16 +244,28 @@ class ArtworkDAOTest {
     void rejectsInvalidArtworkInputs() {
         assertThrows(IllegalArgumentException.class, () -> artworkDAO.insert(null));
         assertThrows(IllegalArgumentException.class, () -> artworkDAO.insert(
-                new Film(null, "   ", null, List.of(), List.of(), null, List.of())));
+                new Film(null, "   ", null, List.of(), List.of(), null)));
         assertThrows(IllegalArgumentException.class, () -> artworkDAO.update(
-                new Film(null, "No ID", null, List.of(), List.of(), null, List.of())));
+                new Film(null, "No ID", null, List.of(), List.of(), null)));
     }
 
-    private int countJoinRows(String table, int artworkId) throws SQLException {
+    private int countArtworkJoinRows(String table, int artworkId) throws SQLException {
         try (Connection conn = Database.getConnection();
              PreparedStatement ps = conn.prepareStatement(
                      "SELECT COUNT(*) FROM " + table + " WHERE artwork_id = ?")) {
             ps.setInt(1, artworkId);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countReviewJoinRows(String table, int reviewId) throws SQLException {
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(
+                     "SELECT COUNT(*) FROM " + table + " WHERE review_id = ?")) {
+            ps.setInt(1, reviewId);
             try (ResultSet rs = ps.executeQuery()) {
                 assertTrue(rs.next());
                 return rs.getInt(1);

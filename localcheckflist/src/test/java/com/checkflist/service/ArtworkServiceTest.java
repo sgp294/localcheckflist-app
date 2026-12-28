@@ -56,35 +56,40 @@ class ArtworkServiceTest {
     }
 
     @Test
-    void listEntriesFiltersByTypeSearchCategoryFranchisePlatformYearAndMonth() {
+    void listEntriesFiltersByTypeSearchCategoryFranchiseReviewOriginYearAndMonth() {
         Artwork film = artworkService.save(new Film(
                 null, "Dune: Parte dos", null,
                 artworkService.resolveCategories("Ciencia ficción, Aventura"),
                 artworkService.resolveFranchises("Dune"),
-                166f, artworkService.resolveWhereToSee("Max")));
-        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2024-03-18", 9, "");
-        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2025-01", 10, "");
+                166f));
+        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2024-03-18", 9, "", null,
+                new WhereToSee(0, "Max"), null, null);
+        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2025-01", 10, "", null,
+                new WhereToSee(0, "Netflix"), null, null);
 
         Artwork serie = artworkService.save(new Serie(
                 null, "Andor", null,
                 artworkService.resolveCategories("Ciencia ficción"),
                 artworkService.resolveFranchises("Star Wars"),
-                48f, artworkService.resolveWhereToSee("Disney+"), 2, 24));
-        reviewService.create(serie.getArtworkId(), ReviewState.WATCHING, "2026-10-01", "", null, "");
+                48f, 2, 24));
+        reviewService.create(serie.getArtworkId(), ReviewState.WATCHING, "2026-10-01", "", null, "", "T1",
+                new WhereToSee(0, "Disney+"), null, null);
 
         Artwork game = artworkService.save(new Videogame(
                 null, "Hollow Knight", null,
                 artworkService.resolveCategories("Acción"),
                 artworkService.resolveFranchises("Hollow Knight"),
-                2400f, artworkService.resolveGamePlatforms("Nintendo Switch")));
-        reviewService.create(game.getArtworkId(), ReviewState.PENDING, "", "", null, "");
+                40f));
+        reviewService.create(game.getArtworkId(), ReviewState.PENDING, "", "", null, "", "Juego base",
+                null, new GamePlatform(0, "Nintendo Switch"), null);
 
         Artwork book = artworkService.save(new Book(
                 null, "Dune", null,
                 artworkService.resolveCategories("Ciencia ficción"),
                 artworkService.resolveFranchises("Dune"),
-                704, 48, List.of(BookFormat.PAPER)));
-        reviewService.create(book.getArtworkId(), ReviewState.DONE, "", "2021", 9, "");
+                704, 48));
+        reviewService.create(book.getArtworkId(), ReviewState.DONE, "", "2021", 9, "", null,
+                null, null, BookFormat.PAPER);
 
         // History returns each DONE record as its own entry.
         assertEquals(3, artworkService.listEntries(
@@ -103,13 +108,22 @@ class ArtworkServiceTest {
         assertEquals(3, artworkService.listEntries(
                 null, null, "ciencia ficción", "dune", null, null, null, false, true).size());
 
-        // Platform filter includes matching WhereToSee/GamePlatform and excludes Book.
-        assertEquals(2, artworkService.listEntries(
+        // Origin filter evaluates each individual review record.
+        assertEquals(1, artworkService.listEntries(
                 null, null, null, null, "max", null, null, false, true).size());
         assertEquals(1, artworkService.listEntries(
+                null, null, null, null, "netflix", null, null, false, true).size());
+        assertEquals(1, artworkService.listEntries(
                 null, null, null, null, "nintendo switch", null, null, true, true).size());
+        assertEquals(1, artworkService.listEntries(
+                ArtworkType.BOOK, null, null, null, "Físico", null, null, false, true).size());
         assertTrue(artworkService.listEntries(
                 ArtworkType.BOOK, null, null, null, "Max", null, null, false, true).isEmpty());
+
+        // listPlatforms reads from records.
+        assertEquals(List.of("Disney+", "Max", "Netflix", "Nintendo Switch"), artworkService.listPlatforms(null));
+        assertEquals(List.of("Max", "Netflix"), artworkService.listPlatforms(ArtworkType.FILM));
+        assertEquals(List.of("Nintendo Switch"), artworkService.listPlatforms(ArtworkType.VIDEOGAME));
 
         // Filter by year and month.
         assertEquals(1, artworkService.listEntries(
@@ -126,15 +140,15 @@ class ArtworkServiceTest {
 
     @Test
     void listEntriesSortsChronologicallyNewestFirstAndOldestFirst() {
-        Artwork a = artworkService.save(new Film(null, "Film A", null, List.of(), List.of(), null, List.of()));
-        Artwork b = artworkService.save(new Film(null, "Film B", null, List.of(), List.of(), null, List.of()));
-        Artwork c = artworkService.save(new Film(null, "Film C", null, List.of(), List.of(), null, List.of()));
-        Artwork d = artworkService.save(new Film(null, "Film D", null, List.of(), List.of(), null, List.of()));
+        Artwork a = artworkService.save(new Film(null, "Film A", null, List.of(), List.of(), null));
+        Artwork b = artworkService.save(new Film(null, "Film B", null, List.of(), List.of(), null));
+        Artwork c = artworkService.save(new Film(null, "Film C", null, List.of(), List.of(), null));
+        Artwork d = artworkService.save(new Film(null, "Film D", null, List.of(), List.of(), null));
 
-        reviewService.create(a.getArtworkId(), ReviewState.DONE, "", "2024-03-18", null, "");
-        reviewService.create(b.getArtworkId(), ReviewState.DONE, "", "2024-03", null, "");
-        reviewService.create(c.getArtworkId(), ReviewState.DONE, "", "2021", null, "");
-        reviewService.create(d.getArtworkId(), ReviewState.DONE, "", "", null, "");
+        reviewService.create(a.getArtworkId(), ReviewState.DONE, "", "2024-03-18", null, "", null, null, null, null);
+        reviewService.create(b.getArtworkId(), ReviewState.DONE, "", "2024-03", null, "", null, null, null, null);
+        reviewService.create(c.getArtworkId(), ReviewState.DONE, "", "2021", null, "", null, null, null, null);
+        reviewService.create(d.getArtworkId(), ReviewState.DONE, "", "", null, "", null, null, null, null);
 
         List<String> newest = artworkService.listEntries(
                 null, null, null, null, null, null, null, false, true)
@@ -149,16 +163,16 @@ class ArtworkServiceTest {
 
     @Test
     void listAllUsesSpanishCollationAndListYearsReturnsNewestFirst() {
-        Artwork arbol = artworkService.save(new Film(null, "Árbol", null, List.of(), List.of(), null, List.of()));
-        artworkService.save(new Film(null, "Duna", null, List.of(), List.of(), null, List.of()));
-        artworkService.save(new Film(null, "Barco", null, List.of(), List.of(), null, List.of()));
-        Artwork epica = artworkService.save(new Book(null, "Épica", null, List.of(), List.of(), 200, null, List.of()));
+        Artwork arbol = artworkService.save(new Film(null, "Árbol", null, List.of(), List.of(), null));
+        artworkService.save(new Film(null, "Duna", null, List.of(), List.of(), null));
+        artworkService.save(new Film(null, "Barco", null, List.of(), List.of(), null));
+        Artwork epica = artworkService.save(new Book(null, "Épica", null, List.of(), List.of(), 200, null));
 
         assertEquals(List.of("Árbol", "Barco", "Duna", "Épica"),
                 artworkService.listAll().stream().map(Artwork::getTitle).toList());
 
-        reviewService.create(arbol.getArtworkId(), ReviewState.DONE, "2019", "2024-05-01", null, "");
-        reviewService.create(epica.getArtworkId(), ReviewState.DONE, "", "2022", null, "");
+        reviewService.create(arbol.getArtworkId(), ReviewState.DONE, "2019", "2024-05-01", null, "", null, null, null, null);
+        reviewService.create(epica.getArtworkId(), ReviewState.DONE, "", "2022", null, "", null, null, null, null);
 
         assertEquals(List.of(2024, 2022, 2019), artworkService.listYears(null));
         assertEquals(List.of(2024, 2019), artworkService.listYears(ArtworkType.FILM));
@@ -174,8 +188,7 @@ class ArtworkServiceTest {
                 null, "Heat", null,
                 List.of(artworkService.addCategory("Thriller")),
                 List.of(artworkService.addFranchise("Crime")),
-                170f,
-                artworkService.resolveWhereToSee("Netflix")));
+                170f));
 
         assertEquals(artworkService.addCategory("thriller").getCategoryId(),
                 artworkService.addCategory("Thriller").getCategoryId());
@@ -240,11 +253,11 @@ class ArtworkServiceTest {
 
         try {
             Artwork film1 = artworkService.save(new Film(
-                    null, "Film 1", managed1.toString(), List.of(), List.of(), null, List.of()));
+                    null, "Film 1", managed1.toString(), List.of(), List.of(), null));
             Artwork film2 = artworkService.save(new Film(
-                    null, "Film 2", managed1.toString(), List.of(), List.of(), null, List.of()));
+                    null, "Film 2", managed1.toString(), List.of(), List.of(), null));
             Artwork film3 = artworkService.save(new Film(
-                    null, "Film 3", external.toString(), List.of(), List.of(), null, List.of()));
+                    null, "Film 3", external.toString(), List.of(), List.of(), null));
 
             // Shared image must stay when only one referencing artwork is deleted.
             artworkService.delete(film1.getArtworkId());

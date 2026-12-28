@@ -23,7 +23,6 @@ import org.junit.jupiter.api.io.TempDir;
 import com.checkflist.db.Database;
 import com.checkflist.model.Artwork;
 import com.checkflist.model.Book;
-import com.checkflist.model.BookFormat;
 import com.checkflist.model.Film;
 import com.checkflist.model.ReviewState;
 
@@ -75,9 +74,12 @@ class BackupServiceTest {
                 null, "Dune", cover.toString(),
                 artworkService.resolveCategories("Sci-Fi"),
                 artworkService.resolveFranchises("Dune"),
-                155f, List.of(artworkService.saveWhereToSee("Max", platformIcon.toString()))));
-        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2024-03-18", 9, "Great");
-        reviewService.create(film.getArtworkId(), ReviewState.PENDING, "", "", null, "");
+                155f));
+        var max = artworkService.saveWhereToSee("Max", platformIcon.toString());
+        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2024-03-18", 9, "Great",
+                null, max, null, null);
+        reviewService.create(film.getArtworkId(), ReviewState.PENDING, "2025-01", "", null, "",
+                null, null, null, null);
 
         Path backupZip = tempDir.resolve("backup.zip");
         backupService.exportBackup(backupZip);
@@ -92,7 +94,7 @@ class BackupServiceTest {
         artworkService.delete(film.getArtworkId());
         Files.deleteIfExists(cover);
         Files.deleteIfExists(platformIcon);
-        artworkService.save(new Book(null, "Temporary Book", null, List.of(), List.of(), 300, 10, List.of(BookFormat.PAPER)));
+        artworkService.save(new Book(null, "Temporary Book", null, List.of(), List.of(), 300, 10));
         Path extraCover = coversDir.resolve("extra.jpg");
         Files.writeString(extraCover, "extra");
 
@@ -109,7 +111,7 @@ class BackupServiceTest {
 
     @Test
     void restoreRejectsInvalidArchivesWithoutCorruptingCurrentData(@TempDir Path tempDir) throws IOException {
-        artworkService.save(new Film(null, "Existing Film", null, List.of(), List.of(), 120f, List.of()));
+        artworkService.save(new Film(null, "Existing Film", null, List.of(), List.of(), 120f));
 
         // A: Missing checkflist.db
         Path missingDbZip = tempDir.resolve("missing-db.zip");
@@ -139,10 +141,11 @@ class BackupServiceTest {
                 null, "To Delete", cover.toString(),
                 artworkService.resolveCategories("Drama"),
                 artworkService.resolveFranchises("Saga"),
-                110f,
-                artworkService.resolveWhereToSee("Netflix")));
+                110f));
+        artworkService.saveWhereToSee("Netflix", null);
         artworkService.saveGamePlatform("PC", null);
-        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2024", 8, "Note");
+        reviewService.create(film.getArtworkId(), ReviewState.DONE, "", "2024", 8, "Note",
+                null, null, null, null);
 
         backupService.resetDatabase();
 
@@ -155,7 +158,7 @@ class BackupServiceTest {
         assertTrue(Files.isDirectory(coversDir));
 
         // Database remains usable after reset.
-        Artwork fresh = artworkService.save(new Film(null, "Fresh Film", null, List.of(), List.of(), null, List.of()));
+        Artwork fresh = artworkService.save(new Film(null, "Fresh Film", null, List.of(), List.of(), null));
         assertEquals("Fresh Film", artworkService.findById(fresh.getArtworkId()).orElseThrow().getTitle());
     }
 
@@ -177,11 +180,12 @@ class BackupServiceTest {
                 null, "Blade Runner", cover.toString(),
                 artworkService.resolveCategories("Sci-Fi"),
                 artworkService.resolveFranchises("Blade Runner"),
-                117f, List.of(service)));
+                117f));
         Artwork externalFilm = artworkService.save(new Film(
                 null, "External Cover Film", externalCover.toString(),
-                List.of(), List.of(), 90f, List.of()));
-        reviewService.create(migratedFilm.getArtworkId(), ReviewState.DONE, "", "2024", 10, "Classic");
+                List.of(), List.of(), 90f));
+        reviewService.create(migratedFilm.getArtworkId(), ReviewState.DONE, "", "2024", 10, "Classic",
+                null, service, null, null);
 
         Path newDir = tempDir.resolve("custom-data");
         BackupService dynamicService = new BackupService();
@@ -223,7 +227,7 @@ class BackupServiceTest {
         Files.writeString(unrelated, "keep me");
         Path cover = coversDir.resolve("c.jpg");
         Files.writeString(cover, "img");
-        artworkService.save(new Film(null, "Keep Notes", cover.toString(), List.of(), List.of(), 100f, List.of()));
+        artworkService.save(new Film(null, "Keep Notes", cover.toString(), List.of(), List.of(), 100f));
 
         Path newDir = tempDir.resolve("new-location");
         BackupService dynamicService = new BackupService();
@@ -241,7 +245,7 @@ class BackupServiceTest {
 
     @Test
     void changeDataDirectoryWithoutMigrationKeepsOldDataAndOpensTarget(@TempDir Path tempDir) throws IOException {
-        artworkService.save(new Film(null, "Old Film", null, List.of(), List.of(), 100f, List.of()));
+        artworkService.save(new Film(null, "Old Film", null, List.of(), List.of(), 100f));
 
         Path newDir = tempDir.resolve("fresh-location");
         BackupService dynamicService = new BackupService();
