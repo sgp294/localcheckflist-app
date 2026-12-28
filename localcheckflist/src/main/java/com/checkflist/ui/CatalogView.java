@@ -113,6 +113,7 @@ public class CatalogView extends BorderPane {
     private boolean sectionLoaded;
     private boolean suppressFilterListener;
 
+    private FeatureVisibilityConfig activeFeatures = FeatureVisibilityConfig.allEnabled();
     private Section activeSection = Section.ARTWORKS;
     private String editingItemName;
     private Runnable onBack;
@@ -136,7 +137,34 @@ public class CatalogView extends BorderPane {
         masterDetail.setMinHeight(0);
         setCenter(masterDetail);
 
+        applyFeatureVisibility();
         applySectionChrome(Section.ARTWORKS);
+    }
+
+    /** Shows or hides catalog sections according to Settings → «Funciones». */
+    public void applyFeatureVisibility() {
+        activeFeatures = AppPreferences.getFeatureVisibility();
+        for (Map.Entry<Section, Button> entry : sectionButtons.entrySet()) {
+            boolean visible = isSectionVisible(entry.getKey(), activeFeatures);
+            Button button = entry.getValue();
+            button.setVisible(visible);
+            button.setManaged(visible);
+        }
+        if (!isSectionVisible(activeSection, activeFeatures)) {
+            applySectionChrome(Section.ARTWORKS);
+            if (sectionLoaded) {
+                reloadSectionFromDb();
+            }
+        }
+    }
+
+    private boolean isSectionVisible(Section section, FeatureVisibilityConfig features) {
+        return switch (section) {
+            case ARTWORKS -> true;
+            case CATEGORIES -> features.showCategories();
+            case FRANCHISES -> features.showFranchises();
+            case STREAMING, GAME_PLATFORMS -> features.showReviewPlatform();
+        };
     }
 
     /** Callback invoked when the "← Volver" button is clicked. */
@@ -163,6 +191,7 @@ public class CatalogView extends BorderPane {
     /** Resets transient editing state and refreshes the active catalog section. */
     public void open() {
         cancelPendingWork();
+        applyFeatureVisibility();
         editingItemName = null;
         UiUtils.hideError(statusLabel);
         contentScroll.setVvalue(0);
@@ -382,6 +411,7 @@ public class CatalogView extends BorderPane {
     }
 
     private void renderArtworksList() {
+        activeFeatures = AppPreferences.getFeatureVisibility();
         ArtworkType typeFilter = artworkTypeFilter.getValue();
         String textFilter = UiUtils.normalizeKey(filterField.getText());
         List<Artwork> filtered = cachedArtworks.stream()
@@ -423,7 +453,7 @@ public class CatalogView extends BorderPane {
 
         HBox metaRow = new HBox(6, typeBadge);
         metaRow.setAlignment(Pos.CENTER_LEFT);
-        String details = Formats.formatArtworkDetails(artwork);
+        String details = Formats.formatArtworkDetails(artwork, activeFeatures);
         if (!details.isBlank()) {
             Label detailsLabel = new Label(details);
             detailsLabel.getStyleClass().add("secondary-text");

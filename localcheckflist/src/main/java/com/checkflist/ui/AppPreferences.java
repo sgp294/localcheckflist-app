@@ -4,6 +4,7 @@ import java.nio.file.Path;
 import java.util.prefs.Preferences;
 
 import com.checkflist.model.ArtworkType;
+import com.checkflist.ui.FeatureVisibilityConfig.Feature;
 
 /**
  * Local persistence for UI preferences using standard JDK {@link Preferences}.
@@ -162,6 +163,54 @@ public final class AppPreferences {
         try {
             prefs().putBoolean(KEY_COLLAPSE_PAST_HISTORY_DEFAULT, collapsed);
         } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Returns the persisted visibility configuration for all 13 optional features. */
+    public static FeatureVisibilityConfig getFeatureVisibility() {
+        return new FeatureVisibilityConfig(
+                isFeatureEnabled(Feature.CATEGORIES),
+                isFeatureEnabled(Feature.FRANCHISES),
+                isFeatureEnabled(Feature.FILM_DURATION),
+                isFeatureEnabled(Feature.VIDEOGAME_DURATION),
+                isFeatureEnabled(Feature.SERIE_SEASONS_EPISODES),
+                isFeatureEnabled(Feature.BOOK_PAGES),
+                isFeatureEnabled(Feature.BOOK_CHAPTERS),
+                isFeatureEnabled(Feature.REVIEW_PLATFORM),
+                isFeatureEnabled(Feature.REVIEW_SERIE_SEASONS),
+                isFeatureEnabled(Feature.REVIEW_GAME_DLC),
+                isFeatureEnabled(Feature.REVIEW_RATING),
+                isFeatureEnabled(Feature.REVIEW_NOTES),
+                isFeatureEnabled(Feature.REVIEW_DATES));
+    }
+
+    /** Returns whether the given optional feature is enabled (defaults to {@code true}). */
+    public static boolean isFeatureEnabled(Feature feature) {
+        if (feature == null) {
+            return true;
+        }
+        try {
+            return prefs().getBoolean(feature.prefKey(), true);
+        } catch (RuntimeException ex) {
+            return true;
+        }
+    }
+
+    /** Persists whether the given optional feature is visible in the UI. */
+    public static void setFeatureEnabled(Feature feature, boolean enabled) {
+        if (feature == null) {
+            return;
+        }
+        try {
+            prefs().putBoolean(feature.prefKey(), enabled);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Re-enables all 13 optional features. */
+    public static void resetFeatureVisibility() {
+        for (Feature feature : Feature.values()) {
+            setFeatureEnabled(feature, true);
         }
     }
 

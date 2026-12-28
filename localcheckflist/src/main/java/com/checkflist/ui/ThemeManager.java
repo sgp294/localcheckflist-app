@@ -32,27 +32,32 @@ public final class ThemeManager {
     }
 
     /** Primary editable colors for a theme mode (light or dark). */
-    public record PaletteColors(String accent, String background, String surface, String stars) {
+    public record PaletteColors(
+            String accent,
+            String background,
+            String surface,
+            String stars,
+            String partTag) {
     }
 
     /** Built-in quick color presets with light and dark variants. */
     public enum ColorPreset {
         YELLOW(
                 "Amarillo",
-                new PaletteColors("#e5b324", "#f1f1f3", "#ffffff", "#c79200"),
-                new PaletteColors("#e5b324", "#141619", "#1d2025", "#f0be35")),
+                new PaletteColors("#e5b324", "#f1f1f3", "#ffffff", "#c79200", "#7c3aed"),
+                new PaletteColors("#e5b324", "#141619", "#1d2025", "#f0be35", "#a78bfa")),
         BLUE(
                 "Azul",
-                new PaletteColors("#245ec7", "#e8eef7", "#ffffff", "#b9791a"),
-                new PaletteColors("#5898ff", "#0d131f", "#151e2e", "#f0b44c")),
+                new PaletteColors("#245ec7", "#e8eef7", "#ffffff", "#b9791a", "#7c3aed"),
+                new PaletteColors("#5898ff", "#0d131f", "#151e2e", "#f0b44c", "#a78bfa")),
         GREEN(
                 "Verde",
-                new PaletteColors("#1d6b66", "#e9ede9", "#ffffff", "#b9791a"),
-                new PaletteColors("#4fb5ad", "#13191c", "#1c2529", "#e3a84a")),
+                new PaletteColors("#1d6b66", "#e9ede9", "#ffffff", "#b9791a", "#7c3aed"),
+                new PaletteColors("#4fb5ad", "#13191c", "#1c2529", "#e3a84a", "#a78bfa")),
         PURPLE(
                 "Morado",
-                new PaletteColors("#7a4fa3", "#efecf5", "#ffffff", "#b9791a"),
-                new PaletteColors("#a97be0", "#14121a", "#1d1a26", "#f0b44c"));
+                new PaletteColors("#7a4fa3", "#efecf5", "#ffffff", "#b9791a", "#0d9488"),
+                new PaletteColors("#a97be0", "#14121a", "#1d1a26", "#f0b44c", "#2dd4bf"));
 
         private final String label;
         private final PaletteColors light;
@@ -86,22 +91,26 @@ public final class ThemeManager {
     private static final String KEY_LIGHT_BG = "light_background_color";
     private static final String KEY_LIGHT_SURFACE = "light_surface_color";
     private static final String KEY_LIGHT_STARS = "light_stars_color";
+    private static final String KEY_LIGHT_PART_TAG = "light_part_tag_color";
 
     private static final String KEY_DARK_ACCENT = "dark_accent_color";
     private static final String KEY_DARK_BG = "dark_background_color";
     private static final String KEY_DARK_SURFACE = "dark_surface_color";
     private static final String KEY_DARK_STARS = "dark_stars_color";
+    private static final String KEY_DARK_PART_TAG = "dark_part_tag_color";
 
     private static final String KEY_CUSTOM_SAVED = "custom_preset_saved";
     private static final String KEY_CUSTOM_LIGHT_ACCENT = "custom_light_accent_color";
     private static final String KEY_CUSTOM_LIGHT_BG = "custom_light_background_color";
     private static final String KEY_CUSTOM_LIGHT_SURFACE = "custom_light_surface_color";
     private static final String KEY_CUSTOM_LIGHT_STARS = "custom_light_stars_color";
+    private static final String KEY_CUSTOM_LIGHT_PART_TAG = "custom_light_part_tag_color";
 
     private static final String KEY_CUSTOM_DARK_ACCENT = "custom_dark_accent_color";
     private static final String KEY_CUSTOM_DARK_BG = "custom_dark_background_color";
     private static final String KEY_CUSTOM_DARK_SURFACE = "custom_dark_surface_color";
     private static final String KEY_CUSTOM_DARK_STARS = "custom_dark_stars_color";
+    private static final String KEY_CUSTOM_DARK_PART_TAG = "custom_dark_part_tag_color";
 
     private record ResolvedTheme(boolean darkSurface, Color surface, Color text, String css) {
     }
@@ -109,19 +118,21 @@ public final class ThemeManager {
     private static final Map<Scene, Stage> ACTIVE_SCENES = new LinkedHashMap<>();
     private static ThemeMode currentMode = loadMode();
     private static PaletteColors lightColors = loadPalette(
-            KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS,
+            KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS, KEY_LIGHT_PART_TAG,
             ColorPreset.YELLOW.getLight(),
-            new PaletteColors("#f5c518", "#ececef", "#ffffff", "#c99700"));
+            new PaletteColors("#f5c518", "#ececef", "#ffffff", "#c99700", "#7c3aed"));
     private static PaletteColors darkColors = loadPalette(
-            KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
+            KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS, KEY_DARK_PART_TAG,
             ColorPreset.YELLOW.getDark(),
-            new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518"));
+            new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518", "#a78bfa"));
     private static boolean customPresetSaved = loadCustomPresetSaved();
     private static PaletteColors customLightColors = loadPalette(
-            KEY_CUSTOM_LIGHT_ACCENT, KEY_CUSTOM_LIGHT_BG, KEY_CUSTOM_LIGHT_SURFACE, KEY_CUSTOM_LIGHT_STARS,
+            KEY_CUSTOM_LIGHT_ACCENT, KEY_CUSTOM_LIGHT_BG, KEY_CUSTOM_LIGHT_SURFACE,
+            KEY_CUSTOM_LIGHT_STARS, KEY_CUSTOM_LIGHT_PART_TAG,
             ColorPreset.YELLOW.getLight(), null);
     private static PaletteColors customDarkColors = loadPalette(
-            KEY_CUSTOM_DARK_ACCENT, KEY_CUSTOM_DARK_BG, KEY_CUSTOM_DARK_SURFACE, KEY_CUSTOM_DARK_STARS,
+            KEY_CUSTOM_DARK_ACCENT, KEY_CUSTOM_DARK_BG, KEY_CUSTOM_DARK_SURFACE,
+            KEY_CUSTOM_DARK_STARS, KEY_CUSTOM_DARK_PART_TAG,
             ColorPreset.YELLOW.getDark(), null);
     private static boolean systemListenerRegistered;
     private static Image appIcon;
@@ -160,7 +171,7 @@ public final class ThemeManager {
     public static void setLightColors(PaletteColors colors) {
         lightColors = normalizePalette(colors, ColorPreset.YELLOW.getLight());
         savePalette(
-                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS,
+                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS, KEY_LIGHT_PART_TAG,
                 lightColors);
         applyToAll();
     }
@@ -174,7 +185,7 @@ public final class ThemeManager {
     public static void setDarkColors(PaletteColors colors) {
         darkColors = normalizePalette(colors, ColorPreset.YELLOW.getDark());
         savePalette(
-                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
+                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS, KEY_DARK_PART_TAG,
                 darkColors);
         applyToAll();
     }
@@ -185,10 +196,10 @@ public final class ThemeManager {
         lightColors = preset.getLight();
         darkColors = preset.getDark();
         savePalette(
-                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS,
+                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS, KEY_LIGHT_PART_TAG,
                 lightColors);
         savePalette(
-                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
+                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS, KEY_DARK_PART_TAG,
                 darkColors);
         applyToAll();
     }
@@ -214,10 +225,12 @@ public final class ThemeManager {
         customDarkColors = darkColors;
         customPresetSaved = true;
         savePalette(
-                KEY_CUSTOM_LIGHT_ACCENT, KEY_CUSTOM_LIGHT_BG, KEY_CUSTOM_LIGHT_SURFACE, KEY_CUSTOM_LIGHT_STARS,
+                KEY_CUSTOM_LIGHT_ACCENT, KEY_CUSTOM_LIGHT_BG, KEY_CUSTOM_LIGHT_SURFACE,
+                KEY_CUSTOM_LIGHT_STARS, KEY_CUSTOM_LIGHT_PART_TAG,
                 customLightColors);
         savePalette(
-                KEY_CUSTOM_DARK_ACCENT, KEY_CUSTOM_DARK_BG, KEY_CUSTOM_DARK_SURFACE, KEY_CUSTOM_DARK_STARS,
+                KEY_CUSTOM_DARK_ACCENT, KEY_CUSTOM_DARK_BG, KEY_CUSTOM_DARK_SURFACE,
+                KEY_CUSTOM_DARK_STARS, KEY_CUSTOM_DARK_PART_TAG,
                 customDarkColors);
         saveKey(KEY_CUSTOM_SAVED, Boolean.TRUE.toString());
     }
@@ -230,10 +243,10 @@ public final class ThemeManager {
         lightColors = customLightColors;
         darkColors = customDarkColors;
         savePalette(
-                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS,
+                KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS, KEY_LIGHT_PART_TAG,
                 lightColors);
         savePalette(
-                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS,
+                KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS, KEY_DARK_PART_TAG,
                 darkColors);
         applyToAll();
         return true;
@@ -356,6 +369,7 @@ public final class ThemeManager {
         Color background = parseColor(palette.background(), Color.web(darkMode ? "#141619" : "#f1f1f3"));
         Color surface = parseColor(palette.surface(), Color.web(darkMode ? "#1d2025" : "#ffffff"));
         Color stars = parseColor(palette.stars(), Color.web(darkMode ? "#f0be35" : "#c79200"));
+        Color partTag = parseColor(palette.partTag(), Color.web(darkMode ? "#a78bfa" : "#7c3aed"));
 
         boolean darkSurface = luminance(surface) < 0.5;
         Color text = darkSurface ? Color.web("#eef0f3") : Color.web("#1a1c20");
@@ -394,7 +408,8 @@ public final class ThemeManager {
                 + "-fx-accent-hover-color: " + toHex(accentHover) + "; "
                 + "-fx-accent-text-color: " + toHex(accentText) + "; "
                 + "-fx-accent-link-color: " + toHex(accentLink) + "; "
-                + "-fx-stars-color: " + toHex(stars) + ";";
+                + "-fx-stars-color: " + toHex(stars) + "; "
+                + "-fx-part-tag-color: " + toHex(partTag) + ";";
         return new ResolvedTheme(darkSurface, surface, text, css);
     }
 
@@ -414,7 +429,8 @@ public final class ThemeManager {
                 toHex(parseColor(colors.accent(), Color.web(fallback.accent()))),
                 toHex(parseColor(colors.background(), Color.web(fallback.background()))),
                 toHex(parseColor(colors.surface(), Color.web(fallback.surface()))),
-                toHex(parseColor(colors.stars(), Color.web(fallback.stars()))));
+                toHex(parseColor(colors.stars(), Color.web(fallback.stars()))),
+                toHex(parseColor(colors.partTag(), Color.web(fallback.partTag()))));
     }
 
     private static ThemeMode loadMode() {
@@ -440,6 +456,7 @@ public final class ThemeManager {
             String bgKey,
             String surfaceKey,
             String starsKey,
+            String partTagKey,
             PaletteColors fallback,
             PaletteColors legacyPalette) {
         try {
@@ -448,9 +465,10 @@ public final class ThemeManager {
                     prefs.get(accentKey, fallback.accent()),
                     prefs.get(bgKey, fallback.background()),
                     prefs.get(surfaceKey, fallback.surface()),
-                    prefs.get(starsKey, fallback.stars()));
+                    prefs.get(starsKey, fallback.stars()),
+                    prefs.get(partTagKey, fallback.partTag()));
             if (legacyPalette != null && loaded.equals(legacyPalette)) {
-                savePalette(accentKey, bgKey, surfaceKey, starsKey, fallback);
+                savePalette(accentKey, bgKey, surfaceKey, starsKey, partTagKey, fallback);
                 return fallback;
             }
             return loaded;
@@ -460,11 +478,17 @@ public final class ThemeManager {
     }
 
     private static void savePalette(
-            String accentKey, String bgKey, String surfaceKey, String starsKey, PaletteColors colors) {
+            String accentKey,
+            String bgKey,
+            String surfaceKey,
+            String starsKey,
+            String partTagKey,
+            PaletteColors colors) {
         saveKey(accentKey, colors.accent());
         saveKey(bgKey, colors.background());
         saveKey(surfaceKey, colors.surface());
         saveKey(starsKey, colors.stars());
+        saveKey(partTagKey, colors.partTag());
     }
 
     private static void saveKey(String key, String value) {

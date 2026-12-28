@@ -180,34 +180,51 @@ public final class Formats {
      * " · ", omitting null or empty fields.
      */
     public static String formatArtworkDetails(Artwork artwork) {
+        return formatArtworkDetails(artwork, FeatureVisibilityConfig.allEnabled());
+    }
+
+    /**
+     * Builds a single line with type-specific artwork details separated by
+     * " · ", omitting null, empty, or hidden fields according to {@code features}.
+     */
+    public static String formatArtworkDetails(Artwork artwork, FeatureVisibilityConfig features) {
         if (artwork == null) {
             return "";
         }
+        FeatureVisibilityConfig effective = features == null ? FeatureVisibilityConfig.allEnabled() : features;
         List<String> parts = new ArrayList<>();
         switch (artwork) {
             case Film film -> {
-                addMinutes(parts, film.getDuration());
+                if (effective.showFilmDuration()) {
+                    addMinutes(parts, film.getDuration());
+                }
             }
             case Videogame game -> {
-                addHours(parts, game.getDuration());
+                if (effective.showVideogameDuration()) {
+                    addHours(parts, game.getDuration());
+                }
             }
             case Serie serie -> {
-                addMinutes(parts, serie.getDuration());
-                if (serie.getNumSeason() != null && serie.getNumSeason() > 0) {
-                    int n = serie.getNumSeason();
-                    parts.add(n == 1 ? "1 temporada" : n + " temporadas");
+                if (effective.showFilmDuration()) {
+                    addMinutes(parts, serie.getDuration());
                 }
-                if (serie.getNumEpisodes() != null && serie.getNumEpisodes() > 0) {
-                    int n = serie.getNumEpisodes();
-                    parts.add(n == 1 ? "1 episodio" : n + " episodios");
+                if (effective.showSerieSeasonsEpisodes()) {
+                    if (serie.getNumSeason() != null && serie.getNumSeason() > 0) {
+                        int n = serie.getNumSeason();
+                        parts.add(n == 1 ? "1 temporada" : n + " temporadas");
+                    }
+                    if (serie.getNumEpisodes() != null && serie.getNumEpisodes() > 0) {
+                        int n = serie.getNumEpisodes();
+                        parts.add(n == 1 ? "1 episodio" : n + " episodios");
+                    }
                 }
             }
             case Book book -> {
-                if (book.getNumPages() != null && book.getNumPages() > 0) {
+                if (effective.showBookPages() && book.getNumPages() != null && book.getNumPages() > 0) {
                     int n = book.getNumPages();
                     parts.add(n == 1 ? "1 página" : n + " páginas");
                 }
-                if (book.getNumChapters() != null && book.getNumChapters() > 0) {
+                if (effective.showBookChapters() && book.getNumChapters() != null && book.getNumChapters() > 0) {
                     int n = book.getNumChapters();
                     parts.add(n == 1 ? "1 capítulo" : n + " capítulos");
                 }

@@ -428,7 +428,9 @@ public class RecordFormView extends BorderPane {
 
         HBox metaRow = new HBox(6, typeChip);
         metaRow.setAlignment(Pos.CENTER_LEFT);
-        if (artwork.getFranchises() != null && !artwork.getFranchises().isEmpty()) {
+        if (AppPreferences.getFeatureVisibility().showFranchises()
+                && artwork.getFranchises() != null
+                && !artwork.getFranchises().isEmpty()) {
             Label franchise = new Label(artwork.getFranchises().get(0).getFranchise());
             franchise.getStyleClass().add("secondary-text");
             franchise.setTextOverrun(OverrunStyle.ELLIPSIS);

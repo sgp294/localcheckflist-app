@@ -64,6 +64,7 @@ public class MainController {
     private final MainView view;
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
+    private final CatalogView catalogView;
     private boolean updatingFilters;
     private boolean inProgressSectionCollapsed;
     private boolean pendingSectionCollapsed = AppPreferences.isCollapsePendingDefault();
@@ -78,11 +79,11 @@ public class MainController {
         this.artworkService = artworkService;
         this.reviewService = reviewService;
         this.searchDebounce.setOnFinished(event -> reload());
-        CatalogView catalogView = new CatalogView(artworkService);
-        catalogView.setOnBack(() -> view.getCatalogButton().setSelected(false));
-        catalogView.setOnCreateArtwork(this::openNewArtworkFromCatalog);
-        catalogView.setOnEditArtwork(this::openEditArtworkFromCatalog);
-        view.setCatalogView(catalogView);
+        this.catalogView = new CatalogView(artworkService);
+        this.catalogView.setOnBack(() -> view.getCatalogButton().setSelected(false));
+        this.catalogView.setOnCreateArtwork(this::openNewArtworkFromCatalog);
+        this.catalogView.setOnEditArtwork(this::openEditArtworkFromCatalog);
+        view.setCatalogView(this.catalogView);
         reloadFilterOptions();
         bindEvents();
         reload();
@@ -296,6 +297,12 @@ public class MainController {
         });
         view.getSettingsView().setOnTabDisplayModeChanged(
                 () -> view.applyTabDisplayMode(AppPreferences.getTypeTabDisplayMode()));
+        view.getSettingsView().setOnFeatureVisibilityChanged(() -> {
+            resetHiddenDrawerFilters();
+            catalogView.applyFeatureVisibility();
+            reloadFilterOptions();
+            reload();
+        });
         view.getSettingsView().setOnDataRestored(() -> {
             UiUtils.clearImageCache();
             reloadFilterOptions();
@@ -337,12 +344,42 @@ public class MainController {
         reload();
     }
 
+    private void resetHiddenDrawerFilters() {
+        FeatureVisibilityConfig features = AppPreferences.getFeatureVisibility();
+        updatingFilters = true;
+        try {
+            if (!features.showCategories()) {
+                view.getCategoryFilter().setValue(ALL_CATEGORIES);
+            }
+            if (!features.showFranchises()) {
+                view.getFranchiseFilter().setValue(ALL_FRANCHISES);
+            }
+            if (!features.showReviewPlatform()) {
+                view.getPlatformFilter().setValue(ALL_PLATFORMS);
+                view.getBookFormatFilter().setValue(null);
+            }
+            if (!features.showReviewRating()) {
+                view.getRatingFilter().setValue(RatingFilter.ANY);
+                if (view.getSortFilter().getValue() == ArtworkSortOption.RATING_DESC) {
+                    view.getSortFilter().setValue(ArtworkSortOption.DEFAULT);
+                }
+            }
+            if (!features.showReviewDates()) {
+                view.getYearFilter().setValue(ALL_YEARS);
+                view.getMonthFilter().setValue(null);
+            }
+        } finally {
+            updatingFilters = false;
+        }
+    }
+
     private void reloadFilterOptions() {
         updatingFilters = true;
         try {
             ArtworkType type = getActiveType();
             boolean pendingMode = view.isPendingMode();
-            view.configureFiltersForContext(type, pendingMode);
+            FeatureVisibilityConfig features = AppPreferences.getFeatureVisibility();
+            view.configureFiltersForContext(type, pendingMode, features);
 
             String selectedCategory = view.getCategoryFilter().getValue();
             String selectedFranchise = view.getFranchiseFilter().getValue();
@@ -423,21 +460,26 @@ public class MainController {
     public void reload() {
         ArtworkType type = getActiveType();
         boolean pendingMode = view.isPendingMode();
+        FeatureVisibilityConfig features = AppPreferences.getFeatureVisibility();
         String searchText = view.getSearchField().getText();
-        String category = view.getCategoryFilter().getValue();
-        String franchise = view.getFranchiseFilter().getValue();
-        String platform = type == ArtworkType.BOOK ? ALL_PLATFORMS : view.getPlatformFilter().getValue();
-        BookFormat bookFormat = type == ArtworkType.BOOK ? view.getBookFormatFilter().getValue() : null;
-        RatingFilter ratingFilter = pendingMode
+        String category = features.showCategories() ? view.getCategoryFilter().getValue() : ALL_CATEGORIES;
+        String franchise = features.showFranchises() ? view.getFranchiseFilter().getValue() : ALL_FRANCHISES;
+        String platform = (!features.showReviewPlatform() || type == ArtworkType.BOOK)
+                ? ALL_PLATFORMS
+                : view.getPlatformFilter().getValue();
+        BookFormat bookFormat = (!features.showReviewPlatform() || type != ArtworkType.BOOK)
+                ? null
+                : view.getBookFormatFilter().getValue();
+        RatingFilter ratingFilter = (pendingMode || !features.showReviewRating())
                 ? RatingFilter.ANY
                 : Optional.ofNullable(view.getRatingFilter().getValue()).orElse(RatingFilter.ANY);
         ArtworkSortOption sortOption = Optional.ofNullable(view.getSortFilter().getValue())
                 .orElse(ArtworkSortOption.DEFAULT);
-        if (pendingMode && sortOption == ArtworkSortOption.RATING_DESC) {
+        if ((pendingMode || !features.showReviewRating()) && sortOption == ArtworkSortOption.RATING_DESC) {
             sortOption = ArtworkSortOption.DEFAULT;
         }
-        Integer year = parseSelectedYear();
-        Integer month = view.getMonthFilter().getValue();
+        Integer year = features.showReviewDates() ? parseSelectedYear() : null;
+        Integer month = features.showReviewDates() ? view.getMonthFilter().getValue() : null;
 
         List<ActiveFilterChip> activeChips = buildActiveFilterChips(
                 category, franchise, platform, bookFormat, ratingFilter, year, month, sortOption, pendingMode);
@@ -489,7 +531,7 @@ public class MainController {
                             "WATCHING",
                             "En curso",
                             inProgressEntries.size(),
-                            i -> createCard(inProgressEntries.get(i), true, showType),
+                            i -> createCard(inProgressEntries.get(i), true, showType, features),
                             !forceExpand && inProgressSectionCollapsed,
                             true,
                             collapsed -> inProgressSectionCollapsed = collapsed),
@@ -497,7 +539,7 @@ public class MainController {
                             "PENDING",
                             "Pendientes",
                             pendingEntries.size(),
-                            i -> createCard(pendingEntries.get(i), true, showType),
+                            i -> createCard(pendingEntries.get(i), true, showType, features),
                             !forceExpand && pendingSectionCollapsed,
                             true,
                             collapsed -> pendingSectionCollapsed = collapsed));
@@ -507,7 +549,7 @@ public class MainController {
                     "FLAT_RATING",
                     "Mejor valoradas",
                     entries.size(),
-                    i -> createCard(entries.get(i), false, showType),
+                    i -> createCard(entries.get(i), false, showType, features),
                     false,
                     false,
                     null)));
@@ -516,14 +558,14 @@ public class MainController {
                     "FLAT_TITLE",
                     "Orden alfabético",
                     entries.size(),
-                    i -> createCard(entries.get(i), false, showType),
+                    i -> createCard(entries.get(i), false, showType, features),
                     false,
                     false,
                     null)));
         } else {
             HistoryGrouping grouping = AppPreferences.getHistoryGrouping();
             if (grouping == HistoryGrouping.NONE) {
-                view.showCards(entries.size(), i -> createCard(entries.get(i), false, showType));
+                view.showCards(entries.size(), i -> createCard(entries.get(i), false, showType, features));
             } else {
                 Map<String, List<CatalogEntry>> grouped = new LinkedHashMap<>();
                 for (CatalogEntry entry : entries) {
@@ -542,7 +584,7 @@ public class MainController {
                             label,
                             label,
                             groupEntries.size(),
-                            i -> createCard(groupEntries.get(i), false, showType),
+                            i -> createCard(groupEntries.get(i), false, showType, features),
                             isCollapsed,
                             true,
                             collapsed -> historySectionCollapseOverrides.put(label, collapsed)));
@@ -552,13 +594,18 @@ public class MainController {
         }
     }
 
-    private ArtworkCard createCard(CatalogEntry entry, boolean pendingOnly, boolean showType) {
+    private ArtworkCard createCard(
+            CatalogEntry entry,
+            boolean pendingOnly,
+            boolean showType,
+            FeatureVisibilityConfig features) {
         return new ArtworkCard(
                 entry.artwork(),
                 Optional.ofNullable(entry.record().rating()),
                 Optional.of(entry.record()),
                 pendingOnly,
                 showType,
+                features,
                 this::onOpenArtwork);
     }
 

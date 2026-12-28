@@ -41,13 +41,14 @@ public class ArtworkCard extends Button {
     private static final int MAX_VISIBLE_CATEGORIES = 3;
 
     /**
-     * Creates a visual card for an artwork.
+     * Creates a visual card for an artwork honoring feature visibility flags.
      *
      * @param artwork artwork to render
      * @param displayedRating rating computed by the service
      * @param latestRecord most representative record for the active mode
      * @param pendingOnly {@code true} when rendered inside the pending view
      * @param showTypeBadge {@code true} on the "Todo" tab
+     * @param features optional feature visibility configuration
      * @param onOpen callback invoked when the card is activated
      */
     public ArtworkCard(
@@ -56,7 +57,11 @@ public class ArtworkCard extends Button {
             Optional<ReviewRecord> latestRecord,
             boolean pendingOnly,
             boolean showTypeBadge,
+            FeatureVisibilityConfig features,
             Consumer<Artwork> onOpen) {
+        FeatureVisibilityConfig effectiveFeatures =
+                features == null ? FeatureVisibilityConfig.allEnabled() : features;
+
         getStyleClass().add("artwork-card");
         if (pendingOnly && latestRecord.isPresent() && latestRecord.get().state() == ReviewState.WATCHING) {
             getStyleClass().add("card-in-progress");
@@ -91,7 +96,9 @@ public class ArtworkCard extends Button {
         details.setMinWidth(0);
         HBox.setHgrow(details, Priority.ALWAYS);
 
-        String partLabel = latestRecord.map(ReviewRecord::partLabel).orElse(null);
+        String partLabel = effectiveFeatures.showPartLabelFor(artwork.getType())
+                ? latestRecord.map(ReviewRecord::partLabel).orElse(null)
+                : null;
 
         Label titleLabel = new Label(artwork.getTitle());
         titleLabel.getStyleClass().add("section-subtitle");
@@ -101,7 +108,7 @@ public class ArtworkCard extends Button {
         titleLabel.setMinWidth(0);
         titleLabel.setMaxWidth(Double.MAX_VALUE);
         titleLabel.setTooltip(new Tooltip(artwork.getTitle()));
-        if (partLabel != null) {
+        if (partLabel != null && !partLabel.isBlank()) {
             Label partChip = new Label(partLabel);
             partChip.getStyleClass().addAll("part-tag-chip", "card-franchise-chip");
             partChip.setTextOverrun(OverrunStyle.ELLIPSIS);
@@ -118,34 +125,46 @@ public class ArtworkCard extends Button {
             details.getChildren().add(titleLabel);
         }
 
-        String dateText = Formats.formatCardDate(latestRecord, pendingOnly);
+        boolean showRating = !pendingOnly && effectiveFeatures.showReviewRating();
+        boolean showDates = effectiveFeatures.showReviewDates();
+        String dateText = showDates ? Formats.formatCardDate(latestRecord, pendingOnly) : "";
         if (!pendingOnly) {
-            Node ratingNode;
-            if (displayedRating.isPresent()) {
-                Label star = new Label("★ " + displayedRating.get());
-                star.getStyleClass().add("card-rating");
-                Label base = new Label("/10");
-                base.getStyleClass().add("secondary-text");
-                HBox ratingBox = new HBox(2, star, base);
-                ratingBox.setAlignment(Pos.BASELINE_LEFT);
-                ratingNode = ratingBox;
-            } else {
-                Label unrated = new Label("Sin valorar");
-                unrated.getStyleClass().add("secondary-text");
-                ratingNode = unrated;
+            if (showRating || showDates) {
+                HBox ratingDateRow = new HBox(8);
+                ratingDateRow.setAlignment(Pos.BASELINE_LEFT);
+                if (showRating) {
+                    Node ratingNode;
+                    if (displayedRating.isPresent()) {
+                        Label star = new Label("★ " + displayedRating.get());
+                        star.getStyleClass().add("card-rating");
+                        Label base = new Label("/10");
+                        base.getStyleClass().add("secondary-text");
+                        HBox ratingBox = new HBox(2, star, base);
+                        ratingBox.setAlignment(Pos.BASELINE_LEFT);
+                        ratingNode = ratingBox;
+                    } else {
+                        Label unrated = new Label("Sin valorar");
+                        unrated.getStyleClass().add("secondary-text");
+                        ratingNode = unrated;
+                    }
+                    ratingDateRow.getChildren().add(ratingNode);
+                }
+                if (showDates && !dateText.isEmpty()) {
+                    if (showRating) {
+                        Region spacer = new Region();
+                        HBox.setHgrow(spacer, Priority.ALWAYS);
+                        ratingDateRow.getChildren().add(spacer);
+                    }
+                    Label dateLabel = new Label(dateText);
+                    dateLabel.getStyleClass().add("secondary-text");
+                    dateLabel.setMinWidth(Region.USE_PREF_SIZE);
+                    ratingDateRow.getChildren().add(dateLabel);
+                }
+                if (!ratingDateRow.getChildren().isEmpty()) {
+                    details.getChildren().add(ratingDateRow);
+                }
             }
-
-            Region spacer = new Region();
-            HBox.setHgrow(spacer, Priority.ALWAYS);
-
-            Label dateLabel = new Label(dateText);
-            dateLabel.getStyleClass().add("secondary-text");
-            dateLabel.setMinWidth(Region.USE_PREF_SIZE);
-
-            HBox ratingDateRow = new HBox(8, ratingNode, spacer, dateLabel);
-            ratingDateRow.setAlignment(Pos.BASELINE_LEFT);
-            details.getChildren().add(ratingDateRow);
-        } else if (!dateText.isEmpty()) {
+        } else if (showDates && !dateText.isEmpty()) {
             Label dateLabel = new Label(dateText);
             dateLabel.getStyleClass().add("secondary-text");
             dateLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
@@ -153,8 +172,10 @@ public class ArtworkCard extends Button {
         }
 
         List<String> badgeNames = new ArrayList<>();
-        Optional<Node> originBadge = buildOriginBadge(latestRecord, badgeNames);
-        List<String> franchiseNames = artwork.getFranchises() == null
+        Optional<Node> originBadge = effectiveFeatures.showReviewPlatform()
+                ? buildOriginBadge(latestRecord, badgeNames)
+                : Optional.empty();
+        List<String> franchiseNames = (!effectiveFeatures.showFranchises() || artwork.getFranchises() == null)
                 ? List.of()
                 : artwork.getFranchises().stream()
                         .filter(f -> f != null && f.getFranchise() != null && !f.getFranchise().isBlank())
@@ -210,7 +231,7 @@ public class ArtworkCard extends Button {
         content.setMaxWidth(Double.MAX_VALUE);
         content.setPrefHeight(Double.MAX_VALUE);
 
-        List<String> categoryNames = artwork.getCategories() == null
+        List<String> categoryNames = (!effectiveFeatures.showCategories() || artwork.getCategories() == null)
                 ? List.of()
                 : artwork.getCategories().stream()
                         .filter(c -> c != null && c.getCategory() != null && !c.getCategory().isBlank())
@@ -242,7 +263,8 @@ public class ArtworkCard extends Button {
         setGraphic(content);
 
         setAccessibleText(buildAccessibleText(
-                artwork, displayedRating, pendingOnly, dateText, badgeNames, partLabel, franchiseNames, categoryNames));
+                artwork, displayedRating, pendingOnly, showRating, dateText,
+                badgeNames, partLabel, franchiseNames, categoryNames));
         if (onOpen != null) {
             setOnAction(event -> onOpen.accept(artwork));
         }
@@ -275,6 +297,7 @@ public class ArtworkCard extends Button {
             Artwork artwork,
             Optional<Integer> displayedRating,
             boolean pendingOnly,
+            boolean showRating,
             String dateText,
             List<String> badgeNames,
             String partLabel,
@@ -284,7 +307,7 @@ public class ArtworkCard extends Button {
         sb.append(artwork.getTitle())
                 .append(", ")
                 .append(Formats.formatArtworkType(artwork.getType()));
-        if (!pendingOnly) {
+        if (!pendingOnly && showRating) {
             sb.append(", ");
             if (displayedRating.isPresent()) {
                 sb.append("valoración ").append(displayedRating.get()).append(" de 10");

@@ -13,6 +13,7 @@ import com.checkflist.service.BackupService;
 import com.checkflist.service.BackupService.DataDirectoryChangeResult;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
 import com.checkflist.ui.AppPreferences.TypeTabDisplayMode;
+import com.checkflist.ui.FeatureVisibilityConfig.Feature;
 import com.checkflist.ui.SegmentedSelector.Option;
 import com.checkflist.ui.ThemeManager.ColorPreset;
 import com.checkflist.ui.ThemeManager.PaletteColors;
@@ -23,7 +24,6 @@ import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
-import javafx.scene.control.CheckBox;
 import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
@@ -65,6 +65,10 @@ public class SettingsView extends BorderPane {
             + "L 3.4 9.4 L 3.4 6.6 L 1.7 5.6 L 2.7 3.7 L 4.5 4.7 Z "
             + "M 10.1 8 A 2.1 2.1 0 1 1 5.9 8 A 2.1 2.1 0 1 1 10.1 8 Z";
 
+    private static final String SLIDERS_ICON_SVG =
+            "M 2 4 L 14 4 M 2 8 L 14 8 M 2 12 L 14 12 "
+            + "M 5.5 2.5 L 5.5 5.5 M 10.5 6.5 L 10.5 9.5 M 6.5 10.5 L 6.5 13.5";
+
     private static final String PALETTE_ICON_SVG =
             "M 8 1.5 A 6.5 6.5 0 0 0 8 14.5 C 9.1 14.5 9.5 13.8 9.5 13.1 "
             + "C 9.5 12.6 9.3 12.3 9.3 11.9 C 9.3 11.2 9.9 10.7 10.7 10.7 "
@@ -85,6 +89,7 @@ public class SettingsView extends BorderPane {
 
     private enum Section {
         STARTUP_AND_LISTS("Inicio y listas", GEAR_ICON_SVG),
+        FEATURES("Funciones", SLIDERS_ICON_SVG),
         APPEARANCE("Apariencia", PALETTE_ICON_SVG),
         DATA_AND_BACKUPS("Datos y copias de seguridad", BACKUP_ICON_SVG),
         SHORTCUTS("Atajos de teclado", KEYBOARD_ICON_SVG);
@@ -127,11 +132,13 @@ public class SettingsView extends BorderPane {
     private final ColorPicker lightBgPicker = new ColorPicker();
     private final ColorPicker lightSurfacePicker = new ColorPicker();
     private final ColorPicker lightStarsPicker = new ColorPicker();
+    private final ColorPicker lightPartTagPicker = new ColorPicker();
 
     private final ColorPicker darkAccentPicker = new ColorPicker();
     private final ColorPicker darkBgPicker = new ColorPicker();
     private final ColorPicker darkSurfacePicker = new ColorPicker();
     private final ColorPicker darkStarsPicker = new ColorPicker();
+    private final ColorPicker darkPartTagPicker = new ColorPicker();
 
     private Button customPresetButton;
     private Circle customPresetSwatch;
@@ -161,11 +168,11 @@ public class SettingsView extends BorderPane {
             new Option<>(TypeTabDisplayMode.TEXT_ONLY, "Solo texto", "Mostrar solo texto en las pestañas de tipo")),
             AppPreferences.getTypeTabDisplayMode());
 
-    private final CheckBox collapsePendingCheck =
-            new CheckBox("Plegar «Pendientes» al iniciar (mantiene visible «En curso»)");
+    private final ToggleSwitch collapsePendingToggle = new ToggleSwitch();
+    private final ToggleSwitch collapsePastHistoryToggle = new ToggleSwitch();
 
-    private final CheckBox collapsePastHistoryCheck =
-            new CheckBox("Plegar periodos anteriores en Historial (deja abierto solo el mes o año actual)");
+    private final Map<Feature, ToggleSwitch> featureToggles = new EnumMap<>(Feature.class);
+    private final Button enableAllFeaturesButton = new Button("Activar todas");
 
     private final BackupService backupService = new BackupService();
     private final TextField dataDirField = new TextField();
@@ -182,6 +189,7 @@ public class SettingsView extends BorderPane {
     private Runnable onHistoryOrderChanged;
     private Runnable onHistoryGroupingChanged;
     private Runnable onTabDisplayModeChanged;
+    private Runnable onFeatureVisibilityChanged;
     private Runnable onDataRestored;
     private boolean syncing;
     private boolean backupInProgress;
@@ -189,6 +197,7 @@ public class SettingsView extends BorderPane {
     /** Builds the settings view with side navigation and content panel. */
     public SettingsView() {
         sectionPanels.put(Section.STARTUP_AND_LISTS, buildStartupAndListsSection());
+        sectionPanels.put(Section.FEATURES, buildFeaturesSection());
         sectionPanels.put(Section.APPEARANCE, buildAppearanceSection());
         sectionPanels.put(Section.DATA_AND_BACKUPS, buildDataAndBackupsSection());
         sectionPanels.put(Section.SHORTCUTS, buildShortcutsSection());
@@ -226,6 +235,11 @@ public class SettingsView extends BorderPane {
     /** Callback invoked when the type tab display mode changes. */
     public void setOnTabDisplayModeChanged(Runnable onTabDisplayModeChanged) {
         this.onTabDisplayModeChanged = onTabDisplayModeChanged;
+    }
+
+    /** Callback invoked when any optional feature toggle changes. */
+    public void setOnFeatureVisibilityChanged(Runnable onFeatureVisibilityChanged) {
+        this.onFeatureVisibilityChanged = onFeatureVisibilityChanged;
     }
 
     /** Callback invoked after a backup archive has been restored successfully. */
@@ -381,21 +395,27 @@ public class SettingsView extends BorderPane {
             }
         });
 
-        collapsePendingCheck.setWrapText(true);
-        collapsePendingCheck.selectedProperty().addListener((obs, previous, checked) -> {
+        collapsePendingToggle.selectedProperty().addListener((obs, previous, checked) -> {
             if (!syncing) {
                 AppPreferences.setCollapsePendingDefault(Boolean.TRUE.equals(checked));
             }
         });
 
-        collapsePastHistoryCheck.setWrapText(true);
-        collapsePastHistoryCheck.selectedProperty().addListener((obs, previous, checked) -> {
+        collapsePastHistoryToggle.selectedProperty().addListener((obs, previous, checked) -> {
             if (!syncing) {
                 AppPreferences.setCollapsePastHistoryDefault(Boolean.TRUE.equals(checked));
             }
         });
 
-        VBox collapseOptions = new VBox(8, collapsePendingCheck, collapsePastHistoryCheck);
+        VBox collapseOptions = new VBox(8,
+                ToggleSwitch.createSettingRow(
+                        "Plegar «Pendientes» al iniciar",
+                        "Mantiene visible la sección «En curso».",
+                        collapsePendingToggle),
+                ToggleSwitch.createSettingRow(
+                        "Plegar periodos anteriores en Historial",
+                        "Deja abierto solo el mes o año actual según la agrupación.",
+                        collapsePastHistoryToggle));
 
         VBox card = new VBox(14,
                 sectionTitle,
@@ -410,6 +430,59 @@ public class SettingsView extends BorderPane {
                 UiUtils.createFieldGroup("Secciones al iniciar", collapseOptions));
         card.getStyleClass().add("form-panel");
         return card;
+    }
+
+    private VBox buildFeaturesSection() {
+        Label intro = new Label(
+                "Activa o desactiva apartados opcionales de la interfaz. "
+                        + "Desactivar una función solo la oculta y nunca borra datos guardados.");
+        intro.getStyleClass().add("muted-text");
+        intro.setWrapText(true);
+
+        VBox artworkRows = new VBox(8);
+        VBox reviewRows = new VBox(8);
+        for (Feature feature : Feature.values()) {
+            ToggleSwitch toggle = new ToggleSwitch();
+            toggle.selectedProperty().addListener((obs, previous, selected) -> {
+                if (!syncing) {
+                    AppPreferences.setFeatureEnabled(feature, Boolean.TRUE.equals(selected));
+                    enableAllFeaturesButton.setDisable(AppPreferences.getFeatureVisibility().isAllEnabled());
+                    if (onFeatureVisibilityChanged != null) {
+                        onFeatureVisibilityChanged.run();
+                    }
+                }
+            });
+            featureToggles.put(feature, toggle);
+            HBox row = ToggleSwitch.createSettingRow(feature.label(), feature.description(), toggle);
+            if (feature.isArtworkFeature()) {
+                artworkRows.getChildren().add(row);
+            } else {
+                reviewRows.getChildren().add(row);
+            }
+        }
+
+        Label artworkTitle = new Label("Obras");
+        artworkTitle.getStyleClass().add("section-subtitle");
+        VBox artworkCard = new VBox(10, artworkTitle, artworkRows);
+        artworkCard.getStyleClass().add("form-panel");
+
+        Label reviewTitle = new Label("Registros");
+        reviewTitle.getStyleClass().add("section-subtitle");
+        VBox reviewCard = new VBox(10, reviewTitle, reviewRows);
+        reviewCard.getStyleClass().add("form-panel");
+
+        enableAllFeaturesButton.setAccessibleText("Activar todas las funciones opcionales");
+        enableAllFeaturesButton.setOnAction(event -> {
+            AppPreferences.resetFeatureVisibility();
+            syncWithPreferences();
+            if (onFeatureVisibilityChanged != null) {
+                onFeatureVisibilityChanged.run();
+            }
+        });
+        HBox actionsRow = new HBox(enableAllFeaturesButton);
+        actionsRow.setAlignment(Pos.CENTER_RIGHT);
+
+        return new VBox(14, intro, artworkCard, reviewCard, actionsRow);
     }
 
     private VBox buildAppearanceSection() {
@@ -439,9 +512,9 @@ public class SettingsView extends BorderPane {
         c2.setHgrow(Priority.ALWAYS);
         colorGrid.getColumnConstraints().addAll(c1, c2);
         colorGrid.add(createColorColumn("Modo claro", "claro", true,
-                lightAccentPicker, lightBgPicker, lightSurfacePicker, lightStarsPicker), 0, 0);
+                lightAccentPicker, lightBgPicker, lightSurfacePicker, lightStarsPicker, lightPartTagPicker), 0, 0);
         colorGrid.add(createColorColumn("Modo oscuro", "oscuro", false,
-                darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker), 1, 0);
+                darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker, darkPartTagPicker), 1, 0);
 
         Button saveCustomThemeButton = new Button("Guardar en «Mi tema»");
         saveCustomThemeButton.getStyleClass().add("primary-button");
@@ -484,7 +557,8 @@ public class SettingsView extends BorderPane {
             ColorPicker accent,
             ColorPicker background,
             ColorPicker surface,
-            ColorPicker stars) {
+            ColorPicker stars,
+            ColorPicker partTag) {
         Label header = new Label(title);
         header.getStyleClass().add("subgroup-title");
         return new VBox(8,
@@ -492,7 +566,8 @@ public class SettingsView extends BorderPane {
                 createColorRow("Color primario", accent, "Color primario en modo " + modeSuffix, isLight),
                 createColorRow("Color secundario", surface, "Color secundario (paneles y tarjetas) en modo " + modeSuffix, isLight),
                 createColorRow("Fondo", background, "Color de fondo en modo " + modeSuffix, isLight),
-                createColorRow("Estrellas", stars, "Color de estrellas en modo " + modeSuffix, isLight));
+                createColorRow("Estrellas", stars, "Color de estrellas en modo " + modeSuffix, isLight),
+                createColorRow("Temporadas / DLC", partTag, "Color de etiquetas de temporadas y DLCs en modo " + modeSuffix, isLight));
     }
 
     private Button createPresetButton(ColorPreset preset) {
@@ -569,13 +644,15 @@ public class SettingsView extends BorderPane {
                     ThemeManager.toHex(lightAccentPicker.getValue()),
                     ThemeManager.toHex(lightBgPicker.getValue()),
                     ThemeManager.toHex(lightSurfacePicker.getValue()),
-                    ThemeManager.toHex(lightStarsPicker.getValue())));
+                    ThemeManager.toHex(lightStarsPicker.getValue()),
+                    ThemeManager.toHex(lightPartTagPicker.getValue())));
         } else {
             ThemeManager.setDarkColors(new PaletteColors(
                     ThemeManager.toHex(darkAccentPicker.getValue()),
                     ThemeManager.toHex(darkBgPicker.getValue()),
                     ThemeManager.toHex(darkSurfacePicker.getValue()),
-                    ThemeManager.toHex(darkStarsPicker.getValue())));
+                    ThemeManager.toHex(darkStarsPicker.getValue()),
+                    ThemeManager.toHex(darkPartTagPicker.getValue())));
         }
     }
 
@@ -1050,18 +1127,25 @@ public class SettingsView extends BorderPane {
         try {
             themeSelector.setValue(ThemeManager.getMode());
             loadPaletteIntoPickers(ThemeManager.getLightColors(),
-                    lightAccentPicker, lightBgPicker, lightSurfacePicker, lightStarsPicker,
-                    "#e5b324", "#f1f1f3", "#ffffff", "#c79200");
+                    lightAccentPicker, lightBgPicker, lightSurfacePicker, lightStarsPicker, lightPartTagPicker,
+                    "#e5b324", "#f1f1f3", "#ffffff", "#c79200", "#7c3aed");
             loadPaletteIntoPickers(ThemeManager.getDarkColors(),
-                    darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker,
-                    "#e5b324", "#141619", "#1d2025", "#f0be35");
+                    darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker, darkPartTagPicker,
+                    "#e5b324", "#141619", "#1d2025", "#f0be35", "#a78bfa");
             defaultTabCombo.setValue(AppPreferences.getDefaultTab());
             tabDisplayModeSelector.setValue(AppPreferences.getTypeTabDisplayMode());
             defaultViewSelector.setValue(AppPreferences.isDefaultPending());
             historyOrderSelector.setValue(AppPreferences.isHistoryNewestFirst());
             historyGroupingSelector.setValue(AppPreferences.getHistoryGrouping());
-            collapsePendingCheck.setSelected(AppPreferences.isCollapsePendingDefault());
-            collapsePastHistoryCheck.setSelected(AppPreferences.isCollapsePastHistoryDefault());
+            collapsePendingToggle.setSelectedInstant(AppPreferences.isCollapsePendingDefault());
+            collapsePastHistoryToggle.setSelectedInstant(AppPreferences.isCollapsePastHistoryDefault());
+
+            FeatureVisibilityConfig features = AppPreferences.getFeatureVisibility();
+            for (Map.Entry<Feature, ToggleSwitch> entry : featureToggles.entrySet()) {
+                entry.getValue().setSelectedInstant(features.isEnabled(entry.getKey()));
+            }
+            enableAllFeaturesButton.setDisable(features.isAllEnabled());
+
             updateCustomPresetButton();
             updateDataDirControls();
         } finally {
@@ -1075,13 +1159,16 @@ public class SettingsView extends BorderPane {
             ColorPicker background,
             ColorPicker surface,
             ColorPicker stars,
+            ColorPicker partTag,
             String defaultAccent,
             String defaultBg,
             String defaultSurface,
-            String defaultStars) {
+            String defaultStars,
+            String defaultPartTag) {
         accent.setValue(ThemeManager.parseColor(colors.accent(), Color.web(defaultAccent)));
         background.setValue(ThemeManager.parseColor(colors.background(), Color.web(defaultBg)));
         surface.setValue(ThemeManager.parseColor(colors.surface(), Color.web(defaultSurface)));
         stars.setValue(ThemeManager.parseColor(colors.stars(), Color.web(defaultStars)));
+        partTag.setValue(ThemeManager.parseColor(colors.partTag(), Color.web(defaultPartTag)));
     }
 }

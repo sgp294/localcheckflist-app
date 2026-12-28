@@ -132,13 +132,16 @@ public class MainView extends BorderPane {
     private final ComboBox<RatingFilter> ratingFilter = new ComboBox<>();
     private VBox ratingFilterGroup;
     private final ComboBox<String> categoryFilter = new ComboBox<>();
+    private VBox categoryFilterGroup;
     private final ComboBox<String> franchiseFilter = new ComboBox<>();
+    private VBox franchiseFilterGroup;
     private final ComboBox<String> platformFilter = new ComboBox<>();
     private final ComboBox<BookFormat> bookFormatFilter = new ComboBox<>();
     private final Label platformFilterLabel = new Label("Plataforma / Dónde ver");
     private VBox platformFilterGroup;
     private final ComboBox<String> yearFilter = new ComboBox<>();
     private final ComboBox<Integer> monthFilter = new ComboBox<>();
+    private VBox timeFilterSection;
     private final Button clearFiltersButton = new Button("Limpiar filtros");
     private final Button closeFiltersButton = new Button("Cerrar");
     private final Region filterBackdrop = new Region();
@@ -392,15 +395,20 @@ public class MainView extends BorderPane {
 
         configureMonthFilter();
 
+        categoryFilterGroup = UiUtils.createFieldGroup("Categoría", categoryFilter);
+        franchiseFilterGroup = UiUtils.createFieldGroup("Franquicia", franchiseFilter);
+        timeFilterSection = new VBox(14,
+                timeTitle,
+                UiUtils.createFieldGroup("Año", yearFilter),
+                UiUtils.createFieldGroup("Mes", monthFilter));
+
         VBox scrollFields = new VBox(14,
             UiUtils.createFieldGroup("Ordenación", sortFilter),
             ratingFilterGroup,
-            UiUtils.createFieldGroup("Categoría", categoryFilter),
-            UiUtils.createFieldGroup("Franquicia", franchiseFilter),
+            categoryFilterGroup,
+            franchiseFilterGroup,
             platformFilterGroup,
-            timeTitle,
-            UiUtils.createFieldGroup("Año", yearFilter),
-            UiUtils.createFieldGroup("Mes", monthFilter)
+            timeFilterSection
         );
         scrollFields.getStyleClass().add("filter-drawer-fields");
 
@@ -843,18 +851,33 @@ public class MainView extends BorderPane {
         return platformFilter;
     }
 
-    /** Adapts contextual filters (sort options, rating filter, and platform vs book format). */
-    public void configureFiltersForContext(ArtworkType type, boolean pendingMode) {
-        ratingFilterGroup.setVisible(!pendingMode);
-        ratingFilterGroup.setManaged(!pendingMode);
+    /** Adapts contextual filters (sort options, rating filter, platform vs book format, and feature toggles). */
+    public void configureFiltersForContext(
+            ArtworkType type,
+            boolean pendingMode,
+            FeatureVisibilityConfig features) {
+        FeatureVisibilityConfig effective = features == null ? FeatureVisibilityConfig.allEnabled() : features;
 
-        List<ArtworkSortOption> allowedSorts = pendingMode
-                ? List.of(
+        boolean showRating = !pendingMode && effective.showReviewRating();
+        ratingFilterGroup.setVisible(showRating);
+        ratingFilterGroup.setManaged(showRating);
+
+        categoryFilterGroup.setVisible(effective.showCategories());
+        categoryFilterGroup.setManaged(effective.showCategories());
+
+        franchiseFilterGroup.setVisible(effective.showFranchises());
+        franchiseFilterGroup.setManaged(effective.showFranchises());
+
+        timeFilterSection.setVisible(effective.showReviewDates());
+        timeFilterSection.setManaged(effective.showReviewDates());
+
+        List<ArtworkSortOption> allowedSorts = showRating
+                ? List.of(ArtworkSortOption.values())
+                : List.of(
                         ArtworkSortOption.DEFAULT,
                         ArtworkSortOption.DATE_DESC,
                         ArtworkSortOption.DATE_ASC,
-                        ArtworkSortOption.TITLE_ASC)
-                : List.of(ArtworkSortOption.values());
+                        ArtworkSortOption.TITLE_ASC);
         ArtworkSortOption currentSort = sortFilter.getValue();
         if (!sortFilter.getItems().equals(allowedSorts)) {
             sortFilter.getItems().setAll(allowedSorts);
@@ -863,14 +886,15 @@ public class MainView extends BorderPane {
                 ? currentSort
                 : ArtworkSortOption.DEFAULT);
 
+        boolean showPlatform = effective.showReviewPlatform();
         boolean isBook = type == ArtworkType.BOOK;
-        platformFilterGroup.setVisible(true);
-        platformFilterGroup.setManaged(true);
+        platformFilterGroup.setVisible(showPlatform);
+        platformFilterGroup.setManaged(showPlatform);
 
-        platformFilter.setVisible(!isBook);
-        platformFilter.setManaged(!isBook);
-        bookFormatFilter.setVisible(isBook);
-        bookFormatFilter.setManaged(isBook);
+        platformFilter.setVisible(showPlatform && !isBook);
+        platformFilter.setManaged(showPlatform && !isBook);
+        bookFormatFilter.setVisible(showPlatform && isBook);
+        bookFormatFilter.setManaged(showPlatform && isBook);
 
         if (isBook) {
             platformFilterLabel.setText("Formato");

@@ -91,6 +91,7 @@ public class ArtworkFormView extends StackPane {
     private static final double PREVIEW_COVER_HEIGHT = 202;
 
     private final ArtworkService artworkService;
+    private final FeatureVisibilityConfig features = AppPreferences.getFeatureVisibility();
     private final CoverSearchService coverSearchService = new CoverSearchService();
     private final Artwork existingArtwork;
     private final Consumer<Artwork> onSave;
@@ -279,11 +280,18 @@ public class ArtworkFormView extends StackPane {
         refreshChips();
         initialSnapshot = captureSnapshot();
 
-        SplitPane mainSplit = new SplitPane(leftColumn, centerColumn, rightColumn);
+        SplitPane mainSplit;
+        if (features.hasAnyArtworkRelation()) {
+            mainSplit = new SplitPane(leftColumn, centerColumn, rightColumn);
+            mainSplit.setDividerPositions(0.26, 0.72);
+            SplitPane.setResizableWithParent(leftColumn, false);
+            SplitPane.setResizableWithParent(rightColumn, false);
+        } else {
+            mainSplit = new SplitPane(leftColumn, centerColumn);
+            mainSplit.setDividerPositions(0.28);
+            SplitPane.setResizableWithParent(leftColumn, false);
+        }
         mainSplit.getStyleClass().add("artwork-form-split");
-        mainSplit.setDividerPositions(0.26, 0.72);
-        SplitPane.setResizableWithParent(leftColumn, false);
-        SplitPane.setResizableWithParent(rightColumn, false);
 
         getChildren().setAll(mainSplit, coverLightbox);
         if (!editing) {
@@ -401,8 +409,12 @@ public class ArtworkFormView extends StackPane {
 
         VBox categoriesSection = buildSelectionSection(
                 new Label("Categorías"), categoryChips, () -> openTab(categoriesTabButton, categoriesPicker));
+        categoriesSection.setVisible(features.showCategories());
+        categoriesSection.setManaged(features.showCategories());
         VBox franchisesSection = buildSelectionSection(
                 new Label("Franquicias"), franchiseChips, () -> openTab(franchisesTabButton, franchisesPicker));
+        franchisesSection.setVisible(features.showFranchises());
+        franchisesSection.setManaged(features.showFranchises());
 
         errorLabel.getStyleClass().add("error-message");
         errorLabel.setWrapText(true);
@@ -503,13 +515,24 @@ public class ArtworkFormView extends StackPane {
         categoriesTabContent = wrapPickerTab(categoriesPicker);
         franchisesTabContent = wrapPickerTab(franchisesPicker);
 
-        HBox tabBar = new HBox(categoriesTabButton, franchisesTabButton);
+        HBox tabBar = new HBox();
         tabBar.getStyleClass().add("side-panel-tab-bar");
         tabBar.setFillHeight(true);
+        if (features.showCategories()) {
+            tabBar.getChildren().add(categoriesTabButton);
+        }
+        if (features.showFranchises()) {
+            tabBar.getChildren().add(franchisesTabButton);
+        }
 
         sideTabContentHost.setMinHeight(0);
-        sideTabContentHost.getChildren().setAll(categoriesTabContent);
-        categoriesTabButton.setSelected(true);
+        if (features.showCategories()) {
+            sideTabContentHost.getChildren().setAll(categoriesTabContent);
+            categoriesTabButton.setSelected(true);
+        } else if (features.showFranchises()) {
+            sideTabContentHost.getChildren().setAll(franchisesTabContent);
+            franchisesTabButton.setSelected(true);
+        }
         VBox.setVgrow(sideTabContentHost, Priority.ALWAYS);
 
         sideTabGroup.selectedToggleProperty().addListener((obs, previous, next) -> {
@@ -615,22 +638,41 @@ public class ArtworkFormView extends StackPane {
 
         switch (type) {
             case FILM -> {
-                durationField.setPromptText("Ej.: 125");
-                typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
+                if (features.showFilmDuration()) {
+                    durationField.setPromptText("Ej.: 125");
+                    typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
+                }
             }
             case SERIE -> {
-                durationField.setPromptText("Ej.: 45");
-                typeSpecificSection.getChildren().addAll(
-                        UiUtils.createFieldGroup("Duración (minutos)", durationField),
-                        createFieldPair("Temporadas", seasonsField, "Episodios", episodesField));
+                if (features.showFilmDuration()) {
+                    durationField.setPromptText("Ej.: 45");
+                    typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (minutos)", durationField));
+                }
+                if (features.showSerieSeasonsEpisodes()) {
+                    typeSpecificSection.getChildren().add(
+                            createFieldPair("Temporadas", seasonsField, "Episodios", episodesField));
+                }
             }
             case VIDEOGAME -> {
-                durationField.setPromptText("Ej.: 45 o 12,5");
-                typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (horas)", durationField));
+                if (features.showVideogameDuration()) {
+                    durationField.setPromptText("Ej.: 45 o 12,5");
+                    typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Duración (horas)", durationField));
+                }
             }
-            case BOOK -> typeSpecificSection.getChildren().add(
-                    createFieldPair("Páginas", pagesField, "Capítulos", chaptersField));
+            case BOOK -> {
+                if (features.showBookPages() && features.showBookChapters()) {
+                    typeSpecificSection.getChildren().add(
+                            createFieldPair("Páginas", pagesField, "Capítulos", chaptersField));
+                } else if (features.showBookPages()) {
+                    typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Páginas", pagesField));
+                } else if (features.showBookChapters()) {
+                    typeSpecificSection.getChildren().add(UiUtils.createFieldGroup("Capítulos", chaptersField));
+                }
+            }
         }
+        boolean hasFields = !typeSpecificSection.getChildren().isEmpty();
+        typeSpecificSection.setVisible(hasFields);
+        typeSpecificSection.setManaged(hasFields);
     }
 
     private HBox createFieldPair(String label1, TextField field1, String label2, TextField field2) {
@@ -812,45 +854,76 @@ public class ArtworkFormView extends StackPane {
 
         switch (type) {
             case FILM -> {
-                Optional<Integer> d = readPositiveInteger(durationField,
-                        "La duración debe ser un número entero positivo.");
-                if (d == null) {
-                    return;
+                if (features.showFilmDuration()) {
+                    Optional<Integer> d = readPositiveInteger(durationField,
+                            "La duración debe ser un número entero positivo.");
+                    if (d == null) {
+                        return;
+                    }
+                    duration = d.map(Integer::floatValue).orElse(null);
+                } else if (existingArtwork instanceof Film existingFilm) {
+                    duration = existingFilm.getDuration();
                 }
-                duration = d.map(Integer::floatValue).orElse(null);
             }
             case VIDEOGAME -> {
-                Optional<Float> h = readPositiveFloat(durationField,
-                        "La duración en horas debe ser un número positivo.");
-                if (h == null) {
-                    return;
+                if (features.showVideogameDuration()) {
+                    Optional<Float> h = readPositiveFloat(durationField,
+                            "La duración en horas debe ser un número positivo.");
+                    if (h == null) {
+                        return;
+                    }
+                    duration = h.orElse(null);
+                } else if (existingArtwork instanceof Videogame existingGame) {
+                    duration = existingGame.getDuration();
                 }
-                duration = h.orElse(null);
             }
             case SERIE -> {
-                Optional<Integer> d = readPositiveInteger(durationField,
-                        "La duración debe ser un número entero positivo.");
-                Optional<Integer> s = d == null ? null : readPositiveInteger(seasonsField,
-                        "El número de temporadas debe ser un número entero positivo.");
-                Optional<Integer> e = s == null ? null : readPositiveInteger(episodesField,
-                        "El número de episodios debe ser un número entero positivo.");
-                if (e == null) {
-                    return;
+                if (features.showFilmDuration()) {
+                    Optional<Integer> d = readPositiveInteger(durationField,
+                            "La duración debe ser un número entero positivo.");
+                    if (d == null) {
+                        return;
+                    }
+                    duration = d.map(Integer::floatValue).orElse(null);
+                } else if (existingArtwork instanceof Serie existingSerie) {
+                    duration = existingSerie.getDuration();
                 }
-                duration = d.map(Integer::floatValue).orElse(null);
-                seasons = s.orElse(null);
-                episodes = e.orElse(null);
+                if (features.showSerieSeasonsEpisodes()) {
+                    Optional<Integer> s = readPositiveInteger(seasonsField,
+                            "El número de temporadas debe ser un número entero positivo.");
+                    Optional<Integer> e = s == null ? null : readPositiveInteger(episodesField,
+                            "El número de episodios debe ser un número entero positivo.");
+                    if (e == null) {
+                        return;
+                    }
+                    seasons = s.orElse(null);
+                    episodes = e.orElse(null);
+                } else if (existingArtwork instanceof Serie existingSerie) {
+                    seasons = existingSerie.getNumSeason();
+                    episodes = existingSerie.getNumEpisodes();
+                }
             }
             case BOOK -> {
-                Optional<Integer> p = readPositiveInteger(pagesField,
-                        "El número de páginas debe ser un número entero positivo.");
-                Optional<Integer> c = p == null ? null : readPositiveInteger(chaptersField,
-                        "El número de capítulos debe ser un número entero positivo.");
-                if (c == null) {
-                    return;
+                if (features.showBookPages()) {
+                    Optional<Integer> p = readPositiveInteger(pagesField,
+                            "El número de páginas debe ser un número entero positivo.");
+                    if (p == null) {
+                        return;
+                    }
+                    pages = p.orElse(null);
+                } else if (existingArtwork instanceof Book existingBook) {
+                    pages = existingBook.getNumPages();
                 }
-                pages = p.orElse(null);
-                chapters = c.orElse(null);
+                if (features.showBookChapters()) {
+                    Optional<Integer> c = readPositiveInteger(chaptersField,
+                            "El número de capítulos debe ser un número entero positivo.");
+                    if (c == null) {
+                        return;
+                    }
+                    chapters = c.orElse(null);
+                } else if (existingArtwork instanceof Book existingBook) {
+                    chapters = existingBook.getNumChapters();
+                }
             }
         }
 

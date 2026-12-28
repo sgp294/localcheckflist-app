@@ -61,6 +61,7 @@ public class RecordEditorPane extends VBox {
     }
 
     private final ArtworkService artworkService;
+    private final FeatureVisibilityConfig features = AppPreferences.getFeatureVisibility();
 
     private final SegmentedSelector<ReviewState> stateSelector = SegmentedSelector.forReviewState(ReviewState.DONE);
 
@@ -265,11 +266,11 @@ public class RecordEditorPane extends VBox {
         if (type == ArtworkType.SERIE) {
             partLabelTitle.setText("Temporadas vistas");
             partLabelField.setPromptText("Ej.: T1, T2, Completa");
-            setNodeVisible(partLabelGroup, true);
+            setNodeVisible(partLabelGroup, features.showReviewSerieSeasons());
         } else if (type == ArtworkType.VIDEOGAME) {
             partLabelTitle.setText("DLC, expansión o modpack");
             partLabelField.setPromptText("Ej.: Shadow of the Erdtree, Juego base");
-            setNodeVisible(partLabelGroup, true);
+            setNodeVisible(partLabelGroup, features.showReviewGameDlc());
         } else {
             partLabelField.clear();
             setNodeVisible(partLabelGroup, false);
@@ -280,23 +281,23 @@ public class RecordEditorPane extends VBox {
             originTitle.setText("Dónde la vi");
             whereToSeePicker.refresh();
             originContent.getChildren().add(whereToSeePicker);
-            setNodeVisible(originGroup, true);
+            setNodeVisible(originGroup, features.showReviewPlatform());
         } else if (type == ArtworkType.VIDEOGAME) {
             originTitle.setText("Plataforma");
             gamePlatformPicker.refresh();
             originContent.getChildren().add(gamePlatformPicker);
-            setNodeVisible(originGroup, true);
+            setNodeVisible(originGroup, features.showReviewPlatform());
         } else if (type == ArtworkType.BOOK) {
             originTitle.setText("Formato");
             updateBookFormatDisplay();
-            setNodeVisible(originGroup, true);
+            setNodeVisible(originGroup, features.showReviewPlatform());
         } else {
             originTitle.setText("Plataforma / Dónde ver / Formato");
             Label hint = new Label("Selecciona primero una obra para elegir dónde la viste, jugaste o leíste.");
             hint.getStyleClass().add("secondary-text");
             hint.setWrapText(true);
             originContent.getChildren().add(hint);
-            setNodeVisible(originGroup, true);
+            setNodeVisible(originGroup, features.showReviewPlatform());
         }
     }
 
@@ -407,11 +408,13 @@ public class RecordEditorPane extends VBox {
         hideError();
         ReviewState state = stateSelector.getValue();
 
-        String beginLabel = state == ReviewState.PENDING ? "la fecha de estreno" : "la fecha de inicio";
-        Optional<String> beginError = beginDateField.validate(beginLabel);
-        if (beginError.isPresent()) {
-            showError(beginError.get(), beginDateField.getFocusControl());
-            return Optional.empty();
+        if (features.showReviewDates()) {
+            String beginLabel = state == ReviewState.PENDING ? "la fecha de estreno" : "la fecha de inicio";
+            Optional<String> beginError = beginDateField.validate(beginLabel);
+            if (beginError.isPresent()) {
+                showError(beginError.get(), beginDateField.getFocusControl());
+                return Optional.empty();
+            }
         }
 
         String endDate = "";
@@ -421,16 +424,18 @@ public class RecordEditorPane extends VBox {
         if (state == ReviewState.WATCHING) {
             review = reviewArea.getText() == null ? "" : reviewArea.getText().trim();
         } else if (state == ReviewState.DONE) {
-            Optional<String> endError = endDateField.validate("la fecha de fin");
-            if (endError.isPresent()) {
-                showError(endError.get(), endDateField.getFocusControl());
-                return Optional.empty();
-            }
-            Optional<LocalDate> fullBegin = beginDateField.getFullDate();
-            Optional<LocalDate> fullEnd = endDateField.getFullDate();
-            if (fullBegin.isPresent() && fullEnd.isPresent() && fullEnd.get().isBefore(fullBegin.get())) {
-                showError("La fecha de fin no puede ser anterior a la de inicio.", endDateField.getFocusControl());
-                return Optional.empty();
+            if (features.showReviewDates()) {
+                Optional<String> endError = endDateField.validate("la fecha de fin");
+                if (endError.isPresent()) {
+                    showError(endError.get(), endDateField.getFocusControl());
+                    return Optional.empty();
+                }
+                Optional<LocalDate> fullBegin = beginDateField.getFullDate();
+                Optional<LocalDate> fullEnd = endDateField.getFullDate();
+                if (fullBegin.isPresent() && fullEnd.isPresent() && fullEnd.get().isBefore(fullBegin.get())) {
+                    showError("La fecha de fin no puede ser anterior a la de inicio.", endDateField.getFocusControl());
+                    return Optional.empty();
+                }
             }
             endDate = endDateField.getDateValue();
             rating = ratingControl.getRating();
@@ -484,6 +489,8 @@ public class RecordEditorPane extends VBox {
 
     private void applyStateVisibility(ReviewState state) {
         ReviewState effective = state == null ? ReviewState.DONE : state;
+        boolean showDates = features.showReviewDates();
+        setNodeVisible(datesGrid, showDates);
         switch (effective) {
             case PENDING -> {
                 beginDateLabel.setText("Fecha de estreno");
@@ -498,16 +505,16 @@ public class RecordEditorPane extends VBox {
                 reviewLabel.setText("Notas personales en curso");
                 setNodeVisible(endDateGroup, false);
                 setNodeVisible(ratingGroup, false);
-                setNodeVisible(reviewGroup, true);
+                setNodeVisible(reviewGroup, features.showReviewNotes());
             }
             case DONE -> {
                 beginDateLabel.setText("Fecha de inicio");
                 endDateLabel.setText("Fecha de fin");
                 reviewLabel.setText("Reseña privada");
                 GridPane.setColumnSpan(beginDateGroup, 1);
-                setNodeVisible(endDateGroup, true);
-                setNodeVisible(ratingGroup, true);
-                setNodeVisible(reviewGroup, true);
+                setNodeVisible(endDateGroup, showDates);
+                setNodeVisible(ratingGroup, features.showReviewRating());
+                setNodeVisible(reviewGroup, features.showReviewNotes());
             }
         }
     }

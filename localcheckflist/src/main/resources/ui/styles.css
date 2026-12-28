@@ -856,7 +856,7 @@
 }
 
 /* ==========================================================================
-   Check boxes
+   Check boxes and toggle switches
    ========================================================================== */
 
 .check-box {
@@ -885,6 +885,66 @@
 
 .check-box:selected > .box > .mark {
     -fx-background-color: -fx-accent-text-color;
+}
+
+.toggle-setting-row {
+    -fx-padding: 8 10 8 10;
+    -fx-background-color: -fx-surface-subtle-color;
+    -fx-border-color: -fx-border-line-color;
+    -fx-border-width: 1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+    -fx-cursor: hand;
+}
+
+.toggle-setting-row:hover {
+    -fx-border-color: -fx-text-muted-color;
+}
+
+.toggle-row-title {
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -fx-text-color;
+}
+
+.toggle-button.toggle-switch {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-border-width: 0;
+    -fx-padding: 0;
+    -fx-cursor: hand;
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+}
+
+.toggle-switch-track {
+    -fx-background-color: -fx-border-line-color;
+    -fx-border-color: transparent;
+    -fx-border-width: 1.5;
+    -fx-background-radius: 999;
+    -fx-border-radius: 999;
+}
+
+.toggle-switch-thumb {
+    -fx-background-color: -fx-surface-color;
+    -fx-background-radius: 999;
+    -fx-effect: none;
+}
+
+.toggle-button.toggle-switch:hover .toggle-switch-track {
+    -fx-border-color: -fx-text-muted-color;
+}
+
+.toggle-button.toggle-switch:selected .toggle-switch-track {
+    -fx-background-color: -fx-accent-color;
+}
+
+.toggle-button.toggle-switch:selected .toggle-switch-thumb {
+    -fx-background-color: -fx-accent-text-color;
+}
+
+.toggle-button.toggle-switch:focused .toggle-switch-track {
+    -fx-border-color: -fx-accent-link-color;
 }
 
 /* ==========================================================================

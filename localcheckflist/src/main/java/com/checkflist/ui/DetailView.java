@@ -58,6 +58,7 @@ public class DetailView extends StackPane {
     private final CoverLightbox coverLightbox = new CoverLightbox();
 
     private Artwork currentArtwork;
+    private FeatureVisibilityConfig currentFeatures = FeatureVisibilityConfig.allEnabled();
     private Integer selectedRecordId;
     private boolean editingCompletedRecord;
     private RecordEditorPane activeEditor;
@@ -131,6 +132,7 @@ public class DetailView extends StackPane {
                 return;
             }
             currentArtwork = artworkOpt.get();
+            currentFeatures = AppPreferences.getFeatureVisibility();
 
             List<ReviewRecord> records = reviewService.listByArtwork(artworkId);
             Optional<ReviewRecord> activeRecord = reviewService.getActivePendingRecord(artworkId);
@@ -206,7 +208,7 @@ public class DetailView extends StackPane {
 
         StringBuilder summary = new StringBuilder()
                 .append(Formats.formatArtworkType(currentArtwork.getType()));
-        String details = Formats.formatArtworkDetails(currentArtwork);
+        String details = Formats.formatArtworkDetails(currentArtwork, currentFeatures);
         if (!details.isEmpty()) {
             summary.append(" · ").append(details);
         }
@@ -219,7 +221,9 @@ public class DetailView extends StackPane {
         infoColumn.setMinWidth(0);
         HBox.setHgrow(infoColumn, Priority.ALWAYS);
 
-        if (currentArtwork.getFranchises() != null && !currentArtwork.getFranchises().isEmpty()) {
+        if (currentFeatures.showFranchises()
+                && currentArtwork.getFranchises() != null
+                && !currentArtwork.getFranchises().isEmpty()) {
             FlowPane franchisesPane = new FlowPane(6, 6);
             franchisesPane.setAlignment(Pos.CENTER_LEFT);
             for (Franchise franchise : currentArtwork.getFranchises()) {
@@ -251,7 +255,9 @@ public class DetailView extends StackPane {
         VBox header = new VBox(10, topRow);
         header.getStyleClass().add("form-panel");
 
-        if (currentArtwork.getCategories() != null && !currentArtwork.getCategories().isEmpty()) {
+        if (currentFeatures.showCategories()
+                && currentArtwork.getCategories() != null
+                && !currentArtwork.getCategories().isEmpty()) {
             FlowPane categoriesRow = new FlowPane(6, 6);
             categoriesRow.setAlignment(Pos.CENTER_LEFT);
             categoriesRow.setMaxWidth(Double.MAX_VALUE);
@@ -287,29 +293,35 @@ public class DetailView extends StackPane {
         Label stateLabel = new Label(Formats.formatReviewState(record.state()));
         stateLabel.getStyleClass().add("record-status");
 
-        Region spacer = new Region();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        Label ratingLabel = new Label(record.rating() != null ? "★ " + record.rating() + "/10" : "Sin valorar");
-        ratingLabel.getStyleClass().add(record.rating() != null ? "card-rating" : "secondary-text");
-        ratingLabel.setMinWidth(Region.USE_PREF_SIZE);
-
-        HBox topRow = new HBox(6, stateLabel, spacer, ratingLabel);
+        HBox topRow = new HBox(6, stateLabel);
         topRow.setAlignment(Pos.CENTER_LEFT);
+        if (currentFeatures.showReviewRating()) {
+            Region spacer = new Region();
+            HBox.setHgrow(spacer, Priority.ALWAYS);
 
-        Label datesLabel = new Label(Formats.formatRecordDateRange(record));
-        datesLabel.getStyleClass().add("secondary-text");
-        datesLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
+            Label ratingLabel = new Label(record.rating() != null ? "★ " + record.rating() + "/10" : "Sin valorar");
+            ratingLabel.getStyleClass().add(record.rating() != null ? "card-rating" : "secondary-text");
+            ratingLabel.setMinWidth(Region.USE_PREF_SIZE);
+            topRow.getChildren().addAll(spacer, ratingLabel);
+        }
 
-        VBox content = new VBox(4, topRow, datesLabel);
+        VBox content = new VBox(4, topRow);
         content.setMaxWidth(Double.MAX_VALUE);
+
+        String dateRange = currentFeatures.showReviewDates() ? Formats.formatRecordDateRange(record) : "";
+        if (!dateRange.isEmpty()) {
+            Label datesLabel = new Label(dateRange);
+            datesLabel.getStyleClass().add("secondary-text");
+            datesLabel.setTextOverrun(OverrunStyle.ELLIPSIS);
+            content.getChildren().add(datesLabel);
+        }
 
         HBox metaRow = createRecordMetaRow(record);
         if (metaRow != null) {
             content.getChildren().add(metaRow);
         }
 
-        if (!record.review().isBlank()) {
+        if (currentFeatures.showReviewNotes() && !record.review().isBlank()) {
             Label preview = new Label(record.review().replace('\n', ' '));
             preview.getStyleClass().add("muted-text");
             preview.setTextOverrun(OverrunStyle.ELLIPSIS);
@@ -324,8 +336,9 @@ public class DetailView extends StackPane {
         if (selectedRecordId != null && record.id() == selectedRecordId) {
             item.getStyleClass().add("side-list-item-selected");
         }
-        item.setAccessibleText(Formats.formatReviewState(record.state())
-                + ", " + Formats.formatRecordDateRange(record));
+        String accessibleText = Formats.formatReviewState(record.state())
+                + (dateRange.isEmpty() ? "" : ", " + dateRange);
+        item.setAccessibleText(accessibleText);
         item.setOnAction(event -> {
             if (selectedRecordId == null || selectedRecordId != record.id()) {
                 if (!confirmClose()) {
@@ -350,14 +363,17 @@ public class DetailView extends StackPane {
     }
 
     private HBox createRecordMetaRow(ReviewRecord record) {
-        boolean hasWhere = record.whereToSee() != null
+        boolean showPlatform = currentFeatures.showReviewPlatform();
+        boolean hasWhere = showPlatform && record.whereToSee() != null
                 && record.whereToSee().getWhereToSee() != null
                 && !record.whereToSee().getWhereToSee().isBlank();
-        boolean hasPlatform = record.gamePlatform() != null
+        boolean hasPlatform = showPlatform && record.gamePlatform() != null
                 && record.gamePlatform().getGameplatform() != null
                 && !record.gamePlatform().getGameplatform().isBlank();
-        boolean hasFormat = record.bookFormat() != null;
-        boolean hasPart = record.partLabel() != null;
+        boolean hasFormat = showPlatform && record.bookFormat() != null;
+        boolean hasPart = currentFeatures.showPartLabelFor(currentArtwork.getType())
+                && record.partLabel() != null
+                && !record.partLabel().isBlank();
 
         if (!hasWhere && !hasPlatform && !hasFormat && !hasPart) {
             return null;
