@@ -1,6 +1,7 @@
 package com.checkflist.service;
 
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.text.Collator;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import java.util.regex.Pattern;
 
 import com.checkflist.db.ArtworkDAO;
 import com.checkflist.db.CategoryDAO;
+import com.checkflist.db.Database;
 import com.checkflist.db.FranchiseDAO;
 import com.checkflist.db.GamePlatformDAO;
 import com.checkflist.db.ReviewDAO;
@@ -44,10 +46,16 @@ import com.checkflist.model.WhereToSee;
  */
 public class ArtworkService {
 
-    private static final Collator SPANISH_COLLATOR = Collator.getInstance(Locale.forLanguageTag("es"));
+    private static final ThreadLocal<Collator> SPANISH_COLLATOR = ThreadLocal.withInitial(() -> {
+        Collator collator = Collator.getInstance(Locale.forLanguageTag("es"));
+        collator.setStrength(Collator.PRIMARY);
+        return collator;
+    });
 
-    static {
-        SPANISH_COLLATOR.setStrength(Collator.PRIMARY);
+    /** Immutable in-memory snapshot of artworks and grouped review records loaded over a single SQLite connection. */
+    public record CatalogSnapshot(
+            List<Artwork> artworks,
+            Map<Integer, List<ReviewRecord>> recordsByArtwork) {
     }
 
     private static final Pattern YEAR_PATTERN = Pattern.compile("^(\\d{4})(?:-(\\d{2}))?(?:-(\\d{2}))?$");
@@ -100,6 +108,25 @@ public class ArtworkService {
     }
 
     /**
+     * Loads all artworks and consumption records in a single SQLite connection
+     * so repeated filtering, tab switching, and option refreshes can run purely
+     * in memory.
+     */
+    public CatalogSnapshot loadSnapshot() {
+        return query(() -> {
+            try (Connection conn = Database.getConnection()) {
+                List<Artwork> artworks = artworkDAO.findAll(conn);
+                List<ReviewRecord> allRecords = reviewDAO.findAll(conn);
+                Map<Integer, List<ReviewRecord>> recordsByArtwork = new HashMap<>();
+                for (ReviewRecord record : allRecords) {
+                    recordsByArtwork.computeIfAbsent(record.artworkId(), k -> new ArrayList<>()).add(record);
+                }
+                return new CatalogSnapshot(artworks, recordsByArtwork);
+            }
+        }, "Could not load catalog snapshot.");
+    }
+
+    /**
      * Returns record-backed catalog entries applying type, search, category,
      * franchise, platform/service, book format, rating, interval-overlapping
      * period filters, and quick sorting.
@@ -117,6 +144,29 @@ public class ArtworkService {
             boolean pendingOnly,
             boolean newestFirst,
             ArtworkSortOption sortOption) {
+        return listEntries(
+                loadSnapshot(),
+                type, searchText, category, franchise, platform,
+                bookFormat, ratingFilter, year, month,
+                pendingOnly, newestFirst, sortOption);
+    }
+
+    /** Snapshot-backed overload of {@link #listEntries} avoiding extra SQLite reads. */
+    public List<CatalogEntry> listEntries(
+            CatalogSnapshot snapshot,
+            ArtworkType type,
+            String searchText,
+            String category,
+            String franchise,
+            String platform,
+            BookFormat bookFormat,
+            RatingFilter ratingFilter,
+            Integer year,
+            Integer month,
+            boolean pendingOnly,
+            boolean newestFirst,
+            ArtworkSortOption sortOption) {
+        Objects.requireNonNull(snapshot, "Catalog snapshot is required");
         String normalizedSearch = normalizeKey(searchText);
         String normalizedCategory = isAllFilter(category) ? "" : normalizeKey(category);
         String normalizedFranchise = isAllFilter(franchise) ? "" : normalizeKey(franchise);
@@ -124,12 +174,8 @@ public class ArtworkService {
         RatingFilter effectiveRating = ratingFilter == null ? RatingFilter.ANY : ratingFilter;
         ArtworkSortOption effectiveSort = sortOption == null ? ArtworkSortOption.DEFAULT : sortOption;
 
-        List<Artwork> artworks = query(artworkDAO::findAll, "Could not load artworks.");
-        List<ReviewRecord> allRecords = query(reviewDAO::findAll, "Could not load consumption records.");
-        Map<Integer, List<ReviewRecord>> recordsByArtwork = new HashMap<>();
-        for (ReviewRecord record : allRecords) {
-            recordsByArtwork.computeIfAbsent(record.artworkId(), k -> new ArrayList<>()).add(record);
-        }
+        List<Artwork> artworks = snapshot.artworks();
+        Map<Integer, List<ReviewRecord>> recordsByArtwork = snapshot.recordsByArtwork();
 
         List<CatalogEntry> entries = new ArrayList<>();
         for (Artwork artwork : artworks) {
@@ -193,12 +239,30 @@ public class ArtworkService {
             String selectedPlatform,
             BookFormat selectedBookFormat,
             Integer selectedYear) {
-        List<Artwork> artworks = query(artworkDAO::findAll, "Could not load artworks.");
-        List<ReviewRecord> allRecords = query(reviewDAO::findAll, "Could not load consumption records.");
-        Map<Integer, List<ReviewRecord>> recordsByArtwork = new HashMap<>();
-        for (ReviewRecord record : allRecords) {
-            recordsByArtwork.computeIfAbsent(record.artworkId(), k -> new ArrayList<>()).add(record);
-        }
+        return getAvailableFilterOptions(
+                loadSnapshot(),
+                type,
+                pendingOnly,
+                selectedCategory,
+                selectedFranchise,
+                selectedPlatform,
+                selectedBookFormat,
+                selectedYear);
+    }
+
+    /** Snapshot-backed overload of {@link #getAvailableFilterOptions} avoiding extra SQLite reads. */
+    public AvailableFilterOptions getAvailableFilterOptions(
+            CatalogSnapshot snapshot,
+            ArtworkType type,
+            boolean pendingOnly,
+            String selectedCategory,
+            String selectedFranchise,
+            String selectedPlatform,
+            BookFormat selectedBookFormat,
+            Integer selectedYear) {
+        Objects.requireNonNull(snapshot, "Catalog snapshot is required");
+        List<Artwork> artworks = snapshot.artworks();
+        Map<Integer, List<ReviewRecord>> recordsByArtwork = snapshot.recordsByArtwork();
 
         Map<String, String> categories = new LinkedHashMap<>();
         Map<String, String> franchises = new LinkedHashMap<>();
@@ -677,13 +741,14 @@ public class ArtworkService {
 
     private static List<String> sortSpanish(Collection<String> names) {
         List<String> sorted = new ArrayList<>(names);
-        sorted.sort(SPANISH_COLLATOR);
+        sorted.sort(SPANISH_COLLATOR.get());
         return sorted;
     }
 
     private static <T> List<T> sortEntities(Collection<T> items, Function<T, String> nameGetter) {
         List<T> list = new ArrayList<>(items);
-        list.sort((a, b) -> SPANISH_COLLATOR.compare(
+        Collator collator = SPANISH_COLLATOR.get();
+        list.sort((a, b) -> collator.compare(
                 Objects.toString(nameGetter.apply(a), ""),
                 Objects.toString(nameGetter.apply(b), "")));
         return list;
@@ -853,7 +918,7 @@ public class ArtworkService {
     }
 
     private int compareTitles(Artwork a, Artwork b) {
-        return SPANISH_COLLATOR.compare(
+        return SPANISH_COLLATOR.get().compare(
                 Objects.toString(a.getTitle(), ""),
                 Objects.toString(b.getTitle(), ""));
     }

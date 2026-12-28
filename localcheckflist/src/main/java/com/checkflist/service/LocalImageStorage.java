@@ -17,6 +17,8 @@ import com.checkflist.db.Database;
  */
 public final class LocalImageStorage {
 
+    private static final long MAX_LOCAL_IMAGE_BYTES = 25L * 1024L * 1024L;
+
     /** Returns the active managed folder for artwork covers. */
     public static Path getCoversDir() {
         return Database.getDataDir().resolve("covers").toAbsolutePath().normalize();
@@ -95,11 +97,16 @@ public final class LocalImageStorage {
      * ({@code covers/...}).
      */
     public static String copyToManagedFolder(File source, Path targetFolder) throws IOException {
+        Path sourcePath = source.toPath();
+        long size = Files.size(sourcePath);
+        if (size > MAX_LOCAL_IMAGE_BYTES) {
+            throw new IOException("La imagen seleccionada supera el tamaño máximo permitido (25 MB).");
+        }
         String originalName = source.getName();
         int dot = originalName.lastIndexOf('.');
         String base = dot > 0 ? originalName.substring(0, dot) : originalName;
         String extension = dot >= 0 ? originalName.substring(dot).toLowerCase(Locale.ROOT) : "";
-        byte[] bytes = Files.readAllBytes(source.toPath());
+        byte[] bytes = Files.readAllBytes(sourcePath);
         return saveOptimizedBytes(bytes, base, extension, targetFolder);
     }
 

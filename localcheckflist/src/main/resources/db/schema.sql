@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS Review (
 );
 
 CREATE INDEX IF NOT EXISTS idx_review_artwork_id ON Review(artwork_id);
+CREATE INDEX IF NOT EXISTS idx_review_state ON Review(state);
+CREATE INDEX IF NOT EXISTS idx_artwork_type ON artwork(type);
 
 ---------------------------------------------------------------------
 -- Join tables
@@ -68,6 +70,8 @@ CREATE TABLE IF NOT EXISTS artwork_category (
   FOREIGN KEY (category_id) REFERENCES category(category_id) ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_artwork_category_cat ON artwork_category(category_id);
+
 CREATE TABLE IF NOT EXISTS artwork_franchise (
   artwork_id INTEGER NOT NULL,
   franchise_id INTEGER NOT NULL,
@@ -75,6 +79,8 @@ CREATE TABLE IF NOT EXISTS artwork_franchise (
   FOREIGN KEY (artwork_id) REFERENCES artwork(artwork_id) ON DELETE CASCADE,
   FOREIGN KEY (franchise_id) REFERENCES franchise(franchise_id) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS idx_artwork_franchise_fran ON artwork_franchise(franchise_id);
 
 CREATE TABLE IF NOT EXISTS review_gamePlatform (
   review_id INTEGER PRIMARY KEY,

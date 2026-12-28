@@ -52,11 +52,11 @@ public class MainController {
     /** Default option for the year filter. */
     public static final String ALL_YEARS = "Todos los años";
 
-    private static final Collator SPANISH_COLLATOR = Collator.getInstance(Locale.forLanguageTag("es"));
-
-    static {
-        SPANISH_COLLATOR.setStrength(Collator.PRIMARY);
-    }
+    private static final ThreadLocal<Collator> SPANISH_COLLATOR = ThreadLocal.withInitial(() -> {
+        Collator collator = Collator.getInstance(Locale.forLanguageTag("es"));
+        collator.setStrength(Collator.PRIMARY);
+        return collator;
+    });
 
     private final MainView view;
     private final ArtworkService artworkService;
@@ -68,6 +68,7 @@ public class MainController {
     private boolean pendingSectionCollapsed = AppPreferences.isCollapsePendingDefault();
     private final Map<String, Boolean> historySectionCollapseOverrides = new HashMap<>();
     private final PauseTransition searchDebounce = new PauseTransition(Duration.millis(150));
+    private ArtworkService.CatalogSnapshot cachedSnapshot;
 
     /**
      * Creates the controller and wires event handlers for the main view.
@@ -164,6 +165,7 @@ public class MainController {
             }
             view.showCatalog(active);
             if (!active && !view.getSettingsButton().isSelected()) {
+                invalidateSnapshot();
                 reloadFilterOptions();
                 reload();
             }
@@ -179,6 +181,7 @@ public class MainController {
             }
             view.showSettings(active);
             if (!active && !view.getCatalogButton().isSelected()) {
+                invalidateSnapshot();
                 reloadFilterOptions();
                 reload();
             }
@@ -290,6 +293,7 @@ public class MainController {
         });
         view.getSettingsView().setOnDataRestored(() -> {
             UiUtils.clearImageCache();
+            invalidateSnapshot();
             reloadFilterOptions();
             reload();
         });
@@ -344,6 +348,17 @@ public class MainController {
         }
     }
 
+    private ArtworkService.CatalogSnapshot ensureSnapshot() {
+        if (cachedSnapshot == null) {
+            cachedSnapshot = artworkService.loadSnapshot();
+        }
+        return cachedSnapshot;
+    }
+
+    private void invalidateSnapshot() {
+        cachedSnapshot = null;
+    }
+
     private void reloadFilterOptions() {
         updatingFilters = true;
         try {
@@ -359,7 +374,9 @@ public class MainController {
             Integer selectedYear = parseSelectedYear();
 
             try {
+                ArtworkService.CatalogSnapshot snapshot = ensureSnapshot();
                 AvailableFilterOptions options = artworkService.getAvailableFilterOptions(
+                        snapshot,
                         type,
                         pendingMode,
                         selectedCategory,
@@ -405,7 +422,7 @@ public class MainController {
             merged.putIfAbsent(UiUtils.normalizeKey(name), name);
         }
         List<String> sorted = new ArrayList<>(merged.values());
-        sorted.sort(SPANISH_COLLATOR);
+        sorted.sort(SPANISH_COLLATOR.get());
         return sorted;
     }
 
@@ -459,7 +476,9 @@ public class MainController {
 
         List<CatalogEntry> entries;
         try {
+            ArtworkService.CatalogSnapshot snapshot = ensureSnapshot();
             entries = artworkService.listEntries(
+                    snapshot,
                     type,
                     searchText,
                     category,
@@ -473,6 +492,7 @@ public class MainController {
                     AppPreferences.isHistoryNewestFirst(),
                     sortOption);
         } catch (PersistenceException ex) {
+            invalidateSnapshot();
             view.showEmptyState(
                     "Error al acceder a la base de datos",
                     "No se pudieron cargar los datos desde SQLite. Comprueba que el archivo de datos sea accesible.");
@@ -683,6 +703,7 @@ public class MainController {
 
     private void onOpenArtwork(Artwork artwork) {
         pushDetailView(artwork, () -> {
+            invalidateSnapshot();
             reloadFilterOptions();
             reload();
         });
@@ -690,6 +711,7 @@ public class MainController {
 
     private void openArtworkDetailFromCatalog(Artwork artwork) {
         pushDetailView(artwork, () -> {
+            invalidateSnapshot();
             reloadFilterOptions();
             reload();
             view.getCatalogButton().setSelected(true);
@@ -752,6 +774,7 @@ public class MainController {
         recordFormRef[0] = recordForm;
 
         view.pushSubView(recordForm, () -> {
+            invalidateSnapshot();
             reloadFilterOptions();
             reload();
         }, recordForm::confirmClose);
@@ -798,8 +821,10 @@ public class MainController {
                 view::popSubView);
         artworkFormRef[0] = artworkForm;
 
-        view.pushSubView(artworkForm, () -> view.getCatalogButton().setSelected(true),
-                () -> artworkFormRef[0].confirmClose());
+        view.pushSubView(artworkForm, () -> {
+            invalidateSnapshot();
+            view.getCatalogButton().setSelected(true);
+        }, () -> artworkFormRef[0].confirmClose());
     }
 
     private void openEditArtworkFromCatalog(Artwork artwork) {
@@ -811,7 +836,9 @@ public class MainController {
                 view::popSubView);
         artworkFormRef[0] = artworkForm;
 
-        view.pushSubView(artworkForm, () -> view.getCatalogButton().setSelected(true),
-                () -> artworkFormRef[0].confirmClose());
+        view.pushSubView(artworkForm, () -> {
+            invalidateSnapshot();
+            view.getCatalogButton().setSelected(true);
+        }, () -> artworkFormRef[0].confirmClose());
     }
 }

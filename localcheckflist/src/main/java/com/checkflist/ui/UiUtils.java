@@ -7,16 +7,19 @@ import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.IntFunction;
 
 import com.checkflist.service.LocalImageStorage;
 
 import javafx.animation.AnimationTimer;
+import javafx.beans.value.ChangeListener;
 import javafx.concurrent.Task;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
@@ -36,8 +39,21 @@ import javafx.util.StringConverter;
  */
 public final class UiUtils {
 
-    private static final ConcurrentHashMap<String, SoftReference<Image>> IMAGE_CACHE =
-            new ConcurrentHashMap<>();
+    private static final int MAX_THUMB_CACHE_ENTRIES = 180;
+    private static final int MAX_FULL_CACHE_ENTRIES = 16;
+
+    private static final Object IMAGE_CACHE_LOCK = new Object();
+    private static final Map<String, SoftReference<Image>> THUMB_CACHE = createLruCache(MAX_THUMB_CACHE_ENTRIES);
+    private static final Map<String, SoftReference<Image>> FULL_IMAGE_CACHE = createLruCache(MAX_FULL_CACHE_ENTRIES);
+
+    private static Map<String, SoftReference<Image>> createLruCache(int maxEntries) {
+        return new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, SoftReference<Image>> eldest) {
+                return size() > maxEntries;
+            }
+        };
+    }
 
     private UiUtils() {
     }
@@ -51,8 +67,8 @@ public final class UiUtils {
     }
 
     /**
-     * Loads a local or remote image scaled to the requested bounds with
-     * {@link SoftReference} caching.
+     * Loads a local or remote image scaled to the requested bounds using a
+     * bounded LRU {@link SoftReference} cache.
      *
      * <p>When {@code backgroundLoading} is {@code true}, the returned image may
      * still be decoding; callers should check {@link Image#getProgress()} or
@@ -63,23 +79,30 @@ public final class UiUtils {
             double requestedWidth,
             double requestedHeight,
             boolean backgroundLoading) {
-        String uri = resolveImageUri(imagePath);
+        String uri = resolveImageUri(imagePath, true);
         if (uri == null) {
             return null;
         }
         int w = (int) Math.round(Math.max(0, requestedWidth));
         int h = (int) Math.round(Math.max(0, requestedHeight));
+        boolean scaled = w > 0 || h > 0;
         String key = uri + "@" + w + "x" + h;
+        Map<String, SoftReference<Image>> cache = scaled ? THUMB_CACHE : FULL_IMAGE_CACHE;
 
-        SoftReference<Image> ref = IMAGE_CACHE.get(key);
-        Image cached = ref != null ? ref.get() : null;
-        if (cached != null) {
-            if (cached.isError()) {
-                IMAGE_CACHE.remove(key, ref);
-            } else if (backgroundLoading
-                    || (cached.getProgress() >= 1.0 && cached.getWidth() > 0 && cached.getHeight() > 0)) {
-                return cached;
+        Image cached;
+        synchronized (IMAGE_CACHE_LOCK) {
+            SoftReference<Image> ref = cache.get(key);
+            cached = ref != null ? ref.get() : null;
+            if (ref != null && cached == null) {
+                cache.remove(key);
+            } else if (cached != null && cached.isError()) {
+                cache.remove(key);
+                cached = null;
             }
+        }
+        if (cached != null && (backgroundLoading
+                || (cached.getProgress() >= 1.0 && cached.getWidth() > 0 && cached.getHeight() > 0))) {
+            return cached;
         }
 
         try {
@@ -91,7 +114,10 @@ public final class UiUtils {
                     return null;
                 }
             }
-            IMAGE_CACHE.put(key, new SoftReference<>(image));
+            synchronized (IMAGE_CACHE_LOCK) {
+                pruneDeadReferences(cache);
+                cache.put(key, new SoftReference<>(image));
+            }
             return image;
         } catch (IllegalArgumentException ex) {
             return null;
@@ -100,20 +126,45 @@ public final class UiUtils {
 
     /** Clears all cached decoded images (e.g., after restoring or resetting data). */
     public static void clearImageCache() {
-        IMAGE_CACHE.clear();
+        synchronized (IMAGE_CACHE_LOCK) {
+            THUMB_CACHE.clear();
+            FULL_IMAGE_CACHE.clear();
+        }
     }
 
     /** Evicts every cached resolution entry belonging to {@code imagePath}. */
     public static void invalidateImageCache(String imagePath) {
-        String uri = resolveImageUri(imagePath);
+        String uri = resolveImageUri(imagePath, false);
         if (uri == null) {
             return;
         }
         String prefix = uri + "@";
-        IMAGE_CACHE.keySet().removeIf(key -> key.startsWith(prefix));
+        synchronized (IMAGE_CACHE_LOCK) {
+            removeByPrefixOrDead(THUMB_CACHE, prefix);
+            removeByPrefixOrDead(FULL_IMAGE_CACHE, prefix);
+        }
     }
 
-    private static String resolveImageUri(String imagePath) {
+    private static void pruneDeadReferences(Map<String, SoftReference<Image>> cache) {
+        Iterator<Map.Entry<String, SoftReference<Image>>> it = cache.entrySet().iterator();
+        while (it.hasNext()) {
+            if (it.next().getValue().get() == null) {
+                it.remove();
+            }
+        }
+    }
+
+    private static void removeByPrefixOrDead(Map<String, SoftReference<Image>> cache, String prefix) {
+        Iterator<Map.Entry<String, SoftReference<Image>>> it = cache.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, SoftReference<Image>> entry = it.next();
+            if (entry.getKey().startsWith(prefix) || entry.getValue().get() == null) {
+                it.remove();
+            }
+        }
+    }
+
+    private static String resolveImageUri(String imagePath, boolean requireExists) {
         if (imagePath == null || imagePath.isBlank()) {
             return null;
         }
@@ -122,7 +173,7 @@ public final class UiUtils {
             return trimmed;
         }
         Path path = LocalImageStorage.resolveLocalPath(trimmed);
-        if (path == null || !Files.isRegularFile(path)) {
+        if (path == null || (requireExists && !Files.isRegularFile(path))) {
             return null;
         }
         return path.toUri().toString();
@@ -376,6 +427,8 @@ public final class UiUtils {
         private final BatchLoader batchLoader;
         private final Pane itemsContainer;
         private final Pane footerHost;
+        private final ScrollPane scrollPane;
+        private final ChangeListener<Number> scrollListener;
         private final int pageSize;
         private final Button loadMoreButton = new Button();
 
@@ -404,6 +457,7 @@ public final class UiUtils {
             this.batchLoader = Objects.requireNonNull(batchLoader, "BatchLoader is required");
             this.itemsContainer = Objects.requireNonNull(itemsContainer, "Items container is required");
             this.footerHost = Objects.requireNonNull(footerHost, "Footer host is required");
+            this.scrollPane = scrollPane;
             this.pageSize = Math.max(1, pageSize);
 
             loadMoreButton.getStyleClass().add("load-more-button");
@@ -411,13 +465,16 @@ public final class UiUtils {
             loadMoreButton.setOnAction(event -> loadNextPage(true));
 
             if (scrollPane != null) {
-                scrollPane.vvalueProperty().addListener((obs, oldVal, newVal) -> {
+                this.scrollListener = (obs, oldVal, newVal) -> {
                     if (newVal.doubleValue() >= AUTO_LOAD_THRESHOLD
                             && !pageLoading
                             && loadedCount < totalCount) {
                         loadNextPage(false);
                     }
-                });
+                };
+                scrollPane.vvalueProperty().addListener(this.scrollListener);
+            } else {
+                this.scrollListener = null;
             }
         }
 
@@ -435,11 +492,26 @@ public final class UiUtils {
             }
         }
 
-        /** Cancels queued batches for the active dataset and removes the footer button. */
+        /**
+         * Cancels queued batches for the active dataset, releases its factory
+         * reference, and removes the footer button while keeping the scroll
+         * listener active for reuse via {@link #reset(int, IntFunction)}.
+         */
         public void cancel() {
             batchLoader.cancelTag(currentTag);
             pageLoading = false;
+            nodeFactory = null;
+            totalCount = 0;
+            loadedCount = 0;
             footerHost.getChildren().remove(loadMoreButton);
+        }
+
+        /** Cancels active work and detaches the scroll listener so the instance can be garbage-collected. */
+        public void dispose() {
+            cancel();
+            if (scrollPane != null && scrollListener != null) {
+                scrollPane.vvalueProperty().removeListener(scrollListener);
+            }
         }
 
         private void loadNextPage(boolean prioritize) {

@@ -67,6 +67,19 @@ public class BackupService {
             long bytesSaved) {
     }
 
+    /** Result of deleting unreferenced files inside {@code covers/} and compacting SQLite. */
+    public record MaintenanceSummary(
+            int orphanFilesDeleted,
+            long orphanBytesFreed,
+            long databaseBytesBefore,
+            long databaseBytesAfter) {
+
+        /** Returns the non-negative number of database bytes reclaimed by {@code VACUUM}. */
+        public long databaseBytesSaved() {
+            return Math.max(0L, databaseBytesBefore - databaseBytesAfter);
+        }
+    }
+
     /** Creates the backup service dynamically targeting the active application data directory. */
     public BackupService() {
         this.fixedDataDir = null;
@@ -386,6 +399,161 @@ public class BackupService {
         return new ImageOptimizationSummary(totalScanned, optimizedCount, bytesSaved);
     }
 
+    /**
+     * Deletes unreferenced files under {@code covers/} (and removes any empty
+     * subdirectories except {@code covers/} and {@code covers/platforms/}), then
+     * compacts {@code checkflist.db} via {@code VACUUM}.
+     */
+    public MaintenanceSummary cleanOrphanedImagesAndCompact() throws IOException {
+        Path activeDataDir = getDataDirectory().toAbsolutePath().normalize();
+        Path activeCoversDir = getCoversDirectory().toAbsolutePath().normalize();
+        Path dbFile = activeDataDir.resolve(DB_ENTRY_NAME);
+
+        int deletedCount = 0;
+        long freedBytes = 0L;
+
+        if (Files.isDirectory(activeCoversDir)) {
+            Set<Path> referenced = collectReferencedManagedFiles(dbFile, activeDataDir, activeCoversDir);
+            List<Path> files;
+            try (Stream<Path> paths = Files.walk(activeCoversDir)) {
+                files = paths.filter(Files::isRegularFile).sorted().toList();
+            }
+            for (Path file : files) {
+                Path normalized = file.toAbsolutePath().normalize();
+                if (!referenced.contains(normalized)) {
+                    long size = fileSizeIfExists(normalized);
+                    try {
+                        if (Files.deleteIfExists(normalized)) {
+                            deletedCount++;
+                            freedBytes += size;
+                        }
+                    } catch (IOException ignored) {
+                        // Skip locked files without aborting maintenance.
+                    }
+                }
+            }
+            removeEmptySubdirectories(activeCoversDir);
+        }
+
+        long dbBytesBefore = getDatabaseDiskBytes(activeDataDir);
+        if (Files.isRegularFile(dbFile)) {
+            vacuumDatabase(dbFile);
+        }
+        long dbBytesAfter = getDatabaseDiskBytes(activeDataDir);
+        return new MaintenanceSummary(deletedCount, freedBytes, dbBytesBefore, dbBytesAfter);
+    }
+
+    private long getDatabaseDiskBytes(Path activeDataDir) throws IOException {
+        long dbBytes = fileSizeIfExists(activeDataDir.resolve(DB_ENTRY_NAME));
+        for (String suffix : SQLITE_SIDECAR_SUFFIXES) {
+            dbBytes += fileSizeIfExists(activeDataDir.resolve(DB_ENTRY_NAME + suffix));
+        }
+        return dbBytes;
+    }
+
+    private Set<Path> collectReferencedManagedFiles(
+            Path dbFile,
+            Path activeDataDir,
+            Path activeCoversDir) {
+        Set<Path> referenced = new HashSet<>();
+        if (!Files.isRegularFile(dbFile)) {
+            return referenced;
+        }
+        try (Connection conn = openDirectConnection(dbFile)) {
+            collectTableImagePaths(conn, "artwork", activeDataDir, activeCoversDir, referenced);
+            collectTableImagePaths(conn, "gamePlatform", activeDataDir, activeCoversDir, referenced);
+            collectTableImagePaths(conn, "whereToSee", activeDataDir, activeCoversDir, referenced);
+        } catch (SQLException e) {
+            throw new PersistenceException("Could not scan database image references.", e);
+        }
+        return referenced;
+    }
+
+    private void collectTableImagePaths(
+            Connection conn,
+            String table,
+            Path activeDataDir,
+            Path activeCoversDir,
+            Set<Path> target) throws SQLException {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT image FROM " + table + " WHERE image IS NOT NULL AND TRIM(image) <> ''")) {
+            while (rs.next()) {
+                String raw = rs.getString("image").trim();
+                Path resolved = resolveManagedFilePath(raw, activeDataDir, activeCoversDir);
+                if (resolved != null) {
+                    target.add(resolved);
+                }
+            }
+        }
+    }
+
+    private Path resolveManagedFilePath(String raw, Path activeDataDir, Path activeCoversDir) {
+        String lower = raw.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file:")) {
+            return null;
+        }
+        try {
+            Path parsed = Path.of(raw);
+            Path resolved = parsed.isAbsolute()
+                    ? parsed.normalize()
+                    : activeDataDir.resolve(parsed).toAbsolutePath().normalize();
+            if (resolved.startsWith(activeCoversDir) && !resolved.equals(activeCoversDir)) {
+                return resolved;
+            }
+        } catch (RuntimeException ignored) {
+            // Fall through to portable prefix resolution.
+        }
+        String portable = toPortableCoverPath(raw, activeDataDir, activeCoversDir, activeCoversDir);
+        if (portable != null && portable.startsWith(COVERS_PREFIX)) {
+            Path candidate = activeDataDir.resolve(portable).toAbsolutePath().normalize();
+            if (candidate.startsWith(activeCoversDir) && !candidate.equals(activeCoversDir)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private void removeEmptySubdirectories(Path coversDir) throws IOException {
+        Path platformsDir = coversDir.resolve("platforms").toAbsolutePath().normalize();
+        List<Path> dirs;
+        try (Stream<Path> paths = Files.walk(coversDir)) {
+            dirs = paths.filter(Files::isDirectory)
+                    .sorted(Comparator.reverseOrder())
+                    .toList();
+        }
+        for (Path dir : dirs) {
+            Path normalized = dir.toAbsolutePath().normalize();
+            if (normalized.equals(coversDir) || normalized.equals(platformsDir)) {
+                continue;
+            }
+            try (Stream<Path> entries = Files.list(normalized)) {
+                if (entries.findAny().isEmpty()) {
+                    Files.deleteIfExists(normalized);
+                }
+            } catch (IOException ignored) {
+                // Skip directory if busy.
+            }
+        }
+    }
+
+    private void vacuumDatabase(Path dbFile) {
+        try (Connection conn = openDirectConnection(dbFile);
+             Statement st = conn.createStatement()) {
+            st.execute("VACUUM");
+        } catch (SQLException e) {
+            throw new PersistenceException("Could not compact SQLite database.", e);
+        }
+    }
+
+    private Connection openDirectConnection(Path dbFile) throws SQLException {
+        Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath());
+        try (Statement st = conn.createStatement()) {
+            st.execute("PRAGMA busy_timeout = 5000");
+        }
+        return conn;
+    }
+
     private long fileSizeIfExists(Path path) throws IOException {
         return Files.isRegularFile(path) ? Files.size(path) : 0L;
     }
@@ -406,7 +574,7 @@ public class BackupService {
             String oldBackslash,
             String oldAbsolute,
             String newRelative) throws SQLException {
-        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath())) {
+        try (Connection conn = openDirectConnection(dbFile)) {
             conn.setAutoCommit(false);
             try {
                 updateImageColumn(conn, "artwork", oldRelative, oldBackslash, oldAbsolute, newRelative);
@@ -445,7 +613,7 @@ public class BackupService {
         if (!Files.isRegularFile(dbFile)) {
             return;
         }
-        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath())) {
+        try (Connection conn = openDirectConnection(dbFile)) {
             conn.setAutoCommit(false);
             try {
                 normalizeTableImagePaths(conn, "artwork", "artwork_id",
@@ -629,7 +797,7 @@ public class BackupService {
     }
 
     private void validateSqliteDatabase(Path dbFile) {
-        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath());
+        try (Connection conn = openDirectConnection(dbFile);
              Statement st = conn.createStatement()) {
             try (ResultSet integrity = st.executeQuery("PRAGMA integrity_check")) {
                 if (!integrity.next() || !"ok".equalsIgnoreCase(integrity.getString(1))) {

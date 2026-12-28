@@ -680,7 +680,7 @@ public class MainView extends BorderPane {
 
     private void cancelActiveRender() {
         if (activeFlatList != null) {
-            activeFlatList.cancel();
+            activeFlatList.dispose();
             activeFlatList = null;
         }
         batchLoader.cancel();
@@ -748,8 +748,20 @@ public class MainView extends BorderPane {
         }
 
         int[] remainingImmediateBudget = { INITIAL_IMMEDIATE_BUDGET };
-        for (SectionData section : nonEmpty) {
-            listContainer.getChildren().add(createCardSection(section, remainingImmediateBudget));
+        if (nonEmpty.size() > 16) {
+            activeFlatList = new UiUtils.IncrementalList(
+                    batchLoader,
+                    listContainer,
+                    listContainer,
+                    scrollArea,
+                    12);
+            activeFlatList.reset(
+                    nonEmpty.size(),
+                    i -> createCardSection(nonEmpty.get(i), remainingImmediateBudget));
+        } else {
+            for (SectionData section : nonEmpty) {
+                listContainer.getChildren().add(createCardSection(section, remainingImmediateBudget));
+            }
         }
         showGrid();
     }
@@ -808,7 +820,7 @@ public class MainView extends BorderPane {
         Runnable unmountGrid = () -> {
             batchLoader.cancelTag(sectionTag);
             if (sectionListRef[0] != null) {
-                sectionListRef[0].cancel();
+                sectionListRef[0].dispose();
                 sectionListRef[0] = null;
             }
             if (gridRef[0] != null) {

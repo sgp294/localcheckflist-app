@@ -57,9 +57,22 @@ public class ReviewDAO {
      * @throws SQLException if a database error occurs
      */
     public List<ReviewRecord> findAll() throws SQLException {
+        try (Connection conn = Database.getConnection()) {
+            return findAll(conn);
+        }
+    }
+
+    /**
+     * Retrieves all review records using the provided connection, ordered by
+     * creation order ({@code review_id}).
+     *
+     * @param conn the connection to use
+     * @return all review records
+     * @throws SQLException if a database error occurs
+     */
+    public List<ReviewRecord> findAll(Connection conn) throws SQLException {
         String sql = BASE_SELECT + "ORDER BY r.review_id";
-        try (Connection conn = Database.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql);
+        try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             List<ReviewRecord> records = new ArrayList<>();
             while (rs.next()) {

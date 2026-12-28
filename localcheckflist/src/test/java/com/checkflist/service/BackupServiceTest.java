@@ -342,6 +342,46 @@ class BackupServiceTest {
     }
 
     @Test
+    void cleanOrphanedImagesAndCompactRemovesUnreferencedFilesAndPreservesReferenced() throws IOException {
+        Path platformsDir = coversDir.resolve("platforms");
+        Path extraSubdir = coversDir.resolve("temp-subdir");
+        Files.createDirectories(platformsDir);
+        Files.createDirectories(extraSubdir);
+
+        Path keptCover = coversDir.resolve("kept-cover.jpg");
+        Path keptIcon = platformsDir.resolve("kept-icon.png");
+        Path orphanCover = coversDir.resolve("orphan-cover.jpg");
+        Path orphanIcon = platformsDir.resolve("orphan-icon.png");
+        Path orphanNested = extraSubdir.resolve("stale.jpg");
+
+        Files.writeString(keptCover, "keep-me");
+        Files.writeString(keptIcon, "keep-icon");
+        Files.writeString(orphanCover, "orphan-cover-bytes");
+        Files.writeString(orphanIcon, "orphan-icon-bytes");
+        Files.writeString(orphanNested, "stale-bytes");
+
+        Artwork film = artworkService.save(new Film(
+                null, "Kept Film", "covers/kept-cover.jpg", List.of(), List.of(), 100f));
+        artworkService.saveWhereToSee("Max", keptIcon.toAbsolutePath().normalize().toString());
+
+        BackupService.MaintenanceSummary summary = backupService.cleanOrphanedImagesAndCompact();
+        assertEquals(3, summary.orphanFilesDeleted());
+        assertTrue(summary.orphanBytesFreed() > 0L);
+        assertTrue(summary.databaseBytesAfter() > 0L);
+
+        assertTrue(Files.isRegularFile(keptCover));
+        assertTrue(Files.isRegularFile(keptIcon));
+        assertFalse(Files.exists(orphanCover));
+        assertFalse(Files.exists(orphanIcon));
+        assertFalse(Files.exists(orphanNested));
+        assertFalse(Files.exists(extraSubdir));
+        assertTrue(Files.isDirectory(coversDir));
+        assertTrue(Files.isDirectory(platformsDir));
+
+        assertEquals("Kept Film", artworkService.findById(film.getArtworkId()).orElseThrow().getTitle());
+    }
+
+    @Test
     void changeDataDirectoryRejectsSameOrNestedDirectories() {
         BackupService dynamicService = new BackupService();
         assertThrows(IllegalArgumentException.class,

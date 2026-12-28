@@ -198,11 +198,15 @@ public class CatalogView extends BorderPane {
         this.onOpenArtwork = onOpenArtwork;
     }
 
-    /** Cancels pending progressive row rendering and filter debounce timers. */
+    /** Cancels pending progressive row rendering, timers, and releases cached section rows. */
     public void cancelPendingWork() {
         incrementalList.cancel();
         batchLoader.cancel();
         filterDebounce.stop();
+        cachedArtworks = List.of();
+        cachedItems = List.of();
+        sectionLoaded = false;
+        listPane.getChildren().clear();
     }
 
     /** Resets transient editing state and refreshes the active catalog section. */
@@ -818,8 +822,11 @@ public class CatalogView extends BorderPane {
             }
         };
         task.setOnSucceeded(event -> {
-            if (saveIcon(name, task.getValue())) {
+            String storedPath = task.getValue();
+            if (saveIcon(name, storedPath)) {
                 UiUtils.hideError(statusLabel);
+            } else if (storedPath != null && !storedPath.isBlank()) {
+                artworkService.deleteImageIfUnused(storedPath);
             }
         });
         task.setOnFailed(event -> showStatus(errorMessage, true));

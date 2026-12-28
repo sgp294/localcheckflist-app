@@ -362,6 +362,20 @@ class ArtworkServiceTest {
         assertTrue(pendingGames.whereToSee().isEmpty());
         assertEquals(List.of("Steam"), pendingGames.gamePlatforms());
         assertEquals(List.of(2026), pendingGames.years());
+
+        // Snapshot overloads must match direct DB-backed queries identically.
+        ArtworkService.CatalogSnapshot snapshot = artworkService.loadSnapshot();
+        assertEquals(
+                pendingGames,
+                artworkService.getAvailableFilterOptions(
+                        snapshot, ArtworkType.VIDEOGAME, true, null, null, null, null, null));
+        assertEquals(
+                artworkService.listEntries(
+                        null, null, null, null, null, null, RatingFilter.MIN_8, 2025, null,
+                        false, true, ArtworkSortOption.RATING_DESC),
+                artworkService.listEntries(
+                        snapshot, null, null, null, null, null, null, RatingFilter.MIN_8, 2025, null,
+                        false, true, ArtworkSortOption.RATING_DESC));
     }
 
     private List<String> titlesFor(

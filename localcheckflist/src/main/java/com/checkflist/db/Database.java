@@ -44,6 +44,7 @@ public final class Database {
         try (Statement st = conn.createStatement()) {
             // SQLite disables foreign keys by default; cascading deletes depend on this.
             st.execute("PRAGMA foreign_keys = ON");
+            st.execute("PRAGMA busy_timeout = 5000");
         }
         return conn;
     }

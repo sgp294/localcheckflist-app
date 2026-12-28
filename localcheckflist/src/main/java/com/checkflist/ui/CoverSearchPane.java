@@ -74,6 +74,11 @@ public class CoverSearchPane extends VBox {
         setVisible(false);
         setManaged(false);
         setMinHeight(0);
+        sceneProperty().addListener((obs, previous, next) -> {
+            if (next == null) {
+                cancel();
+            }
+        });
 
         buildLayout();
     }
@@ -226,6 +231,7 @@ public class CoverSearchPane extends VBox {
             Button card = createResultCard(result, executor, generation);
             resultsGrid.getChildren().add(card);
         }
+        executor.shutdown();
     }
 
     private Button createResultCard(WebCoverResult result, ExecutorService executor, int generation) {

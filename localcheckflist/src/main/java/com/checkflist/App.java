@@ -54,6 +54,11 @@ public class App extends Application {
         ThemeManager.apply(scene, stage);
         controller.installShortcuts(scene);
 
+        stage.setOnCloseRequest(event -> {
+            if (!mainView.canCloseSubViews()) {
+                event.consume();
+            }
+        });
         stage.setTitle("LocalCheckflist");
         stage.setMinWidth(MIN_WIDTH);
         stage.setMinHeight(MIN_HEIGHT);

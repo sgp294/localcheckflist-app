@@ -83,6 +83,10 @@ class DatabaseTest {
                 }
             }
             assertTrue(indexes.contains("idx_review_artwork_id"));
+            assertTrue(indexes.contains("idx_review_state"));
+            assertTrue(indexes.contains("idx_artwork_type"));
+            assertTrue(indexes.contains("idx_artwork_category_cat"));
+            assertTrue(indexes.contains("idx_artwork_franchise_fran"));
         }
     }
 

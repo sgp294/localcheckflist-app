@@ -12,6 +12,7 @@ import com.checkflist.model.ArtworkType;
 import com.checkflist.service.BackupService;
 import com.checkflist.service.BackupService.DataDirectoryChangeResult;
 import com.checkflist.service.BackupService.ImageOptimizationSummary;
+import com.checkflist.service.BackupService.MaintenanceSummary;
 import com.checkflist.service.BackupService.StorageSummary;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
 import com.checkflist.ui.AppPreferences.TypeTabDisplayMode;
@@ -189,6 +190,7 @@ public class SettingsView extends BorderPane {
     private final Label locationStatusLabel = new Label();
     private final Label coversStorageLabel = new Label("Calculando…");
     private final Button optimizeImagesButton = new Button("Optimizar imágenes guardadas");
+    private final Button cleanMaintenanceButton = new Button("Limpiar huérfanas y compactar BD");
     private final Label optimizeStatusLabel = new Label();
     private final Button exportBackupButton = new Button("Exportar copia…");
     private final Button restoreBackupButton = new Button("Restaurar copia…");
@@ -751,6 +753,9 @@ public class SettingsView extends BorderPane {
         optimizeDescription.setWrapText(true);
 
         optimizeImagesButton.setOnAction(event -> handleOptimizeImages());
+        cleanMaintenanceButton.setOnAction(event -> handleCleanMaintenance());
+        HBox imageActions = new HBox(10, optimizeImagesButton, cleanMaintenanceButton);
+        imageActions.setAlignment(Pos.CENTER_LEFT);
         optimizeStatusLabel.setWrapText(true);
         UiUtils.hideError(optimizeStatusLabel);
 
@@ -758,7 +763,7 @@ public class SettingsView extends BorderPane {
                 imagesTitle,
                 coversStorageLabel,
                 optimizeDescription,
-                optimizeImagesButton,
+                imageActions,
                 optimizeStatusLabel);
         imagesCard.getStyleClass().add("form-panel");
 
@@ -824,6 +829,40 @@ public class SettingsView extends BorderPane {
             ConfirmDialog.showError(getOwnerWindow(), "Error al optimizar imágenes", message);
         });
         UiUtils.runDaemonTask(task, "image-batch-optimize");
+    }
+
+    private void handleCleanMaintenance() {
+        setBackupBusy(true, optimizeStatusLabel, "Limpiando imágenes huérfanas y compactando la base de datos…");
+        Task<MaintenanceSummary> task = new Task<>() {
+            @Override
+            protected MaintenanceSummary call() throws Exception {
+                return backupService.cleanOrphanedImagesAndCompact();
+            }
+        };
+        task.setOnSucceeded(event -> {
+            MaintenanceSummary summary = task.getValue();
+            UiUtils.clearImageCache();
+            setBackupBusy(false, null, null);
+            refreshStorageSummary();
+            String message;
+            if (summary.orphanFilesDeleted() == 0 && summary.databaseBytesSaved() == 0) {
+                message = "No se encontraron imágenes huérfanas; base de datos compactada.";
+            } else {
+                String filesWord = summary.orphanFilesDeleted() == 1 ? " huérfana" : " huérfanas";
+                message = "Eliminadas " + summary.orphanFilesDeleted() + filesWord
+                        + " (" + Formats.formatByteSize(summary.orphanBytesFreed())
+                        + ") y compactada la BD (ahorro: "
+                        + Formats.formatByteSize(summary.databaseBytesSaved()) + ").";
+            }
+            showStatusLabel(optimizeStatusLabel, message, BackupStatus.SUCCESS);
+        });
+        task.setOnFailed(event -> {
+            setBackupBusy(false, null, null);
+            String message = "No se pudo completar el mantenimiento de almacenamiento.";
+            showStatusLabel(optimizeStatusLabel, message, BackupStatus.ERROR);
+            ConfirmDialog.showError(getOwnerWindow(), "Error de mantenimiento", message);
+        });
+        UiUtils.runDaemonTask(task, "storage-maintenance");
     }
 
     private void refreshStorageSummary() {
@@ -1173,6 +1212,7 @@ public class SettingsView extends BorderPane {
         exportBackupButton.setDisable(busy);
         restoreBackupButton.setDisable(busy);
         optimizeImagesButton.setDisable(busy);
+        cleanMaintenanceButton.setDisable(busy);
         resetDatabaseButton.setDisable(busy);
         if (targetLabel != null && statusMessage != null) {
             showStatusLabel(targetLabel, statusMessage, BackupStatus.INFO);

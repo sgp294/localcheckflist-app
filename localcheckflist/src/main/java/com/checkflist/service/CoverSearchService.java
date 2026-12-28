@@ -1,6 +1,8 @@
 package com.checkflist.service;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -32,6 +34,13 @@ public class CoverSearchService {
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
     private static final int MAX_RESULTS = 18;
     private static final int MIN_PRIMARY_RESULTS = 6;
+    private static final long MAX_IMAGE_BYTES = 20L * 1024L * 1024L;
+    private static final int READ_BUFFER_SIZE = 8192;
+
+    private static final HttpClient SHARED_CLIENT = HttpClient.newBuilder()
+            .connectTimeout(TIMEOUT)
+            .followRedirects(HttpClient.Redirect.NORMAL)
+            .build();
 
     private static final AtomicInteger WORKER_COUNTER = new AtomicInteger(1);
     private static final ExecutorService SEARCH_EXECUTOR = Executors.newFixedThreadPool(6, runnable -> {
@@ -54,14 +63,11 @@ public class CoverSearchService {
     private record FetchedImage(byte[] bytes, String contentType, String usedUrl) {
     }
 
-    private final HttpClient client;
+    private record RawHttpResponse(int statusCode, String contentType, byte[] body) {
+    }
 
-    /** Creates the service with reasonable timeouts and redirect following. */
+    /** Creates the service backed by the shared {@link HttpClient}. */
     public CoverSearchService() {
-        this.client = HttpClient.newBuilder()
-                .connectTimeout(TIMEOUT)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
     }
 
     /**
@@ -257,11 +263,11 @@ public class CoverSearchService {
     }
 
     private FetchedImage tryFetchImage(String url) throws IOException, InterruptedException {
-        HttpResponse<byte[]> response = fetchBytes(url);
+        RawHttpResponse response = fetchBytes(url);
         if (response.statusCode() != 200 || response.body() == null || response.body().length == 0) {
             return null;
         }
-        String contentType = response.headers().firstValue("Content-Type").orElse("");
+        String contentType = response.contentType();
         String lowerType = contentType.toLowerCase(Locale.ROOT);
         if (lowerType.startsWith("text/") || lowerType.contains("json") || lowerType.contains("xml")) {
             return null;
@@ -522,21 +528,49 @@ public class CoverSearchService {
                 .header("Accept", "application/json")
                 .GET()
                 .build();
-        HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        HttpResponse<String> response = SHARED_CLIENT.send(
+                request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (response.statusCode() != 200) {
             throw new IOException("HTTP " + response.statusCode() + " response while querying covers.");
         }
         return response.body();
     }
 
-    private HttpResponse<byte[]> fetchBytes(String url) throws IOException, InterruptedException {
+    private RawHttpResponse fetchBytes(String url) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(TIMEOUT)
                 .header("User-Agent", USER_AGENT)
                 .header("Accept", "image/*,*/*;q=0.8")
                 .GET()
                 .build();
-        return client.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        HttpResponse<InputStream> response = SHARED_CLIENT.send(request, HttpResponse.BodyHandlers.ofInputStream());
+        String contentType = response.headers().firstValue("Content-Type").orElse("");
+        try (InputStream body = response.body()) {
+            if (response.statusCode() != 200) {
+                return new RawHttpResponse(response.statusCode(), contentType, new byte[0]);
+            }
+            var contentLength = response.headers().firstValueAsLong("Content-Length");
+            if (contentLength.isPresent() && contentLength.getAsLong() > MAX_IMAGE_BYTES) {
+                throw new IOException("Image exceeds maximum allowed size (20 MB).");
+            }
+            byte[] bytes = readBoundedBytes(body, MAX_IMAGE_BYTES);
+            return new RawHttpResponse(response.statusCode(), contentType, bytes);
+        }
+    }
+
+    private static byte[] readBoundedBytes(InputStream in, long maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[READ_BUFFER_SIZE];
+        long total = 0L;
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            total += read;
+            if (total > maxBytes) {
+                throw new IOException("Image exceeds maximum allowed size (20 MB).");
+            }
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
     }
 
     private void addAllUnique(Map<String, WebCoverResult> target, List<WebCoverResult> items, int maxTotal) {
