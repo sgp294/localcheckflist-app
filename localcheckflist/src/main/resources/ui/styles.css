@@ -1647,3 +1647,16 @@
     -fx-text-fill: -fx-text-color;
     -fx-border-color: -fx-accent-color;
 }
+
+.checklist-item-row.clickable-row {
+    -fx-cursor: hand;
+}
+
+.checklist-item-row.clickable-row:hover {
+    -fx-background-color: -fx-surface-subtle-color;
+    -fx-border-color: -fx-accent-color;
+}
+
+.checklist-item-row.clickable-row:focused {
+    -fx-border-color: -fx-accent-link-color;
+}

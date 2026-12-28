@@ -378,6 +378,27 @@ class ArtworkServiceTest {
     }
 
     @Test
+    void returnsCatalogCountsAcrossAllFiveSections() {
+        assertEquals(new CatalogCounts(0, 0, 0, 0, 0), artworkService.getCatalogCounts());
+
+        Artwork film = artworkService.save(new Film(
+                null, "Heat", null,
+                List.of(artworkService.addCategory("Thriller"), artworkService.addCategory("Drama")),
+                List.of(artworkService.addFranchise("Crime")),
+                170f));
+        artworkService.saveWhereToSee("Filmin", null);
+        artworkService.saveWhereToSee("Max", null);
+        artworkService.saveGamePlatform("PC", null);
+
+        assertEquals(new CatalogCounts(1, 2, 1, 2, 1), artworkService.getCatalogCounts());
+
+        artworkService.delete(film.getArtworkId());
+        artworkService.deleteCategory("Drama");
+        artworkService.deleteWhereToSee("Max");
+        assertEquals(new CatalogCounts(0, 1, 1, 1, 1), artworkService.getCatalogCounts());
+    }
+
+    @Test
     void managesCategoriesFranchisesAndPlatforms() {
         // Fresh database starts completely empty without preloaded platforms.
         assertTrue(artworkService.listWhereToSee().isEmpty());

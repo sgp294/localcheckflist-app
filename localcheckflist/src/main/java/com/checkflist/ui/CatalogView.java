@@ -6,11 +6,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
 import com.checkflist.service.ArtworkService;
+import com.checkflist.service.CatalogCounts;
 import com.checkflist.service.CoverSearchService;
 import com.checkflist.service.LocalImageStorage;
 import com.checkflist.service.PersistenceException;
@@ -26,6 +28,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.OverrunStyle;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
+import javafx.scene.input.KeyCode;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -97,6 +101,7 @@ public class CatalogView extends BorderPane {
     private final CoverSearchService coverSearchService = new CoverSearchService();
 
     private final Map<Section, Button> sectionButtons = new EnumMap<>(Section.class);
+    private final Map<Section, Label> sectionCountLabels = new EnumMap<>(Section.class);
     private final Label sectionTitleLabel = new Label();
     private final ComboBox<ArtworkType> artworkTypeFilter = new ComboBox<>();
     private final TextField filterField = new TextField();
@@ -117,8 +122,9 @@ public class CatalogView extends BorderPane {
     private Section activeSection = Section.ARTWORKS;
     private String editingItemName;
     private Runnable onBack;
-    private Consumer<ArtworkType> onCreateArtwork;
+    private BiConsumer<ArtworkType, String> onCreateArtwork;
     private Consumer<Artwork> onEditArtwork;
+    private Consumer<Artwork> onOpenArtwork;
 
     /** Creates the catalog management view backed by {@code artworkService}. */
     public CatalogView(ArtworkService artworkService) {
@@ -178,13 +184,18 @@ public class CatalogView extends BorderPane {
     }
 
     /** Callback invoked when the user clicks "+ Nueva obra" inside the artworks section. */
-    public void setOnCreateArtwork(Consumer<ArtworkType> onCreateArtwork) {
+    public void setOnCreateArtwork(BiConsumer<ArtworkType, String> onCreateArtwork) {
         this.onCreateArtwork = onCreateArtwork;
     }
 
     /** Callback invoked when the user clicks "Editar" on an artwork row. */
     public void setOnEditArtwork(Consumer<Artwork> onEditArtwork) {
         this.onEditArtwork = onEditArtwork;
+    }
+
+    /** Callback invoked when the user clicks an artwork row to open its detail view. */
+    public void setOnOpenArtwork(Consumer<Artwork> onOpenArtwork) {
+        this.onOpenArtwork = onOpenArtwork;
     }
 
     /** Cancels pending progressive row rendering and filter debounce timers. */
@@ -238,9 +249,19 @@ public class CatalogView extends BorderPane {
     private Button createSectionButton(Section section) {
         Label text = new Label(section.label);
         text.getStyleClass().add("settings-option-text");
+        text.setTextOverrun(OverrunStyle.ELLIPSIS);
+        text.setMinWidth(0);
+        text.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(text, Priority.ALWAYS);
 
-        HBox content = new HBox(10, createSectionIcon(section.iconSvg), text);
+        Label countLabel = new Label("0");
+        countLabel.getStyleClass().add("section-counter");
+        countLabel.setMinWidth(Region.USE_PREF_SIZE);
+        sectionCountLabels.put(section, countLabel);
+
+        HBox content = new HBox(10, createSectionIcon(section.iconSvg), text, countLabel);
         content.setAlignment(Pos.CENTER_LEFT);
+        content.setMaxWidth(Double.MAX_VALUE);
 
         Button button = new Button();
         button.setGraphic(content);
@@ -250,6 +271,31 @@ public class CatalogView extends BorderPane {
         button.setAccessibleText(section.label);
         button.setOnAction(event -> selectSection(section));
         return button;
+    }
+
+    private void refreshSectionCounts() {
+        CatalogCounts counts;
+        try {
+            counts = artworkService.getCatalogCounts();
+        } catch (PersistenceException ex) {
+            return;
+        }
+        updateSectionCount(Section.ARTWORKS, counts.artworks());
+        updateSectionCount(Section.CATEGORIES, counts.categories());
+        updateSectionCount(Section.FRANCHISES, counts.franchises());
+        updateSectionCount(Section.STREAMING, counts.whereToSee());
+        updateSectionCount(Section.GAME_PLATFORMS, counts.gamePlatforms());
+    }
+
+    private void updateSectionCount(Section section, int count) {
+        Label label = sectionCountLabels.get(section);
+        if (label != null) {
+            label.setText(String.valueOf(count));
+        }
+        Button button = sectionButtons.get(section);
+        if (button != null) {
+            button.setAccessibleText(section.label + " (" + count + ")");
+        }
     }
 
     private StackPane createSectionIcon(String svgContent) {
@@ -376,6 +422,7 @@ public class CatalogView extends BorderPane {
             return;
         }
         sectionLoaded = true;
+        refreshSectionCounts();
         renderFilteredList();
     }
 
@@ -467,20 +514,40 @@ public class CatalogView extends BorderPane {
         editButton.setMinWidth(Region.USE_PREF_SIZE);
         editButton.setAccessibleText("Editar " + artwork.getTitle());
         editButton.setOnAction(event -> {
+            event.consume();
             if (onEditArtwork != null) {
                 onEditArtwork.accept(artwork);
             }
         });
+        editButton.addEventFilter(MouseEvent.MOUSE_CLICKED, MouseEvent::consume);
 
         Button deleteButton = new Button("Eliminar");
         deleteButton.getStyleClass().addAll("danger-button", "item-edit-button");
         deleteButton.setMinWidth(Region.USE_PREF_SIZE);
         deleteButton.setAccessibleText("Eliminar " + artwork.getTitle());
-        deleteButton.setOnAction(event -> handleDeleteArtwork(artwork));
+        deleteButton.setOnAction(event -> {
+            event.consume();
+            handleDeleteArtwork(artwork);
+        });
+        deleteButton.addEventFilter(MouseEvent.MOUSE_CLICKED, MouseEvent::consume);
 
         HBox row = new HBox(10, cover, info, editButton, deleteButton);
         row.setAlignment(Pos.CENTER_LEFT);
-        row.getStyleClass().add("checklist-item-row");
+        row.getStyleClass().addAll("checklist-item-row", "clickable-row");
+        row.setFocusTraversable(true);
+        row.setAccessibleText("Abrir detalle de " + artwork.getTitle());
+        Runnable openDetail = () -> {
+            if (onOpenArtwork != null) {
+                onOpenArtwork.accept(artwork);
+            }
+        };
+        row.setOnMouseClicked(event -> openDetail.run());
+        row.setOnKeyPressed(event -> {
+            if (event.getCode() == KeyCode.ENTER || event.getCode() == KeyCode.SPACE) {
+                event.consume();
+                openDetail.run();
+            }
+        });
         return row;
     }
 
@@ -645,7 +712,8 @@ public class CatalogView extends BorderPane {
     private void handleAdd() {
         if (activeSection == Section.ARTWORKS) {
             if (onCreateArtwork != null) {
-                onCreateArtwork.accept(artworkTypeFilter.getValue());
+                String initialTitle = filterField.getText() == null ? "" : filterField.getText().trim();
+                onCreateArtwork.accept(artworkTypeFilter.getValue(), initialTitle);
             }
             return;
         }

@@ -73,6 +73,12 @@ public class ArtworkService {
         return sortEntities(artworks, Artwork::getTitle);
     }
 
+    /** Returns total counts across the five catalog sections in a single query. */
+    public CatalogCounts getCatalogCounts() {
+        int[] counts = query(artworkDAO::countCatalogEntities, "Could not count catalog entries.");
+        return new CatalogCounts(counts[0], counts[1], counts[2], counts[3], counts[4]);
+    }
+
     /**
      * Returns record-backed catalog entries using default sorting and no
      * explicit book format or rating filter.

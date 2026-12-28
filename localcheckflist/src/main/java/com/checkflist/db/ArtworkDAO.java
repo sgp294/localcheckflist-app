@@ -286,6 +286,35 @@ public class ArtworkDAO {
     }
 
     /**
+     * Counts all rows across the five catalog tables in a single SQL query.
+     *
+     * @return counts ordered as {@code [artworks, categories, franchises, whereToSee, gamePlatforms]}
+     * @throws SQLException if a database error occurs
+     */
+    public int[] countCatalogEntities() throws SQLException {
+        String sql = "SELECT "
+                + "(SELECT COUNT(*) FROM artwork), "
+                + "(SELECT COUNT(*) FROM category), "
+                + "(SELECT COUNT(*) FROM franchise), "
+                + "(SELECT COUNT(*) FROM whereToSee), "
+                + "(SELECT COUNT(*) FROM gamePlatform)";
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            if (!rs.next()) {
+                return new int[5];
+            }
+            return new int[] {
+                rs.getInt(1),
+                rs.getInt(2),
+                rs.getInt(3),
+                rs.getInt(4),
+                rs.getInt(5)
+            };
+        }
+    }
+
+    /**
      * Checks whether the given exact image path is still referenced by any
      * artwork, game platform, or viewing service without loading full entities.
      *

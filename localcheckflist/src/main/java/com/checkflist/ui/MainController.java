@@ -83,6 +83,7 @@ public class MainController {
         this.catalogView.setOnBack(() -> view.getCatalogButton().setSelected(false));
         this.catalogView.setOnCreateArtwork(this::openNewArtworkFromCatalog);
         this.catalogView.setOnEditArtwork(this::openEditArtworkFromCatalog);
+        this.catalogView.setOnOpenArtwork(this::openArtworkDetailFromCatalog);
         view.setCatalogView(this.catalogView);
         reloadFilterOptions();
         bindEvents();
@@ -715,6 +716,21 @@ public class MainController {
     }
 
     private void onOpenArtwork(Artwork artwork) {
+        pushDetailView(artwork, () -> {
+            reloadFilterOptions();
+            reload();
+        });
+    }
+
+    private void openArtworkDetailFromCatalog(Artwork artwork) {
+        pushDetailView(artwork, () -> {
+            reloadFilterOptions();
+            reload();
+            view.getCatalogButton().setSelected(true);
+        });
+    }
+
+    private void pushDetailView(Artwork artwork, Runnable onReturn) {
         DetailView[] ref = new DetailView[1];
         DetailView detail = new DetailView(
                 artworkService,
@@ -725,10 +741,7 @@ public class MainController {
                 artworkForRecord -> openNewRecordForArtwork(artworkForRecord, ref[0]));
         ref[0] = detail;
 
-        view.pushSubView(detail, () -> {
-            reloadFilterOptions();
-            reload();
-        }, detail::confirmClose);
+        view.pushSubView(detail, onReturn, detail::confirmClose);
     }
 
     private void openArtworkEditor(Artwork artwork, DetailView detail) {
@@ -809,11 +822,12 @@ public class MainController {
         view.pushSubView(artworkForm, null, () -> artworkFormRef[0].confirmClose());
     }
 
-    private void openNewArtworkFromCatalog(ArtworkType defaultType) {
+    private void openNewArtworkFromCatalog(ArtworkType defaultType, String initialTitle) {
         ArtworkFormView[] artworkFormRef = new ArtworkFormView[1];
         ArtworkFormView artworkForm = ArtworkFormView.forCreate(
                 artworkService,
                 defaultType,
+                initialTitle,
                 created -> view.popSubView(),
                 view::popSubView);
         artworkFormRef[0] = artworkForm;
