@@ -45,7 +45,6 @@ public class CatalogView extends BorderPane {
 
     private static final double OPTIONS_COLUMN_WIDTH = 270;
     private static final double SECTION_ICON_SIZE = 18;
-    private static final int RENDER_BATCH_SIZE = 24;
 
     private static final String ARTWORKS_ICON_SVG =
             "M 2.5 2 L 13.5 2 L 13.5 14 L 2.5 14 Z M 5.5 2 L 5.5 14 M 2.5 6 L 5.5 6 M 2.5 10 L 5.5 10";
@@ -106,7 +105,8 @@ public class CatalogView extends BorderPane {
     private final VBox listPane = new VBox(6);
     private final ScrollPane contentScroll;
 
-    private final UiUtils.BatchLoader batchLoader = new UiUtils.BatchLoader(RENDER_BATCH_SIZE);
+    private final UiUtils.BatchLoader batchLoader = new UiUtils.BatchLoader();
+    private final UiUtils.IncrementalList incrementalList;
     private final PauseTransition filterDebounce = new PauseTransition(Duration.millis(150));
     private List<Artwork> cachedArtworks = List.of();
     private List<EntryItem> cachedItems = List.of();
@@ -131,6 +131,11 @@ public class CatalogView extends BorderPane {
         contentScroll = UiUtils.createVerticalScroll(contentPanel, false);
         contentScroll.setMinWidth(0);
         HBox.setHgrow(contentScroll, Priority.ALWAYS);
+        incrementalList = new UiUtils.IncrementalList(
+                batchLoader,
+                listPane,
+                contentScroll,
+                UiUtils.IncrementalList.DEFAULT_PAGE_SIZE);
 
         HBox masterDetail = new HBox(16, optionsColumn, contentScroll);
         masterDetail.getStyleClass().add("master-detail-pane");
@@ -184,6 +189,7 @@ public class CatalogView extends BorderPane {
 
     /** Cancels pending progressive row rendering and filter debounce timers. */
     public void cancelPendingWork() {
+        incrementalList.cancel();
         batchLoader.cancel();
         filterDebounce.stop();
     }
@@ -378,7 +384,7 @@ public class CatalogView extends BorderPane {
             reloadSectionFromDb();
             return;
         }
-        batchLoader.cancel();
+        incrementalList.cancel();
         listPane.getChildren().clear();
         if (activeSection == Section.ARTWORKS) {
             renderArtworksList();
@@ -402,12 +408,7 @@ public class CatalogView extends BorderPane {
             return;
         }
 
-        batchLoader.enqueue(
-                listPane,
-                filtered.size(),
-                i -> buildItemCard(filtered.get(i)),
-                RENDER_BATCH_SIZE,
-                false);
+        incrementalList.reset(filtered.size(), i -> buildItemCard(filtered.get(i)));
     }
 
     private void renderArtworksList() {
@@ -428,12 +429,7 @@ public class CatalogView extends BorderPane {
             return;
         }
 
-        batchLoader.enqueue(
-                listPane,
-                filtered.size(),
-                i -> buildArtworkRow(filtered.get(i)),
-                RENDER_BATCH_SIZE,
-                false);
+        incrementalList.reset(filtered.size(), i -> buildArtworkRow(filtered.get(i)));
     }
 
     private HBox buildArtworkRow(Artwork artwork) {

@@ -52,6 +52,8 @@ public class DetailView extends StackPane {
     private final Button addRecordButton = new Button("Añadir registro");
     private final Label recordsListTitle = new Label("Registros");
     private final VBox recordsList = new VBox(8);
+    private final UiUtils.BatchLoader recordsBatchLoader = new UiUtils.BatchLoader();
+    private UiUtils.IncrementalList recordsIncrementalList;
 
     private final VBox headerContainer = new VBox();
     private final VBox selectedRecordContainer = new VBox();
@@ -97,6 +99,14 @@ public class DetailView extends StackPane {
 
         ScrollPane recordsScroll = UiUtils.createVerticalScroll(recordsList, false);
         VBox.setVgrow(recordsScroll, Priority.ALWAYS);
+        recordsIncrementalList = new UiUtils.IncrementalList(
+                recordsBatchLoader, recordsList, recordsScroll, 30);
+        sceneProperty().addListener((obs, previous, next) -> {
+            if (next == null) {
+                recordsIncrementalList.cancel();
+                recordsBatchLoader.cancel();
+            }
+        });
 
         VBox leftColumn = new VBox(10, addRecordButton, recordsListTitle, recordsScroll, backButton);
         leftColumn.setMinWidth(RECORDS_COLUMN_WIDTH);
@@ -275,6 +285,7 @@ public class DetailView extends StackPane {
 
     private void updateRecordsList(List<ReviewRecord> records) {
         recordsListTitle.setText("Registros (" + records.size() + ")");
+        recordsIncrementalList.cancel();
         recordsList.getChildren().clear();
 
         if (records.isEmpty()) {
@@ -284,9 +295,7 @@ public class DetailView extends StackPane {
             return;
         }
 
-        for (ReviewRecord record : records) {
-            recordsList.getChildren().add(createRecordListItem(record));
-        }
+        recordsIncrementalList.reset(records.size(), i -> createRecordListItem(records.get(i)));
     }
 
     private Button createRecordListItem(ReviewRecord record) {

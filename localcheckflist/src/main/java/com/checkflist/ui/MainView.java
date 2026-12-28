@@ -72,6 +72,7 @@ public class MainView extends BorderPane {
 
     private static final int INITIAL_IMMEDIATE_BUDGET = 24;
     private static final int BATCH_SIZE = 24;
+    private static final int SECTION_PAGE_SIZE = 48;
 
     private static final double FILTER_DRAWER_WIDTH = 310;
     private static final Duration DRAWER_ANIMATION_DURATION = Duration.millis(180);
@@ -159,6 +160,7 @@ public class MainView extends BorderPane {
     private CatalogView catalogView;
     private final Deque<SubViewEntry> subViewStack = new ArrayDeque<>();
     private final UiUtils.BatchLoader batchLoader = new UiUtils.BatchLoader(BATCH_SIZE);
+    private UiUtils.IncrementalList activeFlatList;
 
     private TranslateTransition drawerAnimation;
     private boolean filterDrawerOpen;
@@ -652,9 +654,17 @@ public class MainView extends BorderPane {
         }
     }
 
+    private void cancelActiveRender() {
+        if (activeFlatList != null) {
+            activeFlatList.cancel();
+            activeFlatList = null;
+        }
+        batchLoader.cancel();
+    }
+
     /** Shows the empty-state message and hides the artworks grid. */
     public void showEmptyState(String title, String subtitle) {
-        batchLoader.cancel();
+        cancelActiveRender();
         emptyTitleLabel.setText(title);
         emptySubtitleLabel.setText(subtitle);
         emptyState.setVisible(true);
@@ -663,24 +673,59 @@ public class MainView extends BorderPane {
         scrollArea.setManaged(false);
     }
 
-    /** Displays a flat grid of cards progressively (ungrouped history view). */
+    /** Displays a flat grid of cards incrementally (ungrouped history view). */
     public void showCards(int count, IntFunction<ArtworkCard> cardFactory) {
-        batchLoader.cancel();
+        cancelActiveRender();
         artworksGrid.getChildren().clear();
         listContainer.getChildren().setAll(artworksGrid);
-        batchLoader.enqueue(artworksGrid, count, cardFactory, INITIAL_IMMEDIATE_BUDGET, false);
+        scrollArea.setVvalue(0);
+        activeFlatList = new UiUtils.IncrementalList(
+                batchLoader,
+                artworksGrid,
+                listContainer,
+                scrollArea,
+                UiUtils.IncrementalList.DEFAULT_PAGE_SIZE);
+        activeFlatList.reset(count, cardFactory);
         showGrid();
     }
 
-    /** Displays cards grouped under lazily materialized collapsible or static headers. */
+    /** Displays cards grouped under collapsible (unloaded when folded) or flat headers. */
     public void showSections(List<SectionData> sections) {
-        batchLoader.cancel();
+        cancelActiveRender();
         listContainer.getChildren().clear();
+        scrollArea.setVvalue(0);
+
+        List<SectionData> nonEmpty = sections.stream().filter(s -> s.count() > 0).toList();
+        if (nonEmpty.size() == 1 && !nonEmpty.get(0).collapsible()) {
+            SectionData flat = nonEmpty.get(0);
+            Label header = new Label(flat.title());
+            header.getStyleClass().add("section-subtitle");
+            Label counter = new Label(String.valueOf(flat.count()));
+            counter.getStyleClass().add("section-counter");
+            HBox titleRow = new HBox(8, header, counter);
+            titleRow.setAlignment(Pos.CENTER_LEFT);
+            titleRow.getStyleClass().add("section-header");
+
+            FlowPane grid = new FlowPane(14, 14);
+            grid.setAlignment(Pos.TOP_LEFT);
+            grid.setRowValignment(VPos.TOP);
+
+            VBox block = new VBox(12, titleRow, grid);
+            listContainer.getChildren().add(block);
+            activeFlatList = new UiUtils.IncrementalList(
+                    batchLoader,
+                    grid,
+                    block,
+                    scrollArea,
+                    UiUtils.IncrementalList.DEFAULT_PAGE_SIZE);
+            activeFlatList.reset(flat.count(), flat.cardFactory());
+            showGrid();
+            return;
+        }
+
         int[] remainingImmediateBudget = { INITIAL_IMMEDIATE_BUDGET };
-        for (SectionData section : sections) {
-            if (section.count() > 0) {
-                listContainer.getChildren().add(createCardSection(section, remainingImmediateBudget));
-            }
+        for (SectionData section : nonEmpty) {
+            listContainer.getChildren().add(createCardSection(section, remainingImmediateBudget));
         }
         showGrid();
     }
@@ -692,11 +737,13 @@ public class MainView extends BorderPane {
         Label counter = new Label(String.valueOf(section.count()));
         counter.getStyleClass().add("section-counter");
 
+        Object sectionTag = new Object();
         boolean[] collapsedState = { section.collapsed() };
         FlowPane[] gridRef = { null };
+        UiUtils.IncrementalList[] sectionListRef = { null };
         VBox block = new VBox(12);
 
-        Runnable ensureGrid = () -> {
+        Consumer<Boolean> mountGrid = userExpanded -> {
             if (gridRef[0] != null) {
                 return;
             }
@@ -704,12 +751,45 @@ public class MainView extends BorderPane {
             grid.setAlignment(Pos.TOP_LEFT);
             grid.setRowValignment(VPos.TOP);
             gridRef[0] = grid;
-            if (section.collapsed()) {
-                batchLoader.enqueue(grid, section.count(), section.cardFactory(), BATCH_SIZE, true);
+            block.getChildren().add(grid);
+
+            if (section.count() > SECTION_PAGE_SIZE) {
+                UiUtils.IncrementalList list = new UiUtils.IncrementalList(
+                        batchLoader,
+                        grid,
+                        block,
+                        null,
+                        SECTION_PAGE_SIZE);
+                sectionListRef[0] = list;
+                list.reset(section.count(), section.cardFactory());
             } else {
-                int sync = Math.min(remainingImmediateBudget[0], section.count());
-                remainingImmediateBudget[0] -= sync;
-                batchLoader.enqueue(grid, section.count(), section.cardFactory(), sync, false);
+                int sync;
+                if (userExpanded) {
+                    sync = Math.min(BATCH_SIZE, section.count());
+                } else {
+                    sync = Math.min(remainingImmediateBudget[0], section.count());
+                    remainingImmediateBudget[0] -= sync;
+                }
+                batchLoader.enqueue(
+                        sectionTag,
+                        grid,
+                        section.count(),
+                        section.cardFactory(),
+                        sync,
+                        userExpanded,
+                        null);
+            }
+        };
+
+        Runnable unmountGrid = () -> {
+            batchLoader.cancelTag(sectionTag);
+            if (sectionListRef[0] != null) {
+                sectionListRef[0].cancel();
+                sectionListRef[0] = null;
+            }
+            if (gridRef[0] != null) {
+                block.getChildren().remove(gridRef[0]);
+                gridRef[0] = null;
             }
         };
 
@@ -738,14 +818,9 @@ public class MainView extends BorderPane {
                 chevron.setRotate(collapsedState[0] ? -90 : 0);
                 toggleButton.setAccessibleText((collapsedState[0] ? "Desplegar " : "Plegar ") + section.title());
                 if (collapsedState[0]) {
-                    if (gridRef[0] != null) {
-                        block.getChildren().remove(gridRef[0]);
-                    }
+                    unmountGrid.run();
                 } else {
-                    ensureGrid.run();
-                    if (!block.getChildren().contains(gridRef[0])) {
-                        block.getChildren().add(gridRef[0]);
-                    }
+                    mountGrid.accept(true);
                 }
                 if (section.onCollapsedChanged() != null) {
                     section.onCollapsedChanged().accept(collapsedState[0]);
@@ -760,8 +835,7 @@ public class MainView extends BorderPane {
         }
 
         if (!collapsedState[0]) {
-            ensureGrid.run();
-            block.getChildren().add(gridRef[0]);
+            mountGrid.accept(false);
         }
         return block;
     }

@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
@@ -17,6 +18,7 @@ import com.checkflist.service.ArtworkService;
 import com.checkflist.service.PersistenceException;
 import com.checkflist.service.ReviewService;
 
+import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
@@ -34,6 +36,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 /**
  * Embedded view in the main window for creating a consumption record. In
@@ -60,7 +63,15 @@ public class RecordFormView extends BorderPane {
     private final ToggleGroup typeFilterGroup = new ToggleGroup();
     private final ToggleButton allTypesChip = new ToggleButton("Todo");
     private final Map<ArtworkType, ToggleButton> typeChips = new EnumMap<>(ArtworkType.class);
+    private final Button quickCreateArtworkButton = new Button();
     private final VBox artworksList = new VBox(8);
+    private final UiUtils.BatchLoader batchLoader = new UiUtils.BatchLoader();
+    private UiUtils.IncrementalList incrementalList;
+    private final PauseTransition searchDebounce = new PauseTransition(Duration.millis(150));
+    private ScrollPane artworksScroll;
+    private FeatureVisibilityConfig activeFeatures = FeatureVisibilityConfig.allEnabled();
+    private HBox selectedItemNode;
+    private boolean suppressSearchListener;
 
     private Artwork selectedArtwork;
     private final TextField selectedArtworkField = new TextField();
@@ -87,8 +98,23 @@ public class RecordFormView extends BorderPane {
         this.onSave = Objects.requireNonNull(onSave, "Save callback is required");
         this.onBack = Objects.requireNonNull(onBack, "Back callback is required");
         this.editor = new RecordEditorPane(artworkService);
+        this.searchDebounce.setOnFinished(event -> renderArtworksList());
+
+        sceneProperty().addListener((obs, previous, next) -> {
+            if (next == null) {
+                cancelPendingWork();
+            }
+        });
 
         buildLayout();
+    }
+
+    private void cancelPendingWork() {
+        searchDebounce.stop();
+        if (incrementalList != null) {
+            incrementalList.cancel();
+        }
+        batchLoader.cancel();
     }
 
     /** Opens the view from the catalog, allowing artwork selection, chained creation, or editing. */
@@ -137,7 +163,13 @@ public class RecordFormView extends BorderPane {
         if (!catalogMode || artwork == null) {
             return;
         }
-        searchArtworkField.clear();
+        searchDebounce.stop();
+        suppressSearchListener = true;
+        try {
+            searchArtworkField.clear();
+        } finally {
+            suppressSearchListener = false;
+        }
         ArtworkType activeFilter = getSelectedTypeFilter();
         if (activeFilter != null && activeFilter != artwork.getType()) {
             allTypesChip.setSelected(true);
@@ -224,19 +256,40 @@ public class RecordFormView extends BorderPane {
 
         searchArtworkField.setPromptText("Buscar obra por título");
         searchArtworkField.setAccessibleText("Filtrar obras por título");
-        searchArtworkField.textProperty().addListener((obs, previous, next) -> renderArtworksList());
+        searchArtworkField.textProperty().addListener((obs, previous, next) -> {
+            if (!suppressSearchListener) {
+                searchDebounce.playFromStart();
+            }
+        });
+
+        quickCreateArtworkButton.getStyleClass().add("relation-picker-quick-create");
+        quickCreateArtworkButton.setMaxWidth(Double.MAX_VALUE);
+        quickCreateArtworkButton.setVisible(false);
+        quickCreateArtworkButton.setManaged(false);
 
         FlowPane typeFiltersRow = buildQuickTypeFilters();
 
-        ScrollPane artworksScroll = UiUtils.createVerticalScroll(artworksList, false);
+        artworksScroll = UiUtils.createVerticalScroll(artworksList, false);
         VBox.setVgrow(artworksScroll, Priority.ALWAYS);
+        incrementalList = new UiUtils.IncrementalList(
+                batchLoader,
+                artworksList,
+                artworksScroll,
+                UiUtils.IncrementalList.DEFAULT_PAGE_SIZE);
 
         Button backButton = new Button("← Volver");
         backButton.setMaxWidth(Double.MAX_VALUE);
         backButton.setAccessibleText("Volver a la lista de obras");
         backButton.setOnAction(event -> onBack.run());
 
-        VBox column = new VBox(10, addArtworkButton, typeFiltersRow, searchArtworkField, artworksScroll, backButton);
+        VBox column = new VBox(
+                10,
+                addArtworkButton,
+                typeFiltersRow,
+                searchArtworkField,
+                quickCreateArtworkButton,
+                artworksScroll,
+                backButton);
         column.setMinWidth(ARTWORKS_COLUMN_WIDTH);
         column.setPrefWidth(ARTWORKS_COLUMN_WIDTH);
         column.setMaxWidth(ARTWORKS_COLUMN_WIDTH);
@@ -334,8 +387,9 @@ public class RecordFormView extends BorderPane {
     private void reloadArtworks(Integer idToSelect) {
         allArtworks.clear();
         try {
+            Set<Integer> activePendingIds = reviewService.listActivePendingArtworkIds();
             for (Artwork artwork : artworkService.listAll()) {
-                if (!reviewService.isCurrentlyPending(artwork.getArtworkId())) {
+                if (!activePendingIds.contains(artwork.getArtworkId())) {
                     allArtworks.add(artwork);
                 }
             }
@@ -355,6 +409,10 @@ public class RecordFormView extends BorderPane {
     }
 
     private void renderArtworksList() {
+        searchDebounce.stop();
+        activeFeatures = AppPreferences.getFeatureVisibility();
+        selectedItemNode = null;
+
         String rawSearch = getSearchTextTrimmed();
         String filter = UiUtils.normalizeKey(rawSearch);
         ArtworkType typeFilter = getSelectedTypeFilter();
@@ -363,20 +421,24 @@ public class RecordFormView extends BorderPane {
                 .filter(a -> filter.isEmpty() || UiUtils.normalizeKey(a.getTitle()).contains(filter))
                 .toList();
 
-        artworksList.getChildren().clear();
-
         boolean exactMatchExists = !filter.isEmpty() && visible.stream()
                 .anyMatch(a -> UiUtils.normalizeKey(a.getTitle()).equals(filter));
-        if (!rawSearch.isEmpty() && !exactMatchExists && onRequestNewArtwork != null) {
-            Button createButton = new Button("+ Crear «" + rawSearch + "»");
-            createButton.getStyleClass().add("relation-picker-quick-create");
-            createButton.setMaxWidth(Double.MAX_VALUE);
-            createButton.setAccessibleText("Crear nueva obra " + rawSearch);
-            createButton.setOnAction(event -> requestNewArtwork(rawSearch));
-            artworksList.getChildren().add(createButton);
+        boolean showQuickCreate = !rawSearch.isEmpty() && !exactMatchExists && onRequestNewArtwork != null;
+        quickCreateArtworkButton.setVisible(showQuickCreate);
+        quickCreateArtworkButton.setManaged(showQuickCreate);
+        if (showQuickCreate) {
+            quickCreateArtworkButton.setText("+ Crear «" + rawSearch + "»");
+            quickCreateArtworkButton.setAccessibleText("Crear nueva obra " + rawSearch);
+            quickCreateArtworkButton.setOnAction(event -> requestNewArtwork(rawSearch));
+        }
+
+        if (artworksScroll != null) {
+            artworksScroll.setVvalue(0);
         }
 
         if (visible.isEmpty()) {
+            incrementalList.cancel();
+            artworksList.getChildren().clear();
             boolean hasFilter = !filter.isEmpty() || typeFilter != null;
             Label empty = new Label(hasFilter
                     ? "No hay obras que coincidan con los filtros."
@@ -387,9 +449,7 @@ public class RecordFormView extends BorderPane {
             return;
         }
 
-        for (Artwork artwork : visible) {
-            artworksList.getChildren().add(createArtworkItem(artwork));
-        }
+        incrementalList.reset(visible.size(), i -> createArtworkItem(visible.get(i)));
     }
 
     private HBox createArtworkItem(Artwork artwork) {
@@ -428,7 +488,7 @@ public class RecordFormView extends BorderPane {
 
         HBox metaRow = new HBox(6, typeChip);
         metaRow.setAlignment(Pos.CENTER_LEFT);
-        if (AppPreferences.getFeatureVisibility().showFranchises()
+        if (activeFeatures.showFranchises()
                 && artwork.getFranchises() != null
                 && !artwork.getFranchises().isEmpty()) {
             Label franchise = new Label(artwork.getFranchises().get(0).getFranchise());
@@ -450,13 +510,20 @@ public class RecordFormView extends BorderPane {
         item.setFocusTraversable(true);
         if (selectedArtwork != null && Objects.equals(selectedArtwork.getArtworkId(), artwork.getArtworkId())) {
             item.getStyleClass().add("side-list-item-selected");
+            selectedItemNode = item;
         }
 
         Runnable select = () -> {
+            if (selectedItemNode != null && selectedItemNode != item) {
+                selectedItemNode.getStyleClass().remove("side-list-item-selected");
+            }
             selectedArtwork = artwork;
+            selectedItemNode = item;
+            if (!item.getStyleClass().contains("side-list-item-selected")) {
+                item.getStyleClass().add("side-list-item-selected");
+            }
             updateSelectedArtworkField();
             editor.setArtworkType(artwork.getType());
-            renderArtworksList();
             editor.hideError();
         };
 

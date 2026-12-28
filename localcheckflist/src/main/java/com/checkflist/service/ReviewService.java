@@ -3,6 +3,7 @@ package com.checkflist.service;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import com.checkflist.db.ArtworkDAO;
 import com.checkflist.db.ReviewDAO;
@@ -25,6 +26,16 @@ public class ReviewService {
 
     /** Creates the service backed by the configured SQLite database. */
     public ReviewService() {
+    }
+
+    /**
+     * Returns the distinct artwork IDs that currently have an active
+     * ({@code PENDING} or {@code WATCHING}) record in a single query.
+     */
+    public Set<Integer> listActivePendingArtworkIds() {
+        return query(
+                reviewDAO::findActivePendingArtworkIds,
+                "Could not load active pending artwork IDs.");
     }
 
     /**

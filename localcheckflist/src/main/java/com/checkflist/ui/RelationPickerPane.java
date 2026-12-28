@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 
 import com.checkflist.service.PersistenceException;
 
+import javafx.animation.PauseTransition;
 import javafx.geometry.Pos;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -25,6 +26,7 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
+import javafx.util.Duration;
 
 /**
  * Reusable relation picker with live search and quick creation
@@ -44,6 +46,8 @@ public class RelationPickerPane extends VBox {
         }
     }
 
+    private static final int PICKER_PAGE_SIZE = 40;
+
     private final boolean multiSelect;
     private final boolean withIcons;
     private final String emptyMessage;
@@ -58,11 +62,15 @@ public class RelationPickerPane extends VBox {
     private final VBox listPane = new VBox(5);
     private final FlowPane optionsFlow = new FlowPane(6, 6);
     private final ScrollPane listScroll;
+    private final UiUtils.BatchLoader batchLoader = new UiUtils.BatchLoader();
+    private final UiUtils.IncrementalList incrementalList;
+    private final PauseTransition searchDebounce = new PauseTransition(Duration.millis(120));
 
     private final Map<String, String> selectedMulti = new LinkedHashMap<>();
     private OptionItem selectedSingle;
     private List<OptionItem> cachedItems = List.of();
     private boolean readOnly;
+    private boolean suppressSearchListener;
 
     private RelationPickerPane(
             boolean multiSelect,
@@ -90,9 +98,21 @@ public class RelationPickerPane extends VBox {
             getChildren().add(selectedHeader);
         }
 
+        searchDebounce.setOnFinished(event -> renderList());
+        sceneProperty().addListener((obs, previous, next) -> {
+            if (next == null) {
+                searchDebounce.stop();
+                batchLoader.cancel();
+            }
+        });
+
         searchField.setPromptText(searchPrompt);
         searchField.setAccessibleText(searchPrompt);
-        searchField.textProperty().addListener((obs, previous, next) -> renderList());
+        searchField.textProperty().addListener((obs, previous, next) -> {
+            if (!suppressSearchListener) {
+                searchDebounce.playFromStart();
+            }
+        });
         searchField.setOnAction(event -> handleSearchEnter());
 
         quickCreateButton.getStyleClass().add("relation-picker-quick-create");
@@ -105,12 +125,16 @@ public class RelationPickerPane extends VBox {
             listScroll = UiUtils.createVerticalScroll(listPane, false);
             listScroll.setMinHeight(0);
             VBox.setVgrow(listScroll, Priority.ALWAYS);
+            incrementalList = new UiUtils.IncrementalList(
+                    batchLoader, listPane, listScroll, PICKER_PAGE_SIZE);
             getChildren().addAll(searchField, quickCreateButton, listScroll);
         } else {
             listScroll = null;
             optionsFlow.setAlignment(Pos.CENTER_LEFT);
             optionsFlow.setMinHeight(Region.USE_PREF_SIZE);
             setMinHeight(Region.USE_PREF_SIZE);
+            incrementalList = new UiUtils.IncrementalList(
+                    batchLoader, optionsFlow, this, null, PICKER_PAGE_SIZE);
             getChildren().addAll(searchField, quickCreateButton, optionsFlow);
         }
         refresh();
@@ -216,10 +240,13 @@ public class RelationPickerPane extends VBox {
             optionsFlow.setManaged(!readOnly);
         }
         if (readOnly) {
+            searchDebounce.stop();
+            incrementalList.cancel();
             quickCreateButton.setVisible(false);
             quickCreateButton.setManaged(false);
         } else {
             updateQuickCreateVisibility();
+            renderList();
         }
         if (!multiSelect) {
             renderSelectedHeader();
@@ -253,7 +280,12 @@ public class RelationPickerPane extends VBox {
     }
 
     private void renderList() {
+        searchDebounce.stop();
+        incrementalList.cancel();
         updateQuickCreateVisibility();
+        if (readOnly) {
+            return;
+        }
 
         String filter = UiUtils.normalizeKey(searchField.getText());
         List<OptionItem> filtered = cachedItems.stream()
@@ -261,31 +293,21 @@ public class RelationPickerPane extends VBox {
                 .filter(i -> filter.isEmpty() || UiUtils.normalizeKey(i.name()).contains(filter))
                 .toList();
 
-        if (multiSelect) {
-            listPane.getChildren().clear();
-            if (filtered.isEmpty()) {
-                Label empty = new Label(filter.isEmpty() ? emptyMessage : "Sin coincidencias.");
-                empty.getStyleClass().add("secondary-text");
-                empty.setWrapText(true);
-                listPane.getChildren().add(empty);
-                return;
+        if (filtered.isEmpty()) {
+            Label empty = new Label(filter.isEmpty() ? emptyMessage : "Sin coincidencias.");
+            empty.getStyleClass().add("secondary-text");
+            empty.setWrapText(true);
+            if (multiSelect) {
+                listPane.getChildren().setAll(empty);
+            } else {
+                optionsFlow.getChildren().setAll(empty);
             }
-            for (OptionItem item : filtered) {
-                listPane.getChildren().add(buildMultiRow(item));
-            }
-        } else {
-            optionsFlow.getChildren().clear();
-            if (filtered.isEmpty()) {
-                Label empty = new Label(filter.isEmpty() ? emptyMessage : "Sin coincidencias.");
-                empty.getStyleClass().add("secondary-text");
-                empty.setWrapText(true);
-                optionsFlow.getChildren().add(empty);
-                return;
-            }
-            for (OptionItem item : filtered) {
-                optionsFlow.getChildren().add(buildSingleChip(item));
-            }
+            return;
         }
+
+        incrementalList.reset(
+                filtered.size(),
+                i -> multiSelect ? buildMultiRow(filtered.get(i)) : buildSingleChip(filtered.get(i)));
     }
 
     private HBox buildMultiRow(OptionItem item) {
@@ -383,6 +405,16 @@ public class RelationPickerPane extends VBox {
                 .findFirst();
     }
 
+    private void clearSearchSilently() {
+        searchDebounce.stop();
+        suppressSearchListener = true;
+        try {
+            searchField.clear();
+        } finally {
+            suppressSearchListener = false;
+        }
+    }
+
     private void handleSearchEnter() {
         String raw = searchField.getText() == null ? "" : searchField.getText().trim();
         if (raw.isEmpty()) {
@@ -391,7 +423,7 @@ public class RelationPickerPane extends VBox {
         Optional<OptionItem> exact = findExactMatch(raw);
         if (exact.isPresent()) {
             selectOption(exact.get());
-            searchField.clear();
+            clearSearchSilently();
             return;
         }
         handleQuickCreate();
@@ -408,7 +440,7 @@ public class RelationPickerPane extends VBox {
                 return;
             }
             selectOption(created);
-            searchField.clear();
+            clearSearchSilently();
             refresh();
         } catch (PersistenceException | IllegalArgumentException ex) {
             if (onError != null) {

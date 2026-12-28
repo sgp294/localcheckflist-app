@@ -171,6 +171,24 @@ class ReviewServiceTest {
     }
 
     @Test
+    void listsActivePendingArtworkIdsInBulk() {
+        assertTrue(reviewService.listActivePendingArtworkIds().isEmpty());
+
+        // DONE-only artwork must not appear.
+        reviewService.create(filmId, ReviewState.DONE, "", "2024", 8, "", null, null, null, null);
+        assertTrue(reviewService.listActivePendingArtworkIds().isEmpty());
+
+        reviewService.create(gameId, ReviewState.PENDING, "", "", null, "", null, null, null, null);
+        reviewService.create(bookId, ReviewState.WATCHING, "2026-12", "", null, "", null, null, null, null);
+
+        var activeIds = reviewService.listActivePendingArtworkIds();
+        assertEquals(2, activeIds.size());
+        assertFalse(activeIds.contains(filmId));
+        assertTrue(activeIds.contains(gameId));
+        assertTrue(activeIds.contains(bookId));
+    }
+
+    @Test
     void blocksSecondActiveRecordOnCreateAndOnUpdate() {
         ReviewRecord done = reviewService.create(filmId, ReviewState.DONE, "", "2022", 9, "", null, null, null, null);
         ReviewRecord pending = reviewService.create(filmId, ReviewState.PENDING, "", "", null, "", null, null, null, null);

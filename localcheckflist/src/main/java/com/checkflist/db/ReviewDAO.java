@@ -7,7 +7,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import com.checkflist.model.BookFormat;
@@ -65,6 +67,26 @@ public class ReviewDAO {
             }
             return records;
         }
+    }
+
+    /**
+     * Returns the distinct IDs of artworks that currently have an active
+     * ({@code PENDING} or {@code WATCHING}) record in a single query.
+     *
+     * @return set of artwork IDs with an active record
+     * @throws SQLException if a database error occurs
+     */
+    public Set<Integer> findActivePendingArtworkIds() throws SQLException {
+        String sql = "SELECT DISTINCT artwork_id FROM Review WHERE state IN ('PENDING', 'WATCHING')";
+        Set<Integer> ids = new HashSet<>();
+        try (Connection conn = Database.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                ids.add(rs.getInt("artwork_id"));
+            }
+        }
+        return ids;
     }
 
     /**

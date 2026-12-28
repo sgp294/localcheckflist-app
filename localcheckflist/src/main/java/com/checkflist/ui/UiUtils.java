@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.IntFunction;
@@ -18,6 +19,7 @@ import com.checkflist.service.LocalImageStorage;
 import javafx.animation.AnimationTimer;
 import javafx.concurrent.Task;
 import javafx.scene.Node;
+import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
@@ -226,8 +228,11 @@ public final class UiUtils {
         /** Default number of nodes created per animation frame. */
         public static final int DEFAULT_BATCH_SIZE = 24;
 
+        private record TaggedBatch(Object tag, Runnable action) {
+        }
+
         private final int batchSize;
-        private final Deque<Runnable> pendingBatches = new ArrayDeque<>();
+        private final Deque<TaggedBatch> pendingBatches = new ArrayDeque<>();
         private AnimationTimer timer;
 
         /** Creates a batch loader with {@link #DEFAULT_BATCH_SIZE}. */
@@ -249,6 +254,18 @@ public final class UiUtils {
             pendingBatches.clear();
         }
 
+        /** Cancels only queued batches belonging to {@code tag}. */
+        public void cancelTag(Object tag) {
+            if (tag == null) {
+                return;
+            }
+            pendingBatches.removeIf(batch -> Objects.equals(batch.tag(), tag));
+            if (pendingBatches.isEmpty() && timer != null) {
+                timer.stop();
+                timer = null;
+            }
+        }
+
         /**
          * Creates {@code immediateCount} nodes synchronously and schedules the
          * remaining nodes in frame batches. When {@code prioritize} is
@@ -260,7 +277,25 @@ public final class UiUtils {
                 IntFunction<? extends Node> nodeFactory,
                 int immediateCount,
                 boolean prioritize) {
+            enqueue(null, target, totalCount, nodeFactory, immediateCount, prioritize, null);
+        }
+
+        /**
+         * Tagged overload supporting selective cancellation via
+         * {@link #cancelTag(Object)} and an optional completion callback.
+         */
+        public void enqueue(
+                Object tag,
+                Pane target,
+                int totalCount,
+                IntFunction<? extends Node> nodeFactory,
+                int immediateCount,
+                boolean prioritize,
+                Runnable onComplete) {
             if (target == null || totalCount <= 0 || nodeFactory == null) {
+                if (onComplete != null) {
+                    onComplete.run();
+                }
                 return;
             }
             int syncCount = Math.min(Math.max(0, immediateCount), totalCount);
@@ -273,20 +308,27 @@ public final class UiUtils {
             }
 
             if (syncCount >= totalCount) {
+                if (onComplete != null) {
+                    onComplete.run();
+                }
                 return;
             }
 
-            List<Runnable> chunks = new ArrayList<>();
+            List<TaggedBatch> chunks = new ArrayList<>();
             for (int start = syncCount; start < totalCount; start += batchSize) {
                 int from = start;
                 int to = Math.min(start + batchSize, totalCount);
-                chunks.add(() -> {
+                boolean isLast = to >= totalCount;
+                chunks.add(new TaggedBatch(tag, () -> {
                     List<Node> batch = new ArrayList<>(to - from);
                     for (int i = from; i < to; i++) {
                         batch.add(nodeFactory.apply(i));
                     }
                     target.getChildren().addAll(batch);
-                });
+                    if (isLast && onComplete != null) {
+                        onComplete.run();
+                    }
+                }));
             }
 
             if (prioritize) {
@@ -306,9 +348,9 @@ public final class UiUtils {
             timer = new AnimationTimer() {
                 @Override
                 public void handle(long now) {
-                    Runnable batch = pendingBatches.pollFirst();
+                    TaggedBatch batch = pendingBatches.pollFirst();
                     if (batch != null) {
-                        batch.run();
+                        batch.action().run();
                     }
                     if (pendingBatches.isEmpty()) {
                         stop();
@@ -317,6 +359,131 @@ public final class UiUtils {
                 }
             };
             timer.start();
+        }
+    }
+
+    /**
+     * Incrementally populates a list container page by page (either as the user
+     * scrolls near the bottom or via a trailing «Mostrar más» button), backed
+     * by {@link BatchLoader} so every page stays smooth across frames.
+     */
+    public static final class IncrementalList {
+
+        /** Default number of items loaded per page. */
+        public static final int DEFAULT_PAGE_SIZE = 36;
+        private static final double AUTO_LOAD_THRESHOLD = 0.82;
+
+        private final BatchLoader batchLoader;
+        private final Pane itemsContainer;
+        private final Pane footerHost;
+        private final int pageSize;
+        private final Button loadMoreButton = new Button();
+
+        private int totalCount;
+        private int loadedCount;
+        private IntFunction<? extends Node> nodeFactory;
+        private Object currentTag = new Object();
+        private boolean pageLoading;
+
+        /** Creates an incremental list appending its «Mostrar más» footer inside {@code itemsContainer}. */
+        public IncrementalList(
+                BatchLoader batchLoader,
+                Pane itemsContainer,
+                ScrollPane scrollPane,
+                int pageSize) {
+            this(batchLoader, itemsContainer, itemsContainer, scrollPane, pageSize);
+        }
+
+        /** Creates an incremental list with a separate {@code footerHost} (e.g. a {@link FlowPane} wrapper). */
+        public IncrementalList(
+                BatchLoader batchLoader,
+                Pane itemsContainer,
+                Pane footerHost,
+                ScrollPane scrollPane,
+                int pageSize) {
+            this.batchLoader = Objects.requireNonNull(batchLoader, "BatchLoader is required");
+            this.itemsContainer = Objects.requireNonNull(itemsContainer, "Items container is required");
+            this.footerHost = Objects.requireNonNull(footerHost, "Footer host is required");
+            this.pageSize = Math.max(1, pageSize);
+
+            loadMoreButton.getStyleClass().add("load-more-button");
+            loadMoreButton.setMaxWidth(Double.MAX_VALUE);
+            loadMoreButton.setOnAction(event -> loadNextPage(true));
+
+            if (scrollPane != null) {
+                scrollPane.vvalueProperty().addListener((obs, oldVal, newVal) -> {
+                    if (newVal.doubleValue() >= AUTO_LOAD_THRESHOLD
+                            && !pageLoading
+                            && loadedCount < totalCount) {
+                        loadNextPage(false);
+                    }
+                });
+            }
+        }
+
+        /** Resets the container and progressively renders the first page. */
+        public void reset(int totalCount, IntFunction<? extends Node> nodeFactory) {
+            cancel();
+            itemsContainer.getChildren().clear();
+            this.totalCount = Math.max(0, totalCount);
+            this.loadedCount = 0;
+            this.nodeFactory = nodeFactory;
+            this.currentTag = new Object();
+            this.pageLoading = false;
+            if (this.totalCount > 0 && this.nodeFactory != null) {
+                loadNextPage(false);
+            }
+        }
+
+        /** Cancels queued batches for the active dataset and removes the footer button. */
+        public void cancel() {
+            batchLoader.cancelTag(currentTag);
+            pageLoading = false;
+            footerHost.getChildren().remove(loadMoreButton);
+        }
+
+        private void loadNextPage(boolean prioritize) {
+            if (pageLoading || nodeFactory == null || loadedCount >= totalCount) {
+                footerHost.getChildren().remove(loadMoreButton);
+                return;
+            }
+            pageLoading = true;
+            footerHost.getChildren().remove(loadMoreButton);
+
+            int start = loadedCount;
+            int end = Math.min(totalCount, start + pageSize);
+            loadedCount = end;
+            int sliceSize = end - start;
+            int immediate = Math.min(BatchLoader.DEFAULT_BATCH_SIZE, sliceSize);
+            Object tag = currentTag;
+
+            batchLoader.enqueue(
+                    tag,
+                    itemsContainer,
+                    sliceSize,
+                    i -> nodeFactory.apply(start + i),
+                    immediate,
+                    prioritize,
+                    () -> {
+                        if (tag != currentTag) {
+                            return;
+                        }
+                        pageLoading = false;
+                        updateFooter();
+                    });
+        }
+
+        private void updateFooter() {
+            int remaining = totalCount - loadedCount;
+            if (remaining > 0) {
+                loadMoreButton.setText("Mostrar más (" + remaining + " restantes)");
+                loadMoreButton.setAccessibleText("Mostrar más elementos, quedan " + remaining);
+                if (!footerHost.getChildren().contains(loadMoreButton)) {
+                    footerHost.getChildren().add(loadMoreButton);
+                }
+            } else {
+                footerHost.getChildren().remove(loadMoreButton);
+            }
         }
     }
 }
