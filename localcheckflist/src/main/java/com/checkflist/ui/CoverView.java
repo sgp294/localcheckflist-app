@@ -59,8 +59,8 @@ public class CoverView extends StackPane {
         setMaxSize(size.width, size.height);
 
         Rectangle clip = new Rectangle(size.width, size.height);
-        clip.setArcWidth(12);
-        clip.setArcHeight(12);
+        clip.setArcWidth(16);
+        clip.setArcHeight(16);
         setClip(clip);
 
         if (size == Size.DETAIL) {

@@ -25,13 +25,10 @@ import com.checkflist.ui.MainView.ActiveFilterChip;
 import com.checkflist.ui.MainView.SectionData;
 
 import javafx.animation.PauseTransition;
-import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ComboBox;
-import javafx.scene.control.Tab;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.input.MouseEvent;
 import javafx.util.Duration;
 
 /**
@@ -65,6 +62,7 @@ public class MainController {
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
     private final CatalogView catalogView;
+    private ArtworkType activeType;
     private boolean updatingFilters;
     private boolean inProgressSectionCollapsed;
     private boolean pendingSectionCollapsed = AppPreferences.isCollapsePendingDefault();
@@ -85,6 +83,7 @@ public class MainController {
         this.catalogView.setOnEditArtwork(this::openEditArtworkFromCatalog);
         this.catalogView.setOnOpenArtwork(this::openArtworkDetailFromCatalog);
         view.setCatalogView(this.catalogView);
+        this.activeType = view.getSelectedType();
         reloadFilterOptions();
         bindEvents();
         reload();
@@ -185,41 +184,26 @@ public class MainController {
             }
         });
 
-        // Return to the list when clicking any tab (including the already selected one).
-        view.getTabs().addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
-            if (isClickInsideTab(event.getTarget())) {
-                if (view.hasOpenSubViews()) {
-                    if (view.clearSubViews()) {
-                        reloadFilterOptions();
-                        reload();
-                    }
-                } else if (view.getSettingsButton().isSelected()) {
-                    view.getSettingsButton().setSelected(false);
-                } else if (view.getCatalogButton().isSelected()) {
-                    view.getCatalogButton().setSelected(false);
-                }
+        view.setOnNavTabActivated(type -> {
+            if (view.hasOpenSubViews() && !view.clearSubViews()) {
+                view.selectTypeSilently(activeType);
+                return;
             }
+            if (view.getSettingsButton().isSelected()) {
+                view.getSettingsButton().setSelected(false);
+            }
+            if (view.getCatalogButton().isSelected()) {
+                view.getCatalogButton().setSelected(false);
+            }
+            activeType = type;
+            reloadFilterOptions();
+            reload();
         });
 
         view.getModeSelector().setOnChange(() -> {
             reloadFilterOptions();
             reload();
         });
-
-        view.getTabs().getSelectionModel().selectedItemProperty()
-            .addListener((obs, previous, next) -> {
-                if (view.hasOpenSubViews()) {
-                    view.clearSubViews();
-                }
-                if (view.getSettingsButton().isSelected()) {
-                    view.getSettingsButton().setSelected(false);
-                }
-                if (view.getCatalogButton().isSelected()) {
-                    view.getCatalogButton().setSelected(false);
-                }
-                reloadFilterOptions();
-                reload();
-            });
 
         view.getSearchField().textProperty()
             .addListener((obs, previous, next) -> searchDebounce.playFromStart());
@@ -311,20 +295,6 @@ public class MainController {
         });
 
         view.getNewRecordButton().setOnAction(event -> onNewRecordClicked());
-    }
-
-    private boolean isClickInsideTab(Object target) {
-        if (!(target instanceof Node node)) {
-            return false;
-        }
-        Node current = node;
-        while (current != null && current != view.getTabs()) {
-            if (current.getStyleClass().contains("tab")) {
-                return true;
-            }
-            current = current.getParent();
-        }
-        return false;
     }
 
     private void clearDrawerFilters() {
@@ -708,11 +678,7 @@ public class MainController {
     }
 
     private ArtworkType getActiveType() {
-        Tab tab = view.getTabs().getSelectionModel().getSelectedItem();
-        if (tab == null || tab.getUserData() == null) {
-            return null;
-        }
-        return (ArtworkType) tab.getUserData();
+        return view.getSelectedType();
     }
 
     private void onOpenArtwork(Artwork artwork) {

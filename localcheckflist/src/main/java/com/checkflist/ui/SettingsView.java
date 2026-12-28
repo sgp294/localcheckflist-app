@@ -1297,10 +1297,10 @@ public class SettingsView extends BorderPane {
             themeSelector.setValue(ThemeManager.getMode());
             loadPaletteIntoPickers(ThemeManager.getLightColors(),
                     lightAccentPicker, lightBgPicker, lightSurfacePicker, lightStarsPicker, lightPartTagPicker,
-                    "#e5b324", "#f1f1f3", "#ffffff", "#c79200", "#7c3aed");
+                    "#e0a800", "#f4f5f7", "#ffffff", "#c98a00", "#7c3aed");
             loadPaletteIntoPickers(ThemeManager.getDarkColors(),
                     darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker, darkPartTagPicker,
-                    "#e5b324", "#141619", "#1d2025", "#f0be35", "#a78bfa");
+                    "#eab308", "#111317", "#191d24", "#facc15", "#a78bfa");
             defaultTabCombo.setValue(AppPreferences.getDefaultTab());
             tabDisplayModeSelector.setValue(AppPreferences.getTypeTabDisplayMode());
             defaultViewSelector.setValue(AppPreferences.isDefaultPending());

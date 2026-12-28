@@ -44,20 +44,20 @@ public final class ThemeManager {
     public enum ColorPreset {
         YELLOW(
                 "Amarillo",
-                new PaletteColors("#e5b324", "#f1f1f3", "#ffffff", "#c79200", "#7c3aed"),
-                new PaletteColors("#e5b324", "#141619", "#1d2025", "#f0be35", "#a78bfa")),
+                new PaletteColors("#e0a800", "#f4f5f7", "#ffffff", "#c98a00", "#7c3aed"),
+                new PaletteColors("#eab308", "#111317", "#191d24", "#facc15", "#a78bfa")),
         BLUE(
                 "Azul",
-                new PaletteColors("#245ec7", "#e8eef7", "#ffffff", "#b9791a", "#7c3aed"),
-                new PaletteColors("#5898ff", "#0d131f", "#151e2e", "#f0b44c", "#a78bfa")),
+                new PaletteColors("#2563eb", "#f2f5fa", "#ffffff", "#c98a00", "#7c3aed"),
+                new PaletteColors("#60a5fa", "#0f141e", "#171f2e", "#fbbf24", "#a78bfa")),
         GREEN(
                 "Verde",
-                new PaletteColors("#1d6b66", "#e9ede9", "#ffffff", "#b9791a", "#7c3aed"),
-                new PaletteColors("#4fb5ad", "#13191c", "#1c2529", "#e3a84a", "#a78bfa")),
+                new PaletteColors("#0f766e", "#f2f6f5", "#ffffff", "#c98a00", "#7c3aed"),
+                new PaletteColors("#2dd4bf", "#101819", "#182325", "#fbbf24", "#a78bfa")),
         PURPLE(
                 "Morado",
-                new PaletteColors("#7a4fa3", "#efecf5", "#ffffff", "#b9791a", "#0d9488"),
-                new PaletteColors("#a97be0", "#14121a", "#1d1a26", "#f0b44c", "#2dd4bf"));
+                new PaletteColors("#7c3aed", "#f5f3fa", "#ffffff", "#c98a00", "#0d9488"),
+                new PaletteColors("#a78bfa", "#13111c", "#1c1929", "#fbbf24", "#2dd4bf"));
 
         private final String label;
         private final PaletteColors light;
@@ -120,11 +120,13 @@ public final class ThemeManager {
     private static PaletteColors lightColors = loadPalette(
             KEY_LIGHT_ACCENT, KEY_LIGHT_BG, KEY_LIGHT_SURFACE, KEY_LIGHT_STARS, KEY_LIGHT_PART_TAG,
             ColorPreset.YELLOW.getLight(),
-            new PaletteColors("#f5c518", "#ececef", "#ffffff", "#c99700", "#7c3aed"));
+            new PaletteColors("#f5c518", "#ececef", "#ffffff", "#c99700", "#7c3aed"),
+            new PaletteColors("#e5b324", "#f1f1f3", "#ffffff", "#c79200", "#7c3aed"));
     private static PaletteColors darkColors = loadPalette(
             KEY_DARK_ACCENT, KEY_DARK_BG, KEY_DARK_SURFACE, KEY_DARK_STARS, KEY_DARK_PART_TAG,
             ColorPreset.YELLOW.getDark(),
-            new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518", "#a78bfa"));
+            new PaletteColors("#f5c518", "#121214", "#1a1b1e", "#f5c518", "#a78bfa"),
+            new PaletteColors("#e5b324", "#141619", "#1d2025", "#f0be35", "#a78bfa"));
     private static boolean customPresetSaved = loadCustomPresetSaved();
     private static PaletteColors customLightColors = loadPalette(
             KEY_CUSTOM_LIGHT_ACCENT, KEY_CUSTOM_LIGHT_BG, KEY_CUSTOM_LIGHT_SURFACE,
@@ -365,30 +367,35 @@ public final class ThemeManager {
     }
 
     private static ResolvedTheme buildCssVariables(PaletteColors palette, boolean darkMode) {
-        Color accent = parseColor(palette.accent(), Color.web("#e5b324"));
-        Color background = parseColor(palette.background(), Color.web(darkMode ? "#141619" : "#f1f1f3"));
-        Color surface = parseColor(palette.surface(), Color.web(darkMode ? "#1d2025" : "#ffffff"));
-        Color stars = parseColor(palette.stars(), Color.web(darkMode ? "#f0be35" : "#c79200"));
+        Color accent = parseColor(palette.accent(), Color.web(darkMode ? "#eab308" : "#e0a800"));
+        Color background = parseColor(palette.background(), Color.web(darkMode ? "#111317" : "#f4f5f7"));
+        Color surface = parseColor(palette.surface(), Color.web(darkMode ? "#191d24" : "#ffffff"));
+        Color stars = parseColor(palette.stars(), Color.web(darkMode ? "#facc15" : "#c98a00"));
         Color partTag = parseColor(palette.partTag(), Color.web(darkMode ? "#a78bfa" : "#7c3aed"));
 
         boolean darkSurface = luminance(surface) < 0.5;
-        Color text = darkSurface ? Color.web("#eef0f3") : Color.web("#1a1c20");
+        Color text = darkSurface ? Color.web("#f1f5f9") : Color.web("#111827");
         Color mutedText = darkSurface
-                ? surface.interpolate(Color.web("#e5e8ed"), 0.56)
-                : surface.interpolate(Color.web("#1a1c20"), 0.58);
+                ? surface.interpolate(Color.web("#e2e8f0"), 0.58)
+                : surface.interpolate(Color.web("#111827"), 0.56);
         Color subtleSurface = darkSurface
-                ? surface.interpolate(Color.WHITE, 0.045)
-                : surface.interpolate(Color.BLACK, 0.04);
+                ? surface.interpolate(Color.WHITE, 0.05)
+                : surface.interpolate(Color.BLACK, 0.035);
+        Color hoverSurface = darkSurface
+                ? surface.interpolate(Color.WHITE, 0.08)
+                : surface.interpolate(Color.BLACK, 0.025);
         Color border = darkSurface
-                ? surface.interpolate(Color.WHITE, 0.11)
-                : surface.interpolate(Color.BLACK, 0.13);
+                ? surface.interpolate(Color.WHITE, 0.10)
+                : surface.interpolate(Color.BLACK, 0.10);
 
         Color accentHover = darkMode
-                ? accent.interpolate(Color.WHITE, 0.16)
-                : accent.interpolate(Color.BLACK, 0.10);
+                ? accent.interpolate(Color.WHITE, 0.14)
+                : accent.interpolate(Color.BLACK, 0.08);
         Color accentText = luminance(accent) > 0.42
-                ? Color.web("#141619")
+                ? Color.web("#111317")
                 : Color.web("#ffffff");
+        Color accentSoftBg = surface.interpolate(accent, darkSurface ? 0.17 : 0.12);
+        Color partTagSoftBg = surface.interpolate(partTag, darkSurface ? 0.18 : 0.11);
 
         // Ensure readable contrast when the accent color is used as text or border on surface.
         Color accentLink = accent;
@@ -398,9 +405,16 @@ public final class ThemeManager {
             accentLink = accent.interpolate(Color.WHITE, 0.40);
         }
 
+        Color danger = darkSurface ? Color.web("#f87171") : Color.web("#dc2626");
+        Color dangerHover = darkSurface ? Color.web("#fca5a5") : Color.web("#b91c1c");
+        Color dangerText = darkSurface ? Color.web("#111317") : Color.web("#ffffff");
+        Color dangerSoftBg = surface.interpolate(danger, darkSurface ? 0.17 : 0.10);
+        String shadowColor = darkSurface ? "rgba(0, 0, 0, 0.36)" : "rgba(15, 23, 42, 0.08)";
+
         String css = "-fx-bg-color: " + toHex(background) + "; "
                 + "-fx-surface-color: " + toHex(surface) + "; "
                 + "-fx-surface-subtle-color: " + toHex(subtleSurface) + "; "
+                + "-fx-surface-hover-color: " + toHex(hoverSurface) + "; "
                 + "-fx-text-color: " + toHex(text) + "; "
                 + "-fx-text-muted-color: " + toHex(mutedText) + "; "
                 + "-fx-border-line-color: " + toHex(border) + "; "
@@ -408,8 +422,15 @@ public final class ThemeManager {
                 + "-fx-accent-hover-color: " + toHex(accentHover) + "; "
                 + "-fx-accent-text-color: " + toHex(accentText) + "; "
                 + "-fx-accent-link-color: " + toHex(accentLink) + "; "
+                + "-fx-accent-soft-bg: " + toHex(accentSoftBg) + "; "
                 + "-fx-stars-color: " + toHex(stars) + "; "
-                + "-fx-part-tag-color: " + toHex(partTag) + ";";
+                + "-fx-part-tag-color: " + toHex(partTag) + "; "
+                + "-fx-part-tag-soft-bg: " + toHex(partTagSoftBg) + "; "
+                + "-fx-danger-color: " + toHex(danger) + "; "
+                + "-fx-danger-hover-color: " + toHex(dangerHover) + "; "
+                + "-fx-danger-text-color: " + toHex(dangerText) + "; "
+                + "-fx-danger-soft-bg: " + toHex(dangerSoftBg) + "; "
+                + "-fx-shadow-color: " + shadowColor + ";";
         return new ResolvedTheme(darkSurface, surface, text, css);
     }
 
@@ -458,7 +479,7 @@ public final class ThemeManager {
             String starsKey,
             String partTagKey,
             PaletteColors fallback,
-            PaletteColors legacyPalette) {
+            PaletteColors... legacyPalettes) {
         try {
             Preferences prefs = Preferences.userNodeForPackage(ThemeManager.class);
             PaletteColors loaded = new PaletteColors(
@@ -467,9 +488,13 @@ public final class ThemeManager {
                     prefs.get(surfaceKey, fallback.surface()),
                     prefs.get(starsKey, fallback.stars()),
                     prefs.get(partTagKey, fallback.partTag()));
-            if (legacyPalette != null && loaded.equals(legacyPalette)) {
-                savePalette(accentKey, bgKey, surfaceKey, starsKey, partTagKey, fallback);
-                return fallback;
+            if (legacyPalettes != null) {
+                for (PaletteColors legacy : legacyPalettes) {
+                    if (legacy != null && loaded.equals(legacy)) {
+                        savePalette(accentKey, bgKey, surfaceKey, starsKey, partTagKey, fallback);
+                        return fallback;
+                    }
+                }
             }
             return loaded;
         } catch (RuntimeException ex) {

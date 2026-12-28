@@ -25,11 +25,11 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
-import javafx.scene.control.Tab;
-import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -52,7 +52,7 @@ public class MainView extends BorderPane {
     private record SubViewEntry(Node node, Runnable onReturn, BooleanSupplier canClose) {
     }
 
-    private record TabSpec(Tab tab, String title, Node graphic) {
+    private record NavTabSpec(ToggleButton button, ArtworkType type, String title, Node graphic) {
     }
 
     /** Removable active-filter chip displayed beneath the main toolbar. */
@@ -113,10 +113,13 @@ public class MainView extends BorderPane {
             + "L 3.4 9.4 L 3.4 6.6 L 1.7 5.6 L 2.7 3.7 L 4.5 4.7 Z "
             + "M 10.1 8 A 2.1 2.1 0 1 1 5.9 8 A 2.1 2.1 0 1 1 10.1 8 Z";
 
-    private final TabPane tabs = new TabPane();
-    private final List<TabSpec> tabSpecs = new ArrayList<>();
+    private final ToggleGroup navTabGroup = new ToggleGroup();
+    private final HBox navTabsContainer = new HBox(4);
+    private final List<NavTabSpec> navTabSpecs = new ArrayList<>();
     private final ToggleButton catalogButton = new ToggleButton("Catálogo");
     private final ToggleButton settingsButton = new ToggleButton("Ajustes");
+    private ArtworkType selectedType;
+    private Consumer<ArtworkType> onNavTabActivated;
 
     private final SegmentedSelector<Boolean> modeSelector = new SegmentedSelector<>(
             List.of(
@@ -181,71 +184,92 @@ public class MainView extends BorderPane {
     }
 
     private HBox buildTopBar() {
-        tabs.getStyleClass().add("main-tabs");
-        tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
-        tabs.setAccessibleText("Tipos de obra");
-        tabs.getTabs().addAll(
-            createTab("Todo", null, ALL_ICON_SVG),
-            createTab("Películas", ArtworkType.FILM, FILM_ICON_SVG),
-            createTab("Series", ArtworkType.SERIE, SERIE_ICON_SVG),
-            createTab("Videojuegos", ArtworkType.VIDEOGAME, VIDEOGAME_ICON_SVG),
-            createTab("Libros", ArtworkType.BOOK, BOOK_ICON_SVG)
+        navTabsContainer.getStyleClass().add("header-nav-group");
+        navTabsContainer.setAlignment(Pos.CENTER_LEFT);
+        navTabsContainer.setAccessibleText("Tipos de obra");
+        navTabsContainer.getChildren().addAll(
+            createNavTab("Todo", null, ALL_ICON_SVG),
+            createNavTab("Películas", ArtworkType.FILM, FILM_ICON_SVG),
+            createNavTab("Series", ArtworkType.SERIE, SERIE_ICON_SVG),
+            createNavTab("Videojuegos", ArtworkType.VIDEOGAME, VIDEOGAME_ICON_SVG),
+            createNavTab("Libros", ArtworkType.BOOK, BOOK_ICON_SVG)
         );
         selectTabByType(AppPreferences.getDefaultTab());
         applyTabDisplayMode(AppPreferences.getTypeTabDisplayMode());
-        HBox.setHgrow(tabs, Priority.ALWAYS);
-        tabs.setMaxHeight(Region.USE_PREF_SIZE);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Region divider = new Region();
+        divider.getStyleClass().add("header-divider");
 
         catalogButton.getStyleClass().add("header-settings-button");
         catalogButton.setGraphic(createHeaderIcon(CATALOG_ICON_SVG));
-        catalogButton.setGraphicTextGap(8);
+        catalogButton.setGraphicTextGap(7);
         catalogButton.setAccessibleText("Abrir gestión de catálogo");
         catalogButton.setMinWidth(Region.USE_PREF_SIZE);
-        catalogButton.setMaxHeight(Double.MAX_VALUE);
 
         settingsButton.getStyleClass().add("header-settings-button");
         settingsButton.setGraphic(createHeaderIcon(SETTINGS_ICON_SVG));
-        settingsButton.setGraphicTextGap(8);
+        settingsButton.setGraphicTextGap(7);
         settingsButton.setAccessibleText("Abrir ajustes");
         settingsButton.setMinWidth(Region.USE_PREF_SIZE);
-        settingsButton.setMaxHeight(Double.MAX_VALUE);
 
-        HBox topBar = new HBox(tabs, catalogButton, settingsButton);
-        topBar.setAlignment(Pos.BOTTOM_LEFT);
-        topBar.setFillHeight(true);
+        HBox topBar = new HBox(8, navTabsContainer, spacer, divider, catalogButton, settingsButton);
+        topBar.setAlignment(Pos.CENTER_LEFT);
         topBar.getStyleClass().add("top-bar");
         return topBar;
     }
 
-    private Tab createTab(String title, ArtworkType type, String iconSvg) {
-        Tab tab = new Tab(title);
-        tab.setClosable(false);
-        tab.setUserData(type);
+    private ToggleButton createNavTab(String title, ArtworkType type, String iconSvg) {
         Node graphic = createHeaderIcon(iconSvg);
-        tab.setGraphic(graphic);
-        tabSpecs.add(new TabSpec(tab, title, graphic));
-        return tab;
+        ToggleButton button = new ToggleButton(title, graphic);
+        button.setToggleGroup(navTabGroup);
+        button.setGraphicTextGap(7);
+        button.getStyleClass().add("header-nav-button");
+        button.setMinWidth(Region.USE_PREF_SIZE);
+        button.setAccessibleText(title);
+        button.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
+            if (button.isSelected()) {
+                event.consume();
+                button.requestFocus();
+                if (onNavTabActivated != null) {
+                    onNavTabActivated.accept(type);
+                }
+            }
+        });
+        button.setOnAction(event -> {
+            selectedType = type;
+            if (onNavTabActivated != null) {
+                onNavTabActivated.accept(type);
+            }
+        });
+        navTabSpecs.add(new NavTabSpec(button, type, title, graphic));
+        return button;
     }
 
-    /** Updates artwork-type tabs according to the selected display mode. */
+    /** Updates artwork-type navigation pills according to the selected display mode. */
     public void applyTabDisplayMode(TypeTabDisplayMode mode) {
         TypeTabDisplayMode effective = mode == null ? TypeTabDisplayMode.ICONS_AND_TEXT : mode;
-        for (TabSpec spec : tabSpecs) {
+        for (NavTabSpec spec : navTabSpecs) {
             switch (effective) {
                 case ICONS_ONLY -> {
-                    spec.tab().setText("");
-                    spec.tab().setGraphic(spec.graphic());
-                    spec.tab().setTooltip(new Tooltip(spec.title()));
+                    spec.button().setText("");
+                    spec.button().setGraphic(spec.graphic());
+                    spec.button().setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+                    spec.button().setTooltip(new Tooltip(spec.title()));
                 }
                 case ICONS_AND_TEXT -> {
-                    spec.tab().setText(spec.title());
-                    spec.tab().setGraphic(spec.graphic());
-                    spec.tab().setTooltip(null);
+                    spec.button().setText(spec.title());
+                    spec.button().setGraphic(spec.graphic());
+                    spec.button().setContentDisplay(ContentDisplay.LEFT);
+                    spec.button().setTooltip(null);
                 }
                 case TEXT_ONLY -> {
-                    spec.tab().setText(spec.title());
-                    spec.tab().setGraphic(null);
-                    spec.tab().setTooltip(null);
+                    spec.button().setText(spec.title());
+                    spec.button().setGraphic(null);
+                    spec.button().setContentDisplay(ContentDisplay.TEXT_ONLY);
+                    spec.button().setTooltip(null);
                 }
             }
         }
@@ -569,11 +593,11 @@ public class MainView extends BorderPane {
             closeFilterDrawer();
             subViewStack.clear();
             setCenter(panel);
-            if (!tabs.getStyleClass().contains("inactive-tabs")) {
-                tabs.getStyleClass().add("inactive-tabs");
+            if (!navTabsContainer.getStyleClass().contains("inactive-tabs")) {
+                navTabsContainer.getStyleClass().add("inactive-tabs");
             }
         } else if (!settingsButton.isSelected() && !catalogButton.isSelected()) {
-            tabs.getStyleClass().remove("inactive-tabs");
+            navTabsContainer.getStyleClass().remove("inactive-tabs");
             setCenter(subViewStack.isEmpty() ? artworksView : subViewStack.peek().node());
         }
     }
@@ -588,7 +612,7 @@ public class MainView extends BorderPane {
             catalogButton.setSelected(false);
         }
         subViewStack.push(new SubViewEntry(view, onReturn, canClose != null ? canClose : () -> true));
-        tabs.getStyleClass().remove("inactive-tabs");
+        navTabsContainer.getStyleClass().remove("inactive-tabs");
         setCenter(view);
     }
 
@@ -632,7 +656,7 @@ public class MainView extends BorderPane {
         subViewStack.clear();
         if (!settingsButton.isSelected() && !catalogButton.isSelected()) {
             setCenter(artworksView);
-            tabs.getStyleClass().remove("inactive-tabs");
+            navTabsContainer.getStyleClass().remove("inactive-tabs");
         }
         return hadAny;
     }
@@ -849,25 +873,38 @@ public class MainView extends BorderPane {
     }
 
     private void selectTabByType(ArtworkType initialType) {
-        for (Tab tab : tabs.getTabs()) {
-            if (tab.getUserData() == initialType) {
-                tabs.getSelectionModel().select(tab);
+        for (NavTabSpec spec : navTabSpecs) {
+            if (spec.type() == initialType) {
+                selectedType = initialType;
+                spec.button().setSelected(true);
                 return;
             }
         }
-        if (!tabs.getTabs().isEmpty()) {
-            tabs.getSelectionModel().select(0);
+        if (!navTabSpecs.isEmpty()) {
+            NavTabSpec first = navTabSpecs.get(0);
+            selectedType = first.type();
+            first.button().setSelected(true);
         }
+    }
+
+    /** Selects {@code type} in the top header bar without triggering activation callbacks. */
+    public void selectTypeSilently(ArtworkType type) {
+        selectTabByType(type);
+    }
+
+    /** Registers the callback invoked when any artwork-type pill is clicked (including the active one). */
+    public void setOnNavTabActivated(Consumer<ArtworkType> onNavTabActivated) {
+        this.onNavTabActivated = onNavTabActivated;
+    }
+
+    /** @return the currently selected artwork type ({@code null} for "Todo") */
+    public ArtworkType getSelectedType() {
+        return selectedType;
     }
 
     /** @return the embedded settings view */
     public SettingsView getSettingsView() {
         return settingsView;
-    }
-
-    /** @return the artwork-type tab pane */
-    public TabPane getTabs() {
-        return tabs;
     }
 
     /** @return the settings toggle button on the right side of the top bar */

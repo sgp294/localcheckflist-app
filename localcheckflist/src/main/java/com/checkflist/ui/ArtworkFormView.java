@@ -313,8 +313,8 @@ public class ArtworkFormView extends StackPane {
         previewContainer.getStyleClass().addAll("artwork-cover", "cover-preview");
 
         Rectangle clip = new Rectangle(PREVIEW_COVER_WIDTH, PREVIEW_COVER_HEIGHT);
-        clip.setArcWidth(12);
-        clip.setArcHeight(12);
+        clip.setArcWidth(16);
+        clip.setArcHeight(16);
         previewContainer.setClip(clip);
 
         zoomablePreviewButton.setGraphic(previewContainer);
