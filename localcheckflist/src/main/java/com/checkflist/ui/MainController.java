@@ -1,19 +1,28 @@
 package com.checkflist.ui;
 
+import java.text.Collator;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
+import com.checkflist.model.BookFormat;
 import com.checkflist.model.ReviewState;
 import com.checkflist.service.ArtworkService;
+import com.checkflist.service.ArtworkSortOption;
+import com.checkflist.service.AvailableFilterOptions;
 import com.checkflist.service.CatalogEntry;
 import com.checkflist.service.PersistenceException;
+import com.checkflist.service.RatingFilter;
 import com.checkflist.service.ReviewService;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
+import com.checkflist.ui.MainView.ActiveFilterChip;
+import com.checkflist.ui.MainView.SectionData;
 
 import javafx.scene.Node;
 import javafx.scene.Scene;
@@ -44,10 +53,19 @@ public class MainController {
     /** Default option for the year filter. */
     public static final String ALL_YEARS = "Todos los años";
 
+    private static final Collator SPANISH_COLLATOR = Collator.getInstance(Locale.forLanguageTag("es"));
+
+    static {
+        SPANISH_COLLATOR.setStrength(Collator.PRIMARY);
+    }
+
     private final MainView view;
     private final ArtworkService artworkService;
     private final ReviewService reviewService;
     private boolean updatingFilters;
+    private boolean inProgressSectionCollapsed;
+    private boolean pendingSectionCollapsed = AppPreferences.isCollapsePendingDefault();
+    private final Map<String, Boolean> historySectionCollapseOverrides = new HashMap<>();
 
     /**
      * Creates the controller and wires event handlers for the main view.
@@ -177,7 +195,10 @@ public class MainController {
             }
         });
 
-        view.getModeSelector().setOnChange(this::reload);
+        view.getModeSelector().setOnChange(() -> {
+            reloadFilterOptions();
+            reload();
+        });
 
         view.getTabs().getSelectionModel().selectedItemProperty()
             .addListener((obs, previous, next) -> {
@@ -206,6 +227,27 @@ public class MainController {
         });
 
         view.getClearFiltersButton().setOnAction(event -> clearDrawerFilters());
+
+        view.getSortFilter().valueProperty()
+            .addListener((obs, previous, next) -> {
+                if (!updatingFilters) {
+                    reload();
+                }
+            });
+
+        view.getRatingFilter().valueProperty()
+            .addListener((obs, previous, next) -> {
+                if (!updatingFilters) {
+                    reload();
+                }
+            });
+
+        view.getBookFormatFilter().valueProperty()
+            .addListener((obs, previous, next) -> {
+                if (!updatingFilters) {
+                    reload();
+                }
+            });
 
         view.getCategoryFilter().valueProperty()
             .addListener((obs, previous, next) -> {
@@ -244,7 +286,12 @@ public class MainController {
 
         view.getSettingsView().setOnBack(() -> view.getSettingsButton().setSelected(false));
         view.getSettingsView().setOnHistoryOrderChanged(this::reload);
-        view.getSettingsView().setOnHistoryGroupingChanged(this::reload);
+        view.getSettingsView().setOnHistoryGroupingChanged(() -> {
+            historySectionCollapseOverrides.clear();
+            reload();
+        });
+        view.getSettingsView().setOnTabDisplayModeChanged(
+                () -> view.applyTabDisplayMode(AppPreferences.getTypeTabDisplayMode()));
         view.getSettingsView().setOnDataRestored(() -> {
             reloadFilterOptions();
             reload();
@@ -270,14 +317,18 @@ public class MainController {
     private void clearDrawerFilters() {
         updatingFilters = true;
         try {
+            view.getSortFilter().setValue(ArtworkSortOption.DEFAULT);
+            view.getRatingFilter().setValue(RatingFilter.ANY);
             view.getCategoryFilter().setValue(ALL_CATEGORIES);
             view.getFranchiseFilter().setValue(ALL_FRANCHISES);
             view.getPlatformFilter().setValue(ALL_PLATFORMS);
+            view.getBookFormatFilter().setValue(null);
             view.getYearFilter().setValue(ALL_YEARS);
             view.getMonthFilter().setValue(null);
         } finally {
             updatingFilters = false;
         }
+        reloadFilterOptions();
         reload();
     }
 
@@ -285,25 +336,73 @@ public class MainController {
         updatingFilters = true;
         try {
             ArtworkType type = getActiveType();
-            view.configurePlatformFilterForType(type);
-            try {
-                reloadCombo(view.getCategoryFilter(), ALL_CATEGORIES, artworkService.listCategories(type));
-                reloadCombo(view.getFranchiseFilter(), ALL_FRANCHISES, artworkService.listFranchises(type));
+            boolean pendingMode = view.isPendingMode();
+            view.configureFiltersForContext(type, pendingMode);
 
-                List<String> platforms = type == ArtworkType.BOOK ? List.of() : artworkService.listPlatforms(type);
+            String selectedCategory = view.getCategoryFilter().getValue();
+            String selectedFranchise = view.getFranchiseFilter().getValue();
+            String selectedPlatform = type == ArtworkType.BOOK ? null : view.getPlatformFilter().getValue();
+            BookFormat selectedBookFormat = type == ArtworkType.BOOK ? view.getBookFormatFilter().getValue() : null;
+            Integer selectedYear = parseSelectedYear();
+
+            try {
+                AvailableFilterOptions options = artworkService.getAvailableFilterOptions(
+                        type,
+                        pendingMode,
+                        selectedCategory,
+                        selectedFranchise,
+                        selectedPlatform,
+                        selectedBookFormat,
+                        selectedYear);
+
+                reloadCombo(view.getCategoryFilter(), ALL_CATEGORIES, options.categories());
+                reloadCombo(view.getFranchiseFilter(), ALL_FRANCHISES, options.franchises());
+
+                List<String> platforms = switch (type == null ? ArtworkType.FILM : type) {
+                    case BOOK -> List.of();
+                    case VIDEOGAME -> options.gamePlatforms();
+                    case FILM, SERIE -> type == null
+                            ? mergePlatformLists(options.whereToSee(), options.gamePlatforms())
+                            : options.whereToSee();
+                };
                 reloadCombo(view.getPlatformFilter(), ALL_PLATFORMS, platforms);
 
-                List<String> years = artworkService.listYears(type).stream().map(String::valueOf).toList();
+                reloadBookFormatCombo(options.bookFormats());
+
+                List<String> years = options.years().stream().map(String::valueOf).toList();
                 reloadCombo(view.getYearFilter(), ALL_YEARS, years);
             } catch (PersistenceException ex) {
                 reloadCombo(view.getCategoryFilter(), ALL_CATEGORIES, List.of());
                 reloadCombo(view.getFranchiseFilter(), ALL_FRANCHISES, List.of());
                 reloadCombo(view.getPlatformFilter(), ALL_PLATFORMS, List.of());
+                reloadBookFormatCombo(List.of());
                 reloadCombo(view.getYearFilter(), ALL_YEARS, List.of());
             }
         } finally {
             updatingFilters = false;
         }
+    }
+
+    private List<String> mergePlatformLists(List<String> a, List<String> b) {
+        Map<String, String> merged = new LinkedHashMap<>();
+        for (String name : a) {
+            merged.putIfAbsent(UiUtils.normalizeKey(name), name);
+        }
+        for (String name : b) {
+            merged.putIfAbsent(UiUtils.normalizeKey(name), name);
+        }
+        List<String> sorted = new ArrayList<>(merged.values());
+        sorted.sort(SPANISH_COLLATOR);
+        return sorted;
+    }
+
+    private void reloadBookFormatCombo(List<BookFormat> availableFormats) {
+        BookFormat previous = view.getBookFormatFilter().getValue();
+        List<BookFormat> items = new ArrayList<>(availableFormats.size() + 1);
+        items.add(null);
+        items.addAll(availableFormats);
+        view.getBookFormatFilter().getItems().setAll(items);
+        view.getBookFormatFilter().setValue(previous != null && items.contains(previous) ? previous : null);
     }
 
     private void reloadCombo(ComboBox<String> combo, String allOption, List<String> options) {
@@ -323,10 +422,22 @@ public class MainController {
         String category = view.getCategoryFilter().getValue();
         String franchise = view.getFranchiseFilter().getValue();
         String platform = type == ArtworkType.BOOK ? ALL_PLATFORMS : view.getPlatformFilter().getValue();
+        BookFormat bookFormat = type == ArtworkType.BOOK ? view.getBookFormatFilter().getValue() : null;
+        RatingFilter ratingFilter = pendingMode
+                ? RatingFilter.ANY
+                : Optional.ofNullable(view.getRatingFilter().getValue()).orElse(RatingFilter.ANY);
+        ArtworkSortOption sortOption = Optional.ofNullable(view.getSortFilter().getValue())
+                .orElse(ArtworkSortOption.DEFAULT);
+        if (pendingMode && sortOption == ArtworkSortOption.RATING_DESC) {
+            sortOption = ArtworkSortOption.DEFAULT;
+        }
         Integer year = parseSelectedYear();
         Integer month = view.getMonthFilter().getValue();
 
-        view.updateFilterIndicator(countActiveDrawerFilters(category, franchise, platform, year, month));
+        List<ActiveFilterChip> activeChips = buildActiveFilterChips(
+                category, franchise, platform, bookFormat, ratingFilter, year, month, sortOption, pendingMode);
+        view.updateFilterIndicator(activeChips.size());
+        view.updateActiveFilterChips(activeChips, this::clearDrawerFilters);
 
         List<CatalogEntry> entries;
         try {
@@ -336,10 +447,13 @@ public class MainController {
                     category,
                     franchise,
                     platform,
+                    bookFormat,
+                    ratingFilter,
                     year,
                     month,
                     pendingMode,
-                    AppPreferences.isHistoryNewestFirst());
+                    AppPreferences.isHistoryNewestFirst(),
+                    sortOption);
         } catch (PersistenceException ex) {
             view.showEmptyState(
                     "Error al acceder a la base de datos",
@@ -348,59 +462,154 @@ public class MainController {
         }
 
         if (entries.isEmpty()) {
-            showEmptyMessage(type, pendingMode, searchText, category, franchise, platform, year, month);
+            showEmptyMessage(searchText, activeChips.size(), type, pendingMode);
             return;
         }
 
         boolean showType = type == null;
+        boolean forceExpand = (searchText != null && !searchText.isBlank()) || !activeChips.isEmpty();
+
         if (pendingMode) {
             List<ArtworkCard> inProgress = new ArrayList<>();
             List<ArtworkCard> pending = new ArrayList<>();
             for (CatalogEntry entry : entries) {
-                ArtworkCard card = new ArtworkCard(
-                        entry.artwork(),
-                        Optional.ofNullable(entry.record().rating()),
-                        Optional.of(entry.record()),
-                        true,
-                        showType,
-                        this::onOpenArtwork);
+                ArtworkCard card = createCard(entry, true, showType);
                 if (entry.record().state() == ReviewState.WATCHING) {
                     inProgress.add(card);
                 } else {
                     pending.add(card);
                 }
             }
-            view.showPendingSections(inProgress, pending);
+            List<SectionData> sections = List.of(
+                    new SectionData(
+                            "WATCHING",
+                            "En curso",
+                            inProgress,
+                            !forceExpand && inProgressSectionCollapsed,
+                            true,
+                            () -> {
+                                inProgressSectionCollapsed = !inProgressSectionCollapsed;
+                                reload();
+                            }),
+                    new SectionData(
+                            "PENDING",
+                            "Pendientes",
+                            pending,
+                            !forceExpand && pendingSectionCollapsed,
+                            true,
+                            () -> {
+                                pendingSectionCollapsed = !pendingSectionCollapsed;
+                                reload();
+                            }));
+            view.showSections(sections);
+        } else if (sortOption == ArtworkSortOption.RATING_DESC) {
+            List<ArtworkCard> cards = entries.stream().map(e -> createCard(e, false, showType)).toList();
+            view.showSections(List.of(new SectionData(
+                    "FLAT_RATING", "Mejor valoradas", cards, false, false, null)));
+        } else if (sortOption == ArtworkSortOption.TITLE_ASC) {
+            List<ArtworkCard> cards = entries.stream().map(e -> createCard(e, false, showType)).toList();
+            view.showSections(List.of(new SectionData(
+                    "FLAT_TITLE", "Orden alfabético", cards, false, false, null)));
         } else {
             HistoryGrouping grouping = AppPreferences.getHistoryGrouping();
             if (grouping == HistoryGrouping.NONE) {
-                List<ArtworkCard> cards = new ArrayList<>(entries.size());
-                for (CatalogEntry entry : entries) {
-                    cards.add(new ArtworkCard(
-                            entry.artwork(),
-                            Optional.ofNullable(entry.record().rating()),
-                            Optional.of(entry.record()),
-                            false,
-                            showType,
-                            this::onOpenArtwork));
-                }
+                List<ArtworkCard> cards = entries.stream().map(e -> createCard(e, false, showType)).toList();
                 view.showCards(cards);
             } else {
-                Map<String, List<ArtworkCard>> sections = new LinkedHashMap<>();
+                Map<String, List<ArtworkCard>> grouped = new LinkedHashMap<>();
                 for (CatalogEntry entry : entries) {
                     String label = Formats.formatHistorySectionLabel(entry.record(), grouping);
-                    ArtworkCard card = new ArtworkCard(
-                            entry.artwork(),
-                            Optional.ofNullable(entry.record().rating()),
-                            Optional.of(entry.record()),
-                            false,
-                            showType,
-                            this::onOpenArtwork);
-                    sections.computeIfAbsent(label, k -> new ArrayList<>()).add(card);
+                    grouped.computeIfAbsent(label, k -> new ArrayList<>())
+                            .add(createCard(entry, false, showType));
+                }
+                List<SectionData> sections = new ArrayList<>(grouped.size());
+                boolean collapsePast = AppPreferences.isCollapsePastHistoryDefault();
+                for (Map.Entry<String, List<ArtworkCard>> group : grouped.entrySet()) {
+                    String label = group.getKey();
+                    boolean defaultCollapsed = collapsePast && !Formats.isCurrentHistorySection(label, grouping);
+                    boolean isCollapsed = !forceExpand
+                            && historySectionCollapseOverrides.getOrDefault(label, defaultCollapsed);
+                    sections.add(new SectionData(
+                            label,
+                            label,
+                            group.getValue(),
+                            isCollapsed,
+                            true,
+                            () -> {
+                                boolean current = historySectionCollapseOverrides.getOrDefault(label, defaultCollapsed);
+                                historySectionCollapseOverrides.put(label, !current);
+                                reload();
+                            }));
                 }
                 view.showSections(sections);
             }
         }
+    }
+
+    private ArtworkCard createCard(CatalogEntry entry, boolean pendingOnly, boolean showType) {
+        return new ArtworkCard(
+                entry.artwork(),
+                Optional.ofNullable(entry.record().rating()),
+                Optional.of(entry.record()),
+                pendingOnly,
+                showType,
+                this::onOpenArtwork);
+    }
+
+    private List<ActiveFilterChip> buildActiveFilterChips(
+            String category,
+            String franchise,
+            String platform,
+            BookFormat bookFormat,
+            RatingFilter ratingFilter,
+            Integer year,
+            Integer month,
+            ArtworkSortOption sortOption,
+            boolean pendingMode) {
+        List<ActiveFilterChip> chips = new ArrayList<>();
+        if (category != null && !ALL_CATEGORIES.equals(category)) {
+            chips.add(new ActiveFilterChip(category, () -> removeFilterAndReload(
+                    () -> view.getCategoryFilter().setValue(ALL_CATEGORIES))));
+        }
+        if (franchise != null && !ALL_FRANCHISES.equals(franchise)) {
+            chips.add(new ActiveFilterChip(franchise, () -> removeFilterAndReload(
+                    () -> view.getFranchiseFilter().setValue(ALL_FRANCHISES))));
+        }
+        if (bookFormat != null) {
+            chips.add(new ActiveFilterChip(Formats.formatBookFormat(bookFormat), () -> removeFilterAndReload(
+                    () -> view.getBookFormatFilter().setValue(null))));
+        } else if (platform != null && !ALL_PLATFORMS.equals(platform)) {
+            chips.add(new ActiveFilterChip(platform, () -> removeFilterAndReload(
+                    () -> view.getPlatformFilter().setValue(ALL_PLATFORMS))));
+        }
+        if (!pendingMode && ratingFilter != null && ratingFilter != RatingFilter.ANY) {
+            chips.add(new ActiveFilterChip(Formats.formatRatingFilter(ratingFilter), () -> removeFilterAndReload(
+                    () -> view.getRatingFilter().setValue(RatingFilter.ANY))));
+        }
+        if (year != null) {
+            chips.add(new ActiveFilterChip(String.valueOf(year), () -> removeFilterAndReload(
+                    () -> view.getYearFilter().setValue(ALL_YEARS))));
+        }
+        if (month != null) {
+            chips.add(new ActiveFilterChip(Formats.formatMonthName(month), () -> removeFilterAndReload(
+                    () -> view.getMonthFilter().setValue(null))));
+        }
+        if (sortOption != null && sortOption != ArtworkSortOption.DEFAULT) {
+            chips.add(new ActiveFilterChip("Orden: " + Formats.formatSortOption(sortOption), () -> removeFilterAndReload(
+                    () -> view.getSortFilter().setValue(ArtworkSortOption.DEFAULT))));
+        }
+        return chips;
+    }
+
+    private void removeFilterAndReload(Runnable clearAction) {
+        updatingFilters = true;
+        try {
+            clearAction.run();
+        } finally {
+            updatingFilters = false;
+        }
+        reloadFilterOptions();
+        reload();
     }
 
     private Integer parseSelectedYear() {
@@ -415,42 +624,12 @@ public class MainController {
         }
     }
 
-    private int countActiveDrawerFilters(
-            String category,
-            String franchise,
-            String platform,
-            Integer year,
-            Integer month) {
-        int active = 0;
-        if (category != null && !ALL_CATEGORIES.equals(category)) {
-            active++;
-        }
-        if (franchise != null && !ALL_FRANCHISES.equals(franchise)) {
-            active++;
-        }
-        if (platform != null && !ALL_PLATFORMS.equals(platform)) {
-            active++;
-        }
-        if (year != null) {
-            active++;
-        }
-        if (month != null) {
-            active++;
-        }
-        return active;
-    }
-
     private void showEmptyMessage(
-            ArtworkType type,
-            boolean pendingMode,
             String searchText,
-            String category,
-            String franchise,
-            String platform,
-            Integer year,
-            Integer month) {
-        boolean hasFilters = (searchText != null && !searchText.isBlank())
-            || countActiveDrawerFilters(category, franchise, platform, year, month) > 0;
+            int activeFilterCount,
+            ArtworkType type,
+            boolean pendingMode) {
+        boolean hasFilters = (searchText != null && !searchText.isBlank()) || activeFilterCount > 0;
 
         if (hasFilters) {
             view.showEmptyState(

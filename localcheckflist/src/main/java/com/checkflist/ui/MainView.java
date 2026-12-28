@@ -1,13 +1,16 @@
 package com.checkflist.ui;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import com.checkflist.model.ArtworkType;
+import com.checkflist.model.BookFormat;
+import com.checkflist.service.ArtworkSortOption;
+import com.checkflist.service.RatingFilter;
+import com.checkflist.ui.AppPreferences.TypeTabDisplayMode;
 
 import javafx.animation.Interpolator;
 import javafx.animation.TranslateTransition;
@@ -17,12 +20,14 @@ import javafx.scene.Group;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
+import javafx.scene.control.ContentDisplay;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tab;
 import javafx.scene.control.TabPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
@@ -45,9 +50,27 @@ public class MainView extends BorderPane {
     private record SubViewEntry(Node node, Runnable onReturn, BooleanSupplier canClose) {
     }
 
+    private record TabSpec(Tab tab, String title, Node graphic) {
+    }
+
+    /** Removable active-filter chip displayed beneath the main toolbar. */
+    public record ActiveFilterChip(String label, Runnable onRemove) {
+    }
+
+    /** Section descriptor supporting collapsible and flat (non-collapsible) headers. */
+    public record SectionData(
+            String key,
+            String title,
+            List<ArtworkCard> cards,
+            boolean collapsed,
+            boolean collapsible,
+            Runnable onToggle) {
+    }
+
     private static final double FILTER_DRAWER_WIDTH = 310;
     private static final Duration DRAWER_ANIMATION_DURATION = Duration.millis(180);
     private static final double HEADER_ICON_SIZE = 16;
+    private static final String CHEVRON_DOWN_SVG = "M 4 6 L 8 10 L 12 6";
     private static final String FILTER_ICON_SVG =
             "M 1.5 2.5 L 14.5 2.5 L 9.5 8.2 L 9.5 13.5 L 6.5 12 L 6.5 8.2 Z";
     private static final String ALL_ICON_SVG =
@@ -82,12 +105,9 @@ public class MainView extends BorderPane {
             + "L 9.1 14.7 L 6.9 14.7 L 6.9 12.7 L 4.5 11.3 L 2.7 12.3 L 1.7 10.4 "
             + "L 3.4 9.4 L 3.4 6.6 L 1.7 5.6 L 2.7 3.7 L 4.5 4.7 Z "
             + "M 10.1 8 A 2.1 2.1 0 1 1 5.9 8 A 2.1 2.1 0 1 1 10.1 8 Z";
-    private static final String[] MONTH_NAMES = {
-        "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-        "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
-    };
 
     private final TabPane tabs = new TabPane();
+    private final List<TabSpec> tabSpecs = new ArrayList<>();
     private final ToggleButton catalogButton = new ToggleButton("Catálogo");
     private final ToggleButton settingsButton = new ToggleButton("Ajustes");
 
@@ -99,11 +119,16 @@ public class MainView extends BorderPane {
     private final TextField searchField = new TextField();
     private final Button filtersButton = new Button("Filtros");
     private final Button newRecordButton = new Button("Nuevo registro");
+    private final FlowPane activeFilterChipsBar = new FlowPane(6, 6);
 
     // Controls inside the slide-over filter drawer
+    private final ComboBox<ArtworkSortOption> sortFilter = new ComboBox<>();
+    private final ComboBox<RatingFilter> ratingFilter = new ComboBox<>();
+    private VBox ratingFilterGroup;
     private final ComboBox<String> categoryFilter = new ComboBox<>();
     private final ComboBox<String> franchiseFilter = new ComboBox<>();
     private final ComboBox<String> platformFilter = new ComboBox<>();
+    private final ComboBox<BookFormat> bookFormatFilter = new ComboBox<>();
     private final Label platformFilterLabel = new Label("Plataforma / Dónde ver");
     private VBox platformFilterGroup;
     private final ComboBox<String> yearFilter = new ComboBox<>();
@@ -132,7 +157,13 @@ public class MainView extends BorderPane {
     public MainView() {
         setTop(buildTopBar());
 
-        artworksView.setTop(buildToolbar());
+        activeFilterChipsBar.getStyleClass().add("active-filters-bar");
+        activeFilterChipsBar.setAlignment(Pos.CENTER_LEFT);
+        activeFilterChipsBar.setVisible(false);
+        activeFilterChipsBar.setManaged(false);
+
+        VBox topWorkspace = new VBox(buildToolbar(), activeFilterChipsBar);
+        artworksView.setTop(topWorkspace);
         artworksView.setCenter(buildCenterWithDrawer());
         setCenter(artworksView);
     }
@@ -149,6 +180,7 @@ public class MainView extends BorderPane {
             createTab("Libros", ArtworkType.BOOK, BOOK_ICON_SVG)
         );
         selectTabByType(AppPreferences.getDefaultTab());
+        applyTabDisplayMode(AppPreferences.getTypeTabDisplayMode());
         HBox.setHgrow(tabs, Priority.ALWAYS);
         tabs.setMaxHeight(Region.USE_PREF_SIZE);
 
@@ -177,8 +209,34 @@ public class MainView extends BorderPane {
         Tab tab = new Tab(title);
         tab.setClosable(false);
         tab.setUserData(type);
-        tab.setGraphic(createHeaderIcon(iconSvg));
+        Node graphic = createHeaderIcon(iconSvg);
+        tab.setGraphic(graphic);
+        tabSpecs.add(new TabSpec(tab, title, graphic));
         return tab;
+    }
+
+    /** Updates artwork-type tabs according to the selected display mode. */
+    public void applyTabDisplayMode(TypeTabDisplayMode mode) {
+        TypeTabDisplayMode effective = mode == null ? TypeTabDisplayMode.ICONS_AND_TEXT : mode;
+        for (TabSpec spec : tabSpecs) {
+            switch (effective) {
+                case ICONS_ONLY -> {
+                    spec.tab().setText("");
+                    spec.tab().setGraphic(spec.graphic());
+                    spec.tab().setTooltip(new Tooltip(spec.title()));
+                }
+                case ICONS_AND_TEXT -> {
+                    spec.tab().setText(spec.title());
+                    spec.tab().setGraphic(spec.graphic());
+                    spec.tab().setTooltip(null);
+                }
+                case TEXT_ONLY -> {
+                    spec.tab().setText(spec.title());
+                    spec.tab().setGraphic(null);
+                    spec.tab().setTooltip(null);
+                }
+            }
+        }
     }
 
     private StackPane createHeaderIcon(String svgContent) {
@@ -286,6 +344,19 @@ public class MainView extends BorderPane {
         HBox drawerHeader = new HBox(8, drawerTitle, headerSpacer, closeFiltersButton);
         drawerHeader.setAlignment(Pos.CENTER_LEFT);
 
+        sortFilter.setMaxWidth(Double.MAX_VALUE);
+        sortFilter.setAccessibleText("Ordenar resultados");
+        sortFilter.getItems().setAll(ArtworkSortOption.values());
+        UiUtils.configureComboBox(sortFilter, Formats::formatSortOption);
+        sortFilter.setValue(ArtworkSortOption.DEFAULT);
+
+        ratingFilter.setMaxWidth(Double.MAX_VALUE);
+        ratingFilter.setAccessibleText("Filtrar por valoración");
+        ratingFilter.getItems().setAll(RatingFilter.values());
+        UiUtils.configureComboBox(ratingFilter, Formats::formatRatingFilter);
+        ratingFilter.setValue(RatingFilter.ANY);
+        ratingFilterGroup = UiUtils.createFieldGroup("Valoración", ratingFilter);
+
         categoryFilter.setMaxWidth(Double.MAX_VALUE);
         categoryFilter.setAccessibleText("Filtrar por categoría");
 
@@ -294,9 +365,17 @@ public class MainView extends BorderPane {
 
         platformFilter.setMaxWidth(Double.MAX_VALUE);
         platformFilter.setAccessibleText("Filtrar por plataforma o dónde ver");
+
+        bookFormatFilter.setMaxWidth(Double.MAX_VALUE);
+        bookFormatFilter.setAccessibleText("Filtrar por formato de libro");
+        UiUtils.configureComboBox(bookFormatFilter,
+                format -> format == null ? "Todos los formatos" : Formats.formatBookFormat(format));
+        bookFormatFilter.getItems().setAll((BookFormat) null);
+        bookFormatFilter.setValue(null);
+
         platformFilterLabel.getStyleClass().add("field-label");
         platformFilterLabel.setLabelFor(platformFilter);
-        platformFilterGroup = new VBox(5, platformFilterLabel, platformFilter);
+        platformFilterGroup = new VBox(5, platformFilterLabel, platformFilter, bookFormatFilter);
 
         Label timeTitle = new Label("Tiempo");
         timeTitle.getStyleClass().add("section-subtitle");
@@ -307,6 +386,8 @@ public class MainView extends BorderPane {
         configureMonthFilter();
 
         VBox scrollFields = new VBox(14,
+            UiUtils.createFieldGroup("Ordenación", sortFilter),
+            ratingFilterGroup,
             UiUtils.createFieldGroup("Categoría", categoryFilter),
             UiUtils.createFieldGroup("Franquicia", franchiseFilter),
             platformFilterGroup,
@@ -340,15 +421,8 @@ public class MainView extends BorderPane {
         for (int month = 1; month <= 12; month++) {
             monthFilter.getItems().add(month);
         }
-        UiUtils.configureComboBox(monthFilter, this::formatMonth);
+        UiUtils.configureComboBox(monthFilter, Formats::formatMonthName);
         monthFilter.setValue(null);
-    }
-
-    private String formatMonth(Integer month) {
-        if (month == null || month < 1 || month > 12) {
-            return "Todos los meses";
-        }
-        return MONTH_NAMES[month - 1];
     }
 
     /** Slides the filter drawer open from the right edge. */
@@ -413,6 +487,35 @@ public class MainView extends BorderPane {
         }
     }
 
+    /** Updates the removable active-filter chips bar beneath the toolbar. */
+    public void updateActiveFilterChips(List<ActiveFilterChip> chips, Runnable onClearAll) {
+        activeFilterChipsBar.getChildren().clear();
+        if (chips == null || chips.isEmpty()) {
+            activeFilterChipsBar.setVisible(false);
+            activeFilterChipsBar.setManaged(false);
+            return;
+        }
+        for (ActiveFilterChip chip : chips) {
+            Button button = new Button(chip.label() + "  ×");
+            button.getStyleClass().add("selected-chip");
+            button.setAccessibleText("Quitar filtro " + chip.label());
+            button.setOnAction(event -> {
+                if (chip.onRemove() != null) {
+                    chip.onRemove().run();
+                }
+            });
+            activeFilterChipsBar.getChildren().add(button);
+        }
+        if (chips.size() >= 2 && onClearAll != null) {
+            Button clearAll = new Button("Limpiar");
+            clearAll.getStyleClass().add("clear-rating-button");
+            clearAll.setAccessibleText("Limpiar todos los filtros activos");
+            clearAll.setOnAction(event -> onClearAll.run());
+            activeFilterChipsBar.getChildren().add(clearAll);
+        }
+        activeFilterChipsBar.setVisible(true);
+        activeFilterChipsBar.setManaged(true);
+    }
     /** Assigns the catalog management view displayed when the "Catálogo" button is toggled on. */
     public void setCatalogView(CatalogView catalogView) {
         this.catalogView = catalogView;
@@ -549,43 +652,66 @@ public class MainView extends BorderPane {
         showGrid();
     }
 
-    /** Displays in-progress artworks first and pending ones below in separate sections. */
-    public void showPendingSections(List<ArtworkCard> inProgress, List<ArtworkCard> pending) {
-        Map<String, List<ArtworkCard>> sections = new LinkedHashMap<>();
-        sections.put("En curso", inProgress);
-        sections.put("Pendientes", pending);
-        showSections(sections);
-    }
-
-    /** Displays cards grouped under section headers with counters and dividers. */
-    public void showSections(Map<String, List<ArtworkCard>> sections) {
+    /** Displays cards grouped under collapsible or static section headers. */
+    public void showSections(List<SectionData> sections) {
         listContainer.getChildren().clear();
-        for (Map.Entry<String, List<ArtworkCard>> entry : sections.entrySet()) {
-            if (!entry.getValue().isEmpty()) {
-                listContainer.getChildren().add(
-                        createCardSection(entry.getKey(), entry.getValue()));
+        for (SectionData section : sections) {
+            if (!section.cards().isEmpty()) {
+                listContainer.getChildren().add(createCardSection(section));
             }
         }
         showGrid();
     }
 
-    private VBox createCardSection(String title, List<ArtworkCard> cards) {
-        Label header = new Label(title);
+    private VBox createCardSection(SectionData section) {
+        Label header = new Label(section.title());
         header.getStyleClass().add("section-subtitle");
 
-        Label counter = new Label(String.valueOf(cards.size()));
+        Label counter = new Label(String.valueOf(section.cards().size()));
         counter.getStyleClass().add("section-counter");
 
-        HBox titleRow = new HBox(8, header, counter);
-        titleRow.setAlignment(Pos.CENTER_LEFT);
-        titleRow.getStyleClass().add("section-header");
+        VBox block = new VBox(12);
+        if (section.collapsible()) {
+            SVGPath chevron = new SVGPath();
+            chevron.setContent(CHEVRON_DOWN_SVG);
+            chevron.getStyleClass().add("section-chevron");
+            chevron.setRotate(section.collapsed() ? -90 : 0);
 
-        FlowPane grid = new FlowPane(14, 14);
-        grid.setAlignment(Pos.TOP_LEFT);
-        grid.setRowValignment(VPos.TOP);
-        grid.getChildren().setAll(cards);
+            StackPane chevronBox = new StackPane(new Group(chevron));
+            chevronBox.setMinSize(16, 16);
+            chevronBox.setPrefSize(16, 16);
+            chevronBox.setMaxSize(16, 16);
 
-        return new VBox(12, titleRow, grid);
+            HBox titleContent = new HBox(8, chevronBox, header, counter);
+            titleContent.setAlignment(Pos.CENTER_LEFT);
+
+            Button toggleButton = new Button();
+            toggleButton.setGraphic(titleContent);
+            toggleButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
+            toggleButton.setMaxWidth(Double.MAX_VALUE);
+            toggleButton.getStyleClass().add("section-header-button");
+            toggleButton.setAccessibleText((section.collapsed() ? "Desplegar " : "Plegar ") + section.title());
+            toggleButton.setOnAction(event -> {
+                if (section.onToggle() != null) {
+                    section.onToggle().run();
+                }
+            });
+            block.getChildren().add(toggleButton);
+        } else {
+            HBox titleRow = new HBox(8, header, counter);
+            titleRow.setAlignment(Pos.CENTER_LEFT);
+            titleRow.getStyleClass().add("section-header");
+            block.getChildren().add(titleRow);
+        }
+
+        if (!section.collapsed()) {
+            FlowPane grid = new FlowPane(14, 14);
+            grid.setAlignment(Pos.TOP_LEFT);
+            grid.setRowValignment(VPos.TOP);
+            grid.getChildren().setAll(section.cards());
+            block.getChildren().add(grid);
+        }
+        return block;
     }
 
     /** Shows the artworks grid and hides the empty-state message. */
@@ -643,6 +769,21 @@ public class MainView extends BorderPane {
         return filtersButton;
     }
 
+    /** @return the quick sort combo box inside the filter drawer */
+    public ComboBox<ArtworkSortOption> getSortFilter() {
+        return sortFilter;
+    }
+
+    /** @return the rating filter combo box inside the filter drawer */
+    public ComboBox<RatingFilter> getRatingFilter() {
+        return ratingFilter;
+    }
+
+    /** @return the book format combo box inside the filter drawer */
+    public ComboBox<BookFormat> getBookFormatFilter() {
+        return bookFormatFilter;
+    }
+
     /** @return the category combo box inside the filter drawer */
     public ComboBox<String> getCategoryFilter() {
         return categoryFilter;
@@ -658,21 +799,47 @@ public class MainView extends BorderPane {
         return platformFilter;
     }
 
-    /** Adjusts the platform filter's label and visibility for the active tab. */
-    public void configurePlatformFilterForType(ArtworkType type) {
-        if (type == ArtworkType.BOOK) {
-            platformFilterGroup.setVisible(false);
-            platformFilterGroup.setManaged(false);
-            return;
+    /** Adapts contextual filters (sort options, rating filter, and platform vs book format). */
+    public void configureFiltersForContext(ArtworkType type, boolean pendingMode) {
+        ratingFilterGroup.setVisible(!pendingMode);
+        ratingFilterGroup.setManaged(!pendingMode);
+
+        List<ArtworkSortOption> allowedSorts = pendingMode
+                ? List.of(
+                        ArtworkSortOption.DEFAULT,
+                        ArtworkSortOption.DATE_DESC,
+                        ArtworkSortOption.DATE_ASC,
+                        ArtworkSortOption.TITLE_ASC)
+                : List.of(ArtworkSortOption.values());
+        ArtworkSortOption currentSort = sortFilter.getValue();
+        if (!sortFilter.getItems().equals(allowedSorts)) {
+            sortFilter.getItems().setAll(allowedSorts);
         }
+        sortFilter.setValue(currentSort != null && allowedSorts.contains(currentSort)
+                ? currentSort
+                : ArtworkSortOption.DEFAULT);
+
+        boolean isBook = type == ArtworkType.BOOK;
         platformFilterGroup.setVisible(true);
         platformFilterGroup.setManaged(true);
-        if (type == ArtworkType.FILM || type == ArtworkType.SERIE) {
+
+        platformFilter.setVisible(!isBook);
+        platformFilter.setManaged(!isBook);
+        bookFormatFilter.setVisible(isBook);
+        bookFormatFilter.setManaged(isBook);
+
+        if (isBook) {
+            platformFilterLabel.setText("Formato");
+            platformFilterLabel.setLabelFor(bookFormatFilter);
+        } else if (type == ArtworkType.FILM || type == ArtworkType.SERIE) {
             platformFilterLabel.setText("Dónde ver");
+            platformFilterLabel.setLabelFor(platformFilter);
         } else if (type == ArtworkType.VIDEOGAME) {
             platformFilterLabel.setText("Plataforma");
+            platformFilterLabel.setLabelFor(platformFilter);
         } else {
             platformFilterLabel.setText("Plataforma / Dónde ver");
+            platformFilterLabel.setLabelFor(platformFilter);
         }
     }
 

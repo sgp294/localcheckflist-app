@@ -1,5 +1,6 @@
 package com.checkflist.ui;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -16,6 +17,10 @@ import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 import com.checkflist.model.Serie;
 import com.checkflist.model.Videogame;
+import com.checkflist.service.ArtworkSortOption;
+import com.checkflist.service.RatingFilter;
+import com.checkflist.ui.AppPreferences.HistoryGrouping;
+import com.checkflist.ui.AppPreferences.TypeTabDisplayMode;
 
 /**
  * Spanish display-formatting utilities for partial dates, counts, artwork
@@ -302,6 +307,76 @@ public final class Formats {
             case DIGITAL -> "Digital";
             case AUDIOBOOK -> "Audiolibro";
         };
+    }
+
+    /** Returns the Spanish display name for a quick sort option. */
+    public static String formatSortOption(ArtworkSortOption option) {
+        if (option == null) {
+            return "Por defecto";
+        }
+        return switch (option) {
+            case DEFAULT -> "Por defecto";
+            case DATE_DESC -> "Fecha ↓";
+            case DATE_ASC -> "Fecha ↑";
+            case RATING_DESC -> "Mejor nota";
+            case TITLE_ASC -> "A–Z";
+        };
+    }
+
+    /** Returns the Spanish display name for a rating filter. */
+    public static String formatRatingFilter(RatingFilter filter) {
+        if (filter == null) {
+            return "Cualquiera";
+        }
+        return switch (filter) {
+            case ANY -> "Cualquiera";
+            case MIN_7 -> "★ 7+";
+            case MIN_8 -> "★ 8+";
+            case MIN_9 -> "★ 9+";
+            case EXACT_10 -> "★ 10";
+            case UNRATED -> "Sin valorar";
+        };
+    }
+
+    /** Returns the Spanish display name for a tab display mode. */
+    public static String formatTabDisplayMode(TypeTabDisplayMode mode) {
+        if (mode == null) {
+            return "Iconos y texto";
+        }
+        return switch (mode) {
+            case ICONS_ONLY -> "Iconos";
+            case ICONS_AND_TEXT -> "Iconos y texto";
+            case TEXT_ONLY -> "Solo texto";
+        };
+    }
+
+    /** Returns the Spanish full month name (1–12), or {@code "Todos los meses"} for {@code null}. */
+    public static String formatMonthName(Integer month) {
+        if (month == null || month < 1 || month > 12) {
+            return "Todos los meses";
+        }
+        return FULL_MONTHS[month - 1];
+    }
+
+    /** Returns {@code true} if {@code sectionLabel} matches the current month/year for {@code grouping}. */
+    public static boolean isCurrentHistorySection(String sectionLabel, HistoryGrouping grouping) {
+        return isCurrentHistorySection(sectionLabel, grouping, LocalDate.now());
+    }
+
+    /** Returns {@code true} if {@code sectionLabel} matches {@code today}'s month/year for {@code grouping}. */
+    public static boolean isCurrentHistorySection(
+            String sectionLabel,
+            HistoryGrouping grouping,
+            LocalDate today) {
+        if (sectionLabel == null || grouping == null || grouping == HistoryGrouping.NONE || today == null) {
+            return false;
+        }
+        String current = switch (grouping) {
+            case MONTH -> FULL_MONTHS[today.getMonthValue() - 1] + " " + today.getYear();
+            case YEAR -> String.valueOf(today.getYear());
+            case NONE -> "";
+        };
+        return current.equals(sectionLabel);
     }
 
     /** Hexadecimal color associated with each artwork type in the default palette. */

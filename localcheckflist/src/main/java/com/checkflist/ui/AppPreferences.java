@@ -17,10 +17,20 @@ public final class AppPreferences {
         YEAR
     }
 
+    /** Display mode for the artwork-type tabs in the top bar. */
+    public enum TypeTabDisplayMode {
+        ICONS_ONLY,
+        ICONS_AND_TEXT,
+        TEXT_ONLY
+    }
+
     private static final String KEY_DEFAULT_TAB = "default_tab";
     private static final String KEY_DEFAULT_PENDING = "default_pending";
     private static final String KEY_HISTORY_NEWEST = "history_newest_first";
     private static final String KEY_HISTORY_GROUPING = "history_grouping";
+    private static final String KEY_TYPE_TAB_DISPLAY_MODE = "type_tab_display_mode";
+    private static final String KEY_COLLAPSE_PENDING_DEFAULT = "collapse_pending_default";
+    private static final String KEY_COLLAPSE_PAST_HISTORY_DEFAULT = "collapse_past_history_default";
     private static final String KEY_DATA_DIR = "data_dir";
 
     private static final String TAB_ALL = "ALL";
@@ -98,6 +108,59 @@ public final class AppPreferences {
         try {
             HistoryGrouping safe = grouping == null ? HistoryGrouping.NONE : grouping;
             prefs().put(KEY_HISTORY_GROUPING, safe.name());
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Returns the display mode for artwork-type tabs (defaults to {@link TypeTabDisplayMode#ICONS_AND_TEXT}). */
+    public static TypeTabDisplayMode getTypeTabDisplayMode() {
+        try {
+            String value = prefs().get(KEY_TYPE_TAB_DISPLAY_MODE, TypeTabDisplayMode.ICONS_AND_TEXT.name());
+            return TypeTabDisplayMode.valueOf(value);
+        } catch (RuntimeException ex) {
+            return TypeTabDisplayMode.ICONS_AND_TEXT;
+        }
+    }
+
+    /** Saves the display mode for artwork-type tabs. */
+    public static void setTypeTabDisplayMode(TypeTabDisplayMode mode) {
+        try {
+            TypeTabDisplayMode safe = mode == null ? TypeTabDisplayMode.ICONS_AND_TEXT : mode;
+            prefs().put(KEY_TYPE_TAB_DISPLAY_MODE, safe.name());
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Indicates whether the "Pendientes" section starts collapsed (keeping "En curso" open). */
+    public static boolean isCollapsePendingDefault() {
+        try {
+            return prefs().getBoolean(KEY_COLLAPSE_PENDING_DEFAULT, false);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /** Saves whether the "Pendientes" section starts collapsed. */
+    public static void setCollapsePendingDefault(boolean collapsed) {
+        try {
+            prefs().putBoolean(KEY_COLLAPSE_PENDING_DEFAULT, collapsed);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Indicates whether past periods in History start collapsed (leaving only current month/year open). */
+    public static boolean isCollapsePastHistoryDefault() {
+        try {
+            return prefs().getBoolean(KEY_COLLAPSE_PAST_HISTORY_DEFAULT, false);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /** Saves whether past periods in History start collapsed. */
+    public static void setCollapsePastHistoryDefault(boolean collapsed) {
+        try {
+            prefs().putBoolean(KEY_COLLAPSE_PAST_HISTORY_DEFAULT, collapsed);
         } catch (RuntimeException ignored) {
         }
     }

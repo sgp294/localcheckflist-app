@@ -12,6 +12,7 @@ import com.checkflist.model.ArtworkType;
 import com.checkflist.service.BackupService;
 import com.checkflist.service.BackupService.DataDirectoryChangeResult;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
+import com.checkflist.ui.AppPreferences.TypeTabDisplayMode;
 import com.checkflist.ui.SegmentedSelector.Option;
 import com.checkflist.ui.ThemeManager.ColorPreset;
 import com.checkflist.ui.ThemeManager.PaletteColors;
@@ -22,6 +23,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Group;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ColorPicker;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.ContentDisplay;
@@ -153,6 +155,18 @@ public class SettingsView extends BorderPane {
             new Option<>(HistoryGrouping.YEAR, "Año", "Separar el historial por año")),
             AppPreferences.getHistoryGrouping());
 
+    private final SegmentedSelector<TypeTabDisplayMode> tabDisplayModeSelector = new SegmentedSelector<>(List.of(
+            new Option<>(TypeTabDisplayMode.ICONS_ONLY, "Iconos", "Mostrar solo iconos en las pestañas de tipo"),
+            new Option<>(TypeTabDisplayMode.ICONS_AND_TEXT, "Iconos y texto", "Mostrar iconos y texto en las pestañas de tipo"),
+            new Option<>(TypeTabDisplayMode.TEXT_ONLY, "Solo texto", "Mostrar solo texto en las pestañas de tipo")),
+            AppPreferences.getTypeTabDisplayMode());
+
+    private final CheckBox collapsePendingCheck =
+            new CheckBox("Plegar «Pendientes» al iniciar (mantiene visible «En curso»)");
+
+    private final CheckBox collapsePastHistoryCheck =
+            new CheckBox("Plegar periodos anteriores en Historial (deja abierto solo el mes o año actual)");
+
     private final BackupService backupService = new BackupService();
     private final TextField dataDirField = new TextField();
     private final Button changeDataDirButton = new Button("Cambiar carpeta…");
@@ -167,6 +181,7 @@ public class SettingsView extends BorderPane {
     private Runnable onBack;
     private Runnable onHistoryOrderChanged;
     private Runnable onHistoryGroupingChanged;
+    private Runnable onTabDisplayModeChanged;
     private Runnable onDataRestored;
     private boolean syncing;
     private boolean backupInProgress;
@@ -206,6 +221,11 @@ public class SettingsView extends BorderPane {
     /** Callback invoked when the history grouping mode changes. */
     public void setOnHistoryGroupingChanged(Runnable onHistoryGroupingChanged) {
         this.onHistoryGroupingChanged = onHistoryGroupingChanged;
+    }
+
+    /** Callback invoked when the type tab display mode changes. */
+    public void setOnTabDisplayModeChanged(Runnable onTabDisplayModeChanged) {
+        this.onTabDisplayModeChanged = onTabDisplayModeChanged;
     }
 
     /** Callback invoked after a backup archive has been restored successfully. */
@@ -351,14 +371,43 @@ public class SettingsView extends BorderPane {
             }
         });
 
+        tabDisplayModeSelector.setFullWidth(true);
+        tabDisplayModeSelector.setOnChange(mode -> {
+            if (!syncing) {
+                AppPreferences.setTypeTabDisplayMode(mode);
+                if (onTabDisplayModeChanged != null) {
+                    onTabDisplayModeChanged.run();
+                }
+            }
+        });
+
+        collapsePendingCheck.setWrapText(true);
+        collapsePendingCheck.selectedProperty().addListener((obs, previous, checked) -> {
+            if (!syncing) {
+                AppPreferences.setCollapsePendingDefault(Boolean.TRUE.equals(checked));
+            }
+        });
+
+        collapsePastHistoryCheck.setWrapText(true);
+        collapsePastHistoryCheck.selectedProperty().addListener((obs, previous, checked) -> {
+            if (!syncing) {
+                AppPreferences.setCollapsePastHistoryDefault(Boolean.TRUE.equals(checked));
+            }
+        });
+
+        VBox collapseOptions = new VBox(8, collapsePendingCheck, collapsePastHistoryCheck);
+
         VBox card = new VBox(14,
                 sectionTitle,
                 UiUtils.createFieldGroup("Pestaña inicial", defaultTabCombo),
+                UiUtils.createFieldGroup("Modo de pestañas de tipo",
+                        tabDisplayModeSelector, tabDisplayModeSelector.getFocusControl()),
                 UiUtils.createFieldGroup("Vista inicial", defaultViewSelector, defaultViewSelector.getFocusControl()),
                 UiUtils.createFieldGroup("Orden del historial por fecha de completado",
                         historyOrderSelector, historyOrderSelector.getFocusControl()),
                 UiUtils.createFieldGroup("Separadores del historial",
-                        historyGroupingSelector, historyGroupingSelector.getFocusControl()));
+                        historyGroupingSelector, historyGroupingSelector.getFocusControl()),
+                UiUtils.createFieldGroup("Secciones al iniciar", collapseOptions));
         card.getStyleClass().add("form-panel");
         return card;
     }
@@ -1007,9 +1056,12 @@ public class SettingsView extends BorderPane {
                     darkAccentPicker, darkBgPicker, darkSurfacePicker, darkStarsPicker,
                     "#e5b324", "#141619", "#1d2025", "#f0be35");
             defaultTabCombo.setValue(AppPreferences.getDefaultTab());
+            tabDisplayModeSelector.setValue(AppPreferences.getTypeTabDisplayMode());
             defaultViewSelector.setValue(AppPreferences.isDefaultPending());
             historyOrderSelector.setValue(AppPreferences.isHistoryNewestFirst());
             historyGroupingSelector.setValue(AppPreferences.getHistoryGrouping());
+            collapsePendingCheck.setSelected(AppPreferences.isCollapsePendingDefault());
+            collapsePastHistoryCheck.setSelected(AppPreferences.isCollapsePastHistoryDefault());
             updateCustomPresetButton();
             updateDataDirControls();
         } finally {

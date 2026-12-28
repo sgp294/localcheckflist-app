@@ -354,16 +354,6 @@ public class ArtworkService {
         }
     }
 
-    /** Lists unique category names present in artworks of the specified type. */
-    public List<String> listCategories(ArtworkType type) {
-        return collectArtworkNames(type, Artwork::getCategories, Category::getCategory);
-    }
-
-    /** Lists unique franchise names present in artworks of the specified type. */
-    public List<String> listFranchises(ArtworkType type) {
-        return collectArtworkNames(type, Artwork::getFranchises, Franchise::getFranchise);
-    }
-
     /** Lists all catalog categories sorted using Spanish collation. */
     public List<String> listAllCategories() {
         List<Category> categories = query(categoryDAO::findAll, "Could not load categories.");
@@ -693,20 +683,6 @@ public class ArtworkService {
         return list;
     }
 
-    private <T> List<String> collectArtworkNames(
-            ArtworkType type,
-            Function<Artwork, List<T>> listGetter,
-            Function<T, String> nameGetter) {
-        List<Artwork> artworks = query(artworkDAO::findAll, "Could not load artworks.");
-        Set<String> names = new LinkedHashSet<>();
-        for (Artwork artwork : artworks) {
-            if (type == null || artwork.getType() == type) {
-                addNonBlankNames(names, listGetter.apply(artwork), nameGetter);
-            }
-        }
-        return sortSpanish(names);
-    }
-
     private static <T> List<String> listCatalogNames(Collection<T> items, Function<T, String> nameGetter) {
         List<String> names = new ArrayList<>();
         for (T item : items) {
@@ -718,20 +694,6 @@ public class ArtworkService {
             }
         }
         return sortSpanish(names);
-    }
-
-    private static <T> void addNonBlankNames(Set<String> target, List<T> items, Function<T, String> nameGetter) {
-        if (items == null) {
-            return;
-        }
-        for (T item : items) {
-            if (item != null) {
-                String value = nameGetter.apply(item);
-                if (value != null && !value.isBlank()) {
-                    target.add(value);
-                }
-            }
-        }
     }
 
     private static <T> List<T> resolveCsv(String csv, Function<List<String>, List<T>> resolver) {

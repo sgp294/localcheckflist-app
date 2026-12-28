@@ -2,6 +2,7 @@ package com.checkflist.ui;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,7 +16,10 @@ import com.checkflist.model.ReviewRecord;
 import com.checkflist.model.ReviewState;
 import com.checkflist.model.Serie;
 import com.checkflist.model.Videogame;
+import com.checkflist.service.ArtworkSortOption;
+import com.checkflist.service.RatingFilter;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
+import com.checkflist.ui.AppPreferences.TypeTabDisplayMode;
 
 /** Unit tests for {@link Formats}. */
 class FormatsTest {
@@ -146,6 +150,41 @@ class FormatsTest {
         assertEquals("type-badge-serie", Formats.typeChipStyleClass(ArtworkType.SERIE));
         assertEquals("type-badge-videogame", Formats.typeChipStyleClass(ArtworkType.VIDEOGAME));
         assertEquals("type-badge-book", Formats.typeChipStyleClass(ArtworkType.BOOK));
+
+        assertEquals("Por defecto", Formats.formatSortOption(null));
+        assertEquals("Por defecto", Formats.formatSortOption(ArtworkSortOption.DEFAULT));
+        assertEquals("Fecha ↓", Formats.formatSortOption(ArtworkSortOption.DATE_DESC));
+        assertEquals("Fecha ↑", Formats.formatSortOption(ArtworkSortOption.DATE_ASC));
+        assertEquals("Mejor nota", Formats.formatSortOption(ArtworkSortOption.RATING_DESC));
+        assertEquals("A–Z", Formats.formatSortOption(ArtworkSortOption.TITLE_ASC));
+
+        assertEquals("Cualquiera", Formats.formatRatingFilter(null));
+        assertEquals("Cualquiera", Formats.formatRatingFilter(RatingFilter.ANY));
+        assertEquals("★ 7+", Formats.formatRatingFilter(RatingFilter.MIN_7));
+        assertEquals("★ 8+", Formats.formatRatingFilter(RatingFilter.MIN_8));
+        assertEquals("★ 9+", Formats.formatRatingFilter(RatingFilter.MIN_9));
+        assertEquals("★ 10", Formats.formatRatingFilter(RatingFilter.EXACT_10));
+        assertEquals("Sin valorar", Formats.formatRatingFilter(RatingFilter.UNRATED));
+
+        assertEquals("Iconos y texto", Formats.formatTabDisplayMode(null));
+        assertEquals("Iconos", Formats.formatTabDisplayMode(TypeTabDisplayMode.ICONS_ONLY));
+        assertEquals("Iconos y texto", Formats.formatTabDisplayMode(TypeTabDisplayMode.ICONS_AND_TEXT));
+        assertEquals("Solo texto", Formats.formatTabDisplayMode(TypeTabDisplayMode.TEXT_ONLY));
+
+        assertEquals("Todos los meses", Formats.formatMonthName(null));
+        assertEquals("Enero", Formats.formatMonthName(1));
+        assertEquals("Diciembre", Formats.formatMonthName(12));
+    }
+
+    @Test
+    void isCurrentHistorySectionMatchesCurrentMonthAndYear() {
+        LocalDate today = LocalDate.of(2026, 12, 28);
+        assertEquals(true, Formats.isCurrentHistorySection("Diciembre 2026", HistoryGrouping.MONTH, today));
+        assertEquals(false, Formats.isCurrentHistorySection("Noviembre 2026", HistoryGrouping.MONTH, today));
+        assertEquals(true, Formats.isCurrentHistorySection("2026", HistoryGrouping.YEAR, today));
+        assertEquals(false, Formats.isCurrentHistorySection("2025", HistoryGrouping.YEAR, today));
+        assertEquals(false, Formats.isCurrentHistorySection("2026", HistoryGrouping.NONE, today));
+        assertEquals(false, Formats.isCurrentHistorySection("Sin fecha", HistoryGrouping.MONTH, today));
     }
 
     private static ReviewRecord record(ReviewState state, String beginDate, String endDate) {

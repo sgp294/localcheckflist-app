@@ -353,6 +353,13 @@
     -fx-border-width: 0 0 1 0;
 }
 
+.active-filters-bar {
+    -fx-padding: 8 20 10 20;
+    -fx-background-color: -fx-bg-color;
+    -fx-border-color: transparent transparent -fx-border-line-color transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
 .artworks-grid {
     -fx-padding: 20;
     -fx-background-color: -fx-bg-color;
@@ -362,6 +369,29 @@
     -fx-border-color: transparent transparent -fx-border-line-color transparent;
     -fx-border-width: 0 0 1 0;
     -fx-padding: 0 0 6 0;
+}
+
+.button.section-header-button {
+    -fx-background-color: transparent;
+    -fx-background-radius: 4 4 0 0;
+    -fx-border-color: transparent transparent -fx-border-line-color transparent;
+    -fx-border-width: 0 0 1 0;
+    -fx-border-radius: 0;
+    -fx-padding: 2 4 6 2;
+    -fx-alignment: center-left;
+    -fx-cursor: hand;
+}
+
+.button.section-header-button:hover {
+    -fx-background-color: -fx-surface-subtle-color;
+}
+
+.section-chevron {
+    -fx-fill: transparent;
+    -fx-stroke: -fx-text-muted-color;
+    -fx-stroke-width: 1.6;
+    -fx-stroke-line-join: round;
+    -fx-stroke-line-cap: round;
 }
 
 .section-counter {
