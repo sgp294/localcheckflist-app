@@ -177,6 +177,15 @@ class FormatsTest {
     }
 
     @Test
+    void formatsByteSizesInSpanish() {
+        assertEquals("0 B", Formats.formatByteSize(-10));
+        assertEquals("512 B", Formats.formatByteSize(512));
+        assertEquals("1,5 KB", Formats.formatByteSize(1536));
+        assertEquals("2,0 MB", Formats.formatByteSize(2L * 1024L * 1024L));
+        assertEquals("1,50 GB", Formats.formatByteSize(1610612736L));
+    }
+
+    @Test
     void isCurrentHistorySectionMatchesCurrentMonthAndYear() {
         LocalDate today = LocalDate.of(2026, 12, 28);
         assertEquals(true, Formats.isCurrentHistorySection("Diciembre 2026", HistoryGrouping.MONTH, today));

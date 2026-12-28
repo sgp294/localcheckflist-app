@@ -170,6 +170,24 @@ public final class Formats {
         return "Sin fecha";
     }
 
+    /** Formats a byte count into a compact Spanish human-readable string (B, KB, MB, GB). */
+    public static String formatByteSize(long bytes) {
+        long safe = Math.max(0L, bytes);
+        Locale es = Locale.forLanguageTag("es");
+        if (safe < 1024L) {
+            return safe + " B";
+        }
+        double kb = safe / 1024.0;
+        if (kb < 1024.0) {
+            return String.format(es, "%.1f KB", kb);
+        }
+        double mb = kb / 1024.0;
+        if (mb < 1024.0) {
+            return String.format(es, "%.1f MB", mb);
+        }
+        return String.format(es, "%.2f GB", mb / 1024.0);
+    }
+
     /** Formats a completion count using singular or plural Spanish wording. */
     public static String formatTimes(int count) {
         return count == 1 ? "1 vez" : count + " veces";

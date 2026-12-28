@@ -1,6 +1,7 @@
 module com.checkflist {
     requires javafx.controls;
     requires transitive javafx.graphics;
+    requires java.desktop;
     requires java.net.http;
     requires java.prefs;
     requires java.sql;

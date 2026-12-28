@@ -4,7 +4,6 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -71,18 +70,37 @@ public final class LocalImageStorage {
     }
 
     /**
-     * Copies a local file into {@code targetFolder} under a unique filename and
+     * Optimizes {@code bytes} according to {@code targetFolder} (cover or
+     * platform icon profile), writes the result under a unique filename, and
      * returns the portable relative path ({@code covers/...}).
+     */
+    public static String saveOptimizedBytes(
+            byte[] bytes,
+            String baseName,
+            String originalExtension,
+            Path targetFolder) throws IOException {
+        ImageOptimizer.TargetKind kind = ImageOptimizer.kindForDirectory(targetFolder);
+        ImageOptimizer.OptimizationResult result =
+                ImageOptimizer.optimize(bytes, originalExtension, kind);
+        String finalExtension = result.extension();
+        Files.createDirectories(targetFolder);
+        Path destination = targetFolder.resolve(uniqueFileName(baseName, finalExtension));
+        Files.write(destination, result.bytes());
+        return toManagedRelativePath(destination);
+    }
+
+    /**
+     * Copies a local file into {@code targetFolder}, automatically optimizing
+     * it under a unique filename, and returns the portable relative path
+     * ({@code covers/...}).
      */
     public static String copyToManagedFolder(File source, Path targetFolder) throws IOException {
         String originalName = source.getName();
         int dot = originalName.lastIndexOf('.');
         String base = dot > 0 ? originalName.substring(0, dot) : originalName;
         String extension = dot >= 0 ? originalName.substring(dot).toLowerCase(Locale.ROOT) : "";
-        Files.createDirectories(targetFolder);
-        Path destination = targetFolder.resolve(uniqueFileName(base, extension));
-        Files.copy(source.toPath(), destination, StandardCopyOption.REPLACE_EXISTING);
-        return toManagedRelativePath(destination);
+        byte[] bytes = Files.readAllBytes(source.toPath());
+        return saveOptimizedBytes(bytes, base, extension, targetFolder);
     }
 
     /**

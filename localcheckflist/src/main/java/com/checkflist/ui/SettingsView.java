@@ -11,6 +11,8 @@ import java.util.Map;
 import com.checkflist.model.ArtworkType;
 import com.checkflist.service.BackupService;
 import com.checkflist.service.BackupService.DataDirectoryChangeResult;
+import com.checkflist.service.BackupService.ImageOptimizationSummary;
+import com.checkflist.service.BackupService.StorageSummary;
 import com.checkflist.ui.AppPreferences.HistoryGrouping;
 import com.checkflist.ui.AppPreferences.TypeTabDisplayMode;
 import com.checkflist.ui.FeatureVisibilityConfig.Feature;
@@ -57,6 +59,7 @@ public class SettingsView extends BorderPane {
 
     private static final double OPTIONS_COLUMN_WIDTH = 270;
     private static final double SECTION_ICON_SIZE = 18;
+    private static final String APP_VERSION = "v1.2.0";
 
     private static final String GEAR_ICON_SVG =
             "M 6.9 3.3 L 6.9 1.3 L 9.1 1.3 L 9.1 3.3 L 11.5 4.7 L 13.3 3.7 L 14.3 5.6 "
@@ -87,12 +90,17 @@ public class SettingsView extends BorderPane {
             + "M 3.8 6.2 L 4.3 6.2 M 6.4 6.2 L 6.9 6.2 M 9.1 6.2 L 9.6 6.2 M 11.7 6.2 L 12.2 6.2 "
             + "M 3.8 9.8 L 4.3 9.8 M 6.0 9.8 L 10.0 9.8 M 11.7 9.8 L 12.2 9.8";
 
+    private static final String INFO_ICON_SVG =
+            "M 8 1.5 A 6.5 6.5 0 1 1 7.99 1.5 Z "
+            + "M 8 7.2 L 8 11.5 M 8 4.6 L 8 4.7";
+
     private enum Section {
         STARTUP_AND_LISTS("Inicio y listas", GEAR_ICON_SVG),
         FEATURES("Funciones", SLIDERS_ICON_SVG),
         APPEARANCE("Apariencia", PALETTE_ICON_SVG),
         DATA_AND_BACKUPS("Datos y copias de seguridad", BACKUP_ICON_SVG),
-        SHORTCUTS("Atajos de teclado", KEYBOARD_ICON_SVG);
+        SHORTCUTS("Atajos de teclado", KEYBOARD_ICON_SVG),
+        ABOUT("Acerca de", INFO_ICON_SVG);
 
         private final String label;
         private final String iconSvg;
@@ -179,11 +187,19 @@ public class SettingsView extends BorderPane {
     private final Button changeDataDirButton = new Button("Cambiar carpeta…");
     private final Button defaultDataDirButton = new Button("Usar ubicación por defecto");
     private final Label locationStatusLabel = new Label();
+    private final Label coversStorageLabel = new Label("Calculando…");
+    private final Button optimizeImagesButton = new Button("Optimizar imágenes guardadas");
+    private final Label optimizeStatusLabel = new Label();
     private final Button exportBackupButton = new Button("Exportar copia…");
     private final Button restoreBackupButton = new Button("Restaurar copia…");
     private final Button resetDatabaseButton = new Button("Restablecer base de datos…");
     private final Label backupStatusLabel = new Label();
     private final Label resetStatusLabel = new Label();
+
+    private final Label aboutDataDirLabel = new Label();
+    private final Label aboutDbSizeLabel = new Label("Calculando…");
+    private final Label aboutCoversSizeLabel = new Label("Calculando…");
+    private final Label aboutTotalSizeLabel = new Label("Calculando…");
 
     private Runnable onBack;
     private Runnable onHistoryOrderChanged;
@@ -201,6 +217,7 @@ public class SettingsView extends BorderPane {
         sectionPanels.put(Section.APPEARANCE, buildAppearanceSection());
         sectionPanels.put(Section.DATA_AND_BACKUPS, buildDataAndBackupsSection());
         sectionPanels.put(Section.SHORTCUTS, buildShortcutsSection());
+        sectionPanels.put(Section.ABOUT, buildAboutSection());
 
         VBox optionsColumn = buildOptionsColumn();
 
@@ -253,11 +270,13 @@ public class SettingsView extends BorderPane {
         contentScroll.setVvalue(0);
         if (!backupInProgress) {
             UiUtils.hideError(locationStatusLabel);
+            UiUtils.hideError(optimizeStatusLabel);
             UiUtils.hideError(backupStatusLabel);
             UiUtils.hideError(resetStatusLabel);
         }
         UiUtils.hideError(themeStatusLabel);
         syncWithPreferences();
+        refreshStorageSummary();
     }
 
     private VBox buildOptionsColumn() {
@@ -338,6 +357,9 @@ public class SettingsView extends BorderPane {
         }
         sectionContainer.getChildren().setAll(sectionPanels.get(section));
         contentScroll.setVvalue(0);
+        if (section == Section.DATA_AND_BACKUPS || section == Section.ABOUT) {
+            refreshStorageSummary();
+        }
     }
 
     private VBox buildStartupAndListsSection() {
@@ -715,6 +737,31 @@ public class SettingsView extends BorderPane {
                 backupStatusLabel);
         backupCard.getStyleClass().add("form-panel");
 
+        Label imagesTitle = new Label("Imágenes guardadas");
+        imagesTitle.getStyleClass().add("section-subtitle");
+
+        coversStorageLabel.getStyleClass().add("muted-text");
+        coversStorageLabel.setWrapText(true);
+
+        Label optimizeDescription = new Label(
+                "Redimensiona y recomprime las portadas (máx. 900 px JPEG) e iconos (máx. 256 px, "
+                        + "conservando PNG solo si tienen transparencia real). "
+                        + "Si cambia la extensión de un archivo, la referencia en SQLite se actualiza antes de borrar el antiguo.");
+        optimizeDescription.getStyleClass().add("muted-text");
+        optimizeDescription.setWrapText(true);
+
+        optimizeImagesButton.setOnAction(event -> handleOptimizeImages());
+        optimizeStatusLabel.setWrapText(true);
+        UiUtils.hideError(optimizeStatusLabel);
+
+        VBox imagesCard = new VBox(12,
+                imagesTitle,
+                coversStorageLabel,
+                optimizeDescription,
+                optimizeImagesButton,
+                optimizeStatusLabel);
+        imagesCard.getStyleClass().add("form-panel");
+
         Label resetTitle = new Label("Restablecer base de datos");
         resetTitle.getStyleClass().add("section-subtitle");
 
@@ -738,7 +785,73 @@ public class SettingsView extends BorderPane {
         resetCard.getStyleClass().add("form-panel");
 
         updateDataDirControls();
-        return new VBox(14, locationCard, backupCard, resetCard);
+        return new VBox(14, locationCard, backupCard, imagesCard, resetCard);
+    }
+
+    private void handleOptimizeImages() {
+        setBackupBusy(true, optimizeStatusLabel, "Optimizando imágenes guardadas…");
+        Task<ImageOptimizationSummary> task = new Task<>() {
+            @Override
+            protected ImageOptimizationSummary call() throws Exception {
+                return backupService.optimizeStoredImages();
+            }
+        };
+        task.setOnSucceeded(event -> {
+            ImageOptimizationSummary summary = task.getValue();
+            UiUtils.clearImageCache();
+            setBackupBusy(false, null, null);
+            refreshStorageSummary();
+            String message;
+            if (summary.totalScanned() == 0) {
+                message = "No hay imágenes guardadas en covers/.";
+            } else if (summary.optimizedCount() == 0) {
+                message = "Se revisaron " + summary.totalScanned()
+                        + " imágenes; todas estaban ya optimizadas.";
+            } else {
+                message = "Optimizadas " + summary.optimizedCount() + " de "
+                        + summary.totalScanned() + " imágenes (ahorro: "
+                        + Formats.formatByteSize(summary.bytesSaved()) + ").";
+            }
+            showStatusLabel(optimizeStatusLabel, message, BackupStatus.SUCCESS);
+            if (summary.optimizedCount() > 0 && onDataRestored != null) {
+                onDataRestored.run();
+            }
+        });
+        task.setOnFailed(event -> {
+            setBackupBusy(false, null, null);
+            String message = "No se pudieron optimizar las imágenes guardadas.";
+            showStatusLabel(optimizeStatusLabel, message, BackupStatus.ERROR);
+            ConfirmDialog.showError(getOwnerWindow(), "Error al optimizar imágenes", message);
+        });
+        UiUtils.runDaemonTask(task, "image-batch-optimize");
+    }
+
+    private void refreshStorageSummary() {
+        Path activeDir = backupService.getDataDirectory().toAbsolutePath().normalize();
+        aboutDataDirLabel.setText(activeDir.toString());
+        Task<StorageSummary> task = new Task<>() {
+            @Override
+            protected StorageSummary call() throws Exception {
+                return backupService.getStorageSummary();
+            }
+        };
+        task.setOnSucceeded(event -> {
+            StorageSummary summary = task.getValue();
+            String filesWord = summary.coversFileCount() == 1 ? " archivo" : " archivos";
+            String coversText = summary.coversFileCount() + filesWord
+                    + " · " + Formats.formatByteSize(summary.coversBytes());
+            coversStorageLabel.setText("Uso actual de covers/: " + coversText);
+            aboutDbSizeLabel.setText(Formats.formatByteSize(summary.databaseBytes()));
+            aboutCoversSizeLabel.setText(coversText);
+            aboutTotalSizeLabel.setText(Formats.formatByteSize(summary.totalBytes()));
+        });
+        task.setOnFailed(event -> {
+            coversStorageLabel.setText("No se pudo calcular el uso de covers/.");
+            aboutDbSizeLabel.setText("—");
+            aboutCoversSizeLabel.setText("—");
+            aboutTotalSizeLabel.setText("—");
+        });
+        UiUtils.runDaemonTask(task, "storage-summary");
     }
 
     private void handleChooseDataDirectory() {
@@ -815,6 +928,7 @@ public class SettingsView extends BorderPane {
                 message = "Ubicación cambiada a «" + result.newDirectory() + "» sin migrar datos.";
             }
             showStatusLabel(locationStatusLabel, message, BackupStatus.SUCCESS);
+            refreshStorageSummary();
             if (onDataRestored != null) {
                 onDataRestored.run();
             }
@@ -988,6 +1102,7 @@ public class SettingsView extends BorderPane {
         task.setOnSucceeded(event -> {
             setBackupBusy(false, null, null);
             showStatusLabel(backupStatusLabel, "Copia de seguridad restaurada correctamente.", BackupStatus.SUCCESS);
+            refreshStorageSummary();
             if (onDataRestored != null) {
                 onDataRestored.run();
             }
@@ -995,9 +1110,16 @@ public class SettingsView extends BorderPane {
         task.setOnFailed(event -> {
             setBackupBusy(false, null, null);
             Throwable cause = task.getException();
-            String message = cause instanceof IllegalArgumentException
-                    ? "El archivo seleccionado no es una copia de seguridad válida de LocalCheckflist."
-                    : "No se pudo restaurar la copia de seguridad.";
+            String message;
+            if (cause instanceof IllegalArgumentException
+                    && cause.getMessage() != null
+                    && cause.getMessage().contains("512 MB")) {
+                message = "La copia supera el límite máximo permitido de extracción (512 MB).";
+            } else if (cause instanceof IllegalArgumentException) {
+                message = "El archivo seleccionado no es una copia de seguridad válida de LocalCheckflist.";
+            } else {
+                message = "No se pudo restaurar la copia de seguridad.";
+            }
             showStatusLabel(backupStatusLabel, message, BackupStatus.ERROR);
             ConfirmDialog.showError(getOwnerWindow(), "Error al restaurar", message);
         });
@@ -1028,6 +1150,7 @@ public class SettingsView extends BorderPane {
         task.setOnSucceeded(event -> {
             setBackupBusy(false, null, null);
             showStatusLabel(resetStatusLabel, "Base de datos restablecida correctamente.", BackupStatus.SUCCESS);
+            refreshStorageSummary();
             if (onDataRestored != null) {
                 onDataRestored.run();
             }
@@ -1049,6 +1172,7 @@ public class SettingsView extends BorderPane {
                         .equals(backupService.getDefaultDataDirectory().toAbsolutePath().normalize()));
         exportBackupButton.setDisable(busy);
         restoreBackupButton.setDisable(busy);
+        optimizeImagesButton.setDisable(busy);
         resetDatabaseButton.setDisable(busy);
         if (targetLabel != null && statusMessage != null) {
             showStatusLabel(targetLabel, statusMessage, BackupStatus.INFO);
@@ -1092,6 +1216,51 @@ public class SettingsView extends BorderPane {
         VBox card = new VBox(12, sectionTitle, list);
         card.getStyleClass().add("form-panel");
         return card;
+    }
+
+    private VBox buildAboutSection() {
+        Label appTitle = new Label("LocalCheckflist " + APP_VERSION);
+        appTitle.getStyleClass().add("section-subtitle");
+
+        Label appDescription = new Label(
+                "Seguimiento personal local de películas, series, videojuegos y libros con base de datos SQLite.");
+        appDescription.getStyleClass().add("muted-text");
+        appDescription.setWrapText(true);
+
+        aboutDataDirLabel.getStyleClass().add("secondary-text");
+        aboutDataDirLabel.setWrapText(true);
+
+        VBox infoCard = new VBox(10,
+                appTitle,
+                appDescription,
+                UiUtils.createFieldGroup("Ubicación activa de datos", aboutDataDirLabel));
+        infoCard.getStyleClass().add("form-panel");
+
+        Label storageTitle = new Label("Desglose de almacenamiento");
+        storageTitle.getStyleClass().add("section-subtitle");
+
+        VBox storageRows = new VBox(8,
+                createStorageRow("Base de datos (checkflist.db + sidecars)", aboutDbSizeLabel),
+                createStorageRow("Portadas e iconos (covers/)", aboutCoversSizeLabel),
+                createStorageRow("Espacio total", aboutTotalSizeLabel));
+
+        VBox storageCard = new VBox(12, storageTitle, storageRows);
+        storageCard.getStyleClass().add("form-panel");
+
+        return new VBox(14, infoCard, storageCard);
+    }
+
+    private HBox createStorageRow(String title, Label valueLabel) {
+        Label label = new Label(title);
+        label.getStyleClass().add("muted-text");
+        label.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(label, Priority.ALWAYS);
+
+        valueLabel.getStyleClass().add("record-status");
+
+        HBox row = new HBox(12, label, valueLabel);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
     }
 
     private String formatTab(ArtworkType type) {

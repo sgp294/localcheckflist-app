@@ -191,12 +191,7 @@ public class CoverSearchService {
             Path targetFolder) throws IOException, InterruptedException {
         FetchedImage image = fetchImageWithFallback(imageUrl, fallbackUrl);
         String extension = detectExtension(image.contentType(), image.usedUrl());
-        String fileName = LocalImageStorage.uniqueFileName(suggestedTitle, extension);
-
-        Files.createDirectories(targetFolder);
-        Path destination = targetFolder.resolve(fileName);
-        Files.write(destination, image.bytes());
-        return LocalImageStorage.toManagedRelativePath(destination);
+        return LocalImageStorage.saveOptimizedBytes(image.bytes(), suggestedTitle, extension, targetFolder);
     }
 
     private List<SourceQuery> buildPrimarySources(String query, ArtworkType type) {

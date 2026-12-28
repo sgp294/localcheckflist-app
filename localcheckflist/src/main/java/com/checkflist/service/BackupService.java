@@ -35,9 +35,14 @@ public class BackupService {
     private static final String DB_ENTRY_NAME = "checkflist.db";
     private static final String COVERS_PREFIX = "covers/";
     private static final String[] SQLITE_SIDECAR_SUFFIXES = {"-wal", "-shm", "-journal"};
+    private static final int COPY_BUFFER_SIZE = 8192;
+
+    /** Maximum total uncompressed bytes permitted when restoring a ZIP backup (512 MB). */
+    public static final long MAX_RESTORE_BYTES = 512L * 1024L * 1024L;
 
     private final Path fixedDataDir;
     private final Path fixedCoversDir;
+    private final long maxRestoreBytes;
 
     /** Result of changing the active local data directory. */
     public record DataDirectoryChangeResult(
@@ -47,16 +52,38 @@ public class BackupService {
             boolean oldDirectoryRemoved) {
     }
 
+    /** Storage breakdown for the active SQLite database and managed covers folder. */
+    public record StorageSummary(
+            long databaseBytes,
+            int coversFileCount,
+            long coversBytes,
+            long totalBytes) {
+    }
+
+    /** Result of running on-demand batch image optimization over {@code covers/}. */
+    public record ImageOptimizationSummary(
+            int totalScanned,
+            int optimizedCount,
+            long bytesSaved) {
+    }
+
     /** Creates the backup service dynamically targeting the active application data directory. */
     public BackupService() {
         this.fixedDataDir = null;
         this.fixedCoversDir = null;
+        this.maxRestoreBytes = MAX_RESTORE_BYTES;
     }
 
     /** Creates a backup service bound to specific directories (used by tests). */
     BackupService(Path dataDir, Path coversDir) {
+        this(dataDir, coversDir, MAX_RESTORE_BYTES);
+    }
+
+    /** Creates a backup service bound to specific directories and extraction limit (used by tests). */
+    BackupService(Path dataDir, Path coversDir, long maxRestoreBytes) {
         this.fixedDataDir = Objects.requireNonNull(dataDir, "Data directory is required").toAbsolutePath().normalize();
         this.fixedCoversDir = Objects.requireNonNull(coversDir, "Covers directory is required").toAbsolutePath().normalize();
+        this.maxRestoreBytes = Math.max(1L, maxRestoreBytes);
     }
 
     /** Returns the active application data directory displayed in settings. */
@@ -95,9 +122,11 @@ public class BackupService {
 
         Path tempDir = Files.createTempDirectory("checkflist-backup-");
         Path snapshotFile = tempDir.resolve(DB_ENTRY_NAME);
-        Path activeCoversDir = getCoversDirectory();
+        Path activeDataDir = getDataDirectory().toAbsolutePath().normalize();
+        Path activeCoversDir = getCoversDirectory().toAbsolutePath().normalize();
         try {
             createSqliteSnapshot(snapshotFile);
+            normalizeManagedImagePaths(snapshotFile, activeDataDir, activeCoversDir, activeCoversDir);
             try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(normalizedDest))) {
                 addFileToZip(zos, snapshotFile, DB_ENTRY_NAME);
                 if (Files.isDirectory(activeCoversDir)) {
@@ -145,6 +174,9 @@ public class BackupService {
             Database.init();
 
             replaceCoversDirectory(stagingDir.resolve("covers"));
+            Path activeDataDir = getDataDirectory().toAbsolutePath().normalize();
+            Path activeCoversDir = getCoversDirectory().toAbsolutePath().normalize();
+            normalizeManagedImagePaths(targetDb, activeDataDir, activeCoversDir, activeCoversDir);
         } finally {
             deleteRecursively(stagingDir);
         }
@@ -208,7 +240,7 @@ public class BackupService {
             Path snapshotFile = tempDir.resolve(DB_ENTRY_NAME);
             try {
                 createSqliteSnapshot(snapshotFile);
-                rewriteManagedImagePaths(snapshotFile, oldDataDir, oldCoversDir, newCoversDir);
+                normalizeManagedImagePaths(snapshotFile, oldDataDir, oldCoversDir, oldCoversDir);
                 copyDirectoryContents(oldCoversDir, newCoversDir);
 
                 Path targetDb = newDataDir.resolve(DB_ENTRY_NAME);
@@ -258,34 +290,187 @@ public class BackupService {
         }
     }
 
-    private void rewriteManagedImagePaths(
-            Path snapshotDb,
-            Path oldDataDir,
-            Path oldCoversDir,
-            Path newCoversDir) {
-        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + snapshotDb.toAbsolutePath())) {
+    /**
+     * Computes disk usage for {@code checkflist.db} (including WAL/SHM/journal
+     * sidecars) and all regular files under {@code covers/}.
+     */
+    public StorageSummary getStorageSummary() throws IOException {
+        Path activeDataDir = getDataDirectory().toAbsolutePath().normalize();
+        Path dbFile = activeDataDir.resolve(DB_ENTRY_NAME);
+        long dbBytes = fileSizeIfExists(dbFile);
+        for (String suffix : SQLITE_SIDECAR_SUFFIXES) {
+            dbBytes += fileSizeIfExists(activeDataDir.resolve(DB_ENTRY_NAME + suffix));
+        }
+
+        Path activeCoversDir = getCoversDirectory().toAbsolutePath().normalize();
+        int coversCount = 0;
+        long coversBytes = 0L;
+        if (Files.isDirectory(activeCoversDir)) {
+            try (Stream<Path> paths = Files.walk(activeCoversDir)) {
+                for (Path file : paths.filter(Files::isRegularFile).toList()) {
+                    coversCount++;
+                    coversBytes += fileSizeIfExists(file);
+                }
+            }
+        }
+        return new StorageSummary(dbBytes, coversCount, coversBytes, dbBytes + coversBytes);
+    }
+
+    /**
+     * Optimizes all existing images inside {@code covers/} and
+     * {@code covers/platforms/}. When an image's extension changes, updates
+     * references atomically in SQLite before deleting the old file.
+     */
+    public ImageOptimizationSummary optimizeStoredImages() throws IOException {
+        Path activeDataDir = getDataDirectory().toAbsolutePath().normalize();
+        Path activeCoversDir = getCoversDirectory().toAbsolutePath().normalize();
+        if (!Files.isDirectory(activeCoversDir)) {
+            return new ImageOptimizationSummary(0, 0, 0L);
+        }
+
+        List<Path> files;
+        try (Stream<Path> paths = Files.walk(activeCoversDir)) {
+            files = paths.filter(Files::isRegularFile).sorted().toList();
+        }
+
+        Path dbFile = activeDataDir.resolve(DB_ENTRY_NAME);
+        int totalScanned = 0;
+        int optimizedCount = 0;
+        long bytesSaved = 0L;
+
+        for (Path file : files) {
+            totalScanned++;
+            String fileName = file.getFileName().toString();
+            int dot = fileName.lastIndexOf('.');
+            String baseName = dot > 0 ? fileName.substring(0, dot) : fileName;
+            String originalExt = dot >= 0 ? fileName.substring(dot).toLowerCase(Locale.ROOT) : "";
+
+            byte[] originalBytes = Files.readAllBytes(file);
+            ImageOptimizer.TargetKind kind = ImageOptimizer.kindForDirectory(file.getParent());
+            ImageOptimizer.OptimizationResult result =
+                    ImageOptimizer.optimize(originalBytes, originalExt, kind);
+            if (!result.optimized()) {
+                continue;
+            }
+
+            String targetExt = result.extension();
+            if (targetExt.equalsIgnoreCase(originalExt)) {
+                Path tempFile = file.getParent().resolve("." + fileName + ".opt-tmp");
+                try {
+                    Files.write(tempFile, result.bytes());
+                    Files.move(tempFile, file, StandardCopyOption.REPLACE_EXISTING);
+                } finally {
+                    Files.deleteIfExists(tempFile);
+                }
+            } else {
+                Path newFile = resolveUniqueSibling(file.getParent(), baseName, targetExt);
+                Files.write(newFile, result.bytes());
+                String oldRelative = "covers/" + activeCoversDir.relativize(file).toString().replace('\\', '/');
+                String newRelative = "covers/" + activeCoversDir.relativize(newFile).toString().replace('\\', '/');
+                String oldBackslash = oldRelative.replace('/', '\\');
+                String oldAbsolute = file.toAbsolutePath().normalize().toString();
+                try {
+                    if (Files.isRegularFile(dbFile)) {
+                        replaceImageReferenceAtomically(dbFile, oldRelative, oldBackslash, oldAbsolute, newRelative);
+                    }
+                } catch (SQLException | RuntimeException ex) {
+                    Files.deleteIfExists(newFile);
+                    throw new PersistenceException("Could not update image reference after optimization.", ex);
+                }
+                Files.deleteIfExists(file);
+            }
+
+            optimizedCount++;
+            bytesSaved += result.bytesSaved();
+        }
+        return new ImageOptimizationSummary(totalScanned, optimizedCount, bytesSaved);
+    }
+
+    private long fileSizeIfExists(Path path) throws IOException {
+        return Files.isRegularFile(path) ? Files.size(path) : 0L;
+    }
+
+    private Path resolveUniqueSibling(Path folder, String baseName, String extension) {
+        Path candidate = folder.resolve(baseName + extension);
+        int counter = 1;
+        while (Files.exists(candidate)) {
+            candidate = folder.resolve(baseName + "-" + counter + extension);
+            counter++;
+        }
+        return candidate;
+    }
+
+    private void replaceImageReferenceAtomically(
+            Path dbFile,
+            String oldRelative,
+            String oldBackslash,
+            String oldAbsolute,
+            String newRelative) throws SQLException {
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath())) {
             conn.setAutoCommit(false);
             try {
-                rewriteTableImagePaths(conn, "artwork", "artwork_id", oldDataDir, oldCoversDir, newCoversDir);
-                rewriteTableImagePaths(conn, "gamePlatform", "gamePlatform_id", oldDataDir, oldCoversDir, newCoversDir);
-                rewriteTableImagePaths(conn, "whereToSee", "whereToSee_id", oldDataDir, oldCoversDir, newCoversDir);
+                updateImageColumn(conn, "artwork", oldRelative, oldBackslash, oldAbsolute, newRelative);
+                updateImageColumn(conn, "gamePlatform", oldRelative, oldBackslash, oldAbsolute, newRelative);
+                updateImageColumn(conn, "whereToSee", oldRelative, oldBackslash, oldAbsolute, newRelative);
+                conn.commit();
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            }
+        }
+    }
+
+    private void updateImageColumn(
+            Connection conn,
+            String table,
+            String oldRelative,
+            String oldBackslash,
+            String oldAbsolute,
+            String newRelative) throws SQLException {
+        String sql = "UPDATE " + table + " SET image = ? WHERE image IN (?, ?, ?)";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, newRelative);
+            ps.setString(2, oldRelative);
+            ps.setString(3, oldBackslash);
+            ps.setString(4, oldAbsolute);
+            ps.executeUpdate();
+        }
+    }
+
+    private void normalizeManagedImagePaths(
+            Path dbFile,
+            Path sourceDataDir,
+            Path sourceCoversDir,
+            Path existingCoversDir) {
+        if (!Files.isRegularFile(dbFile)) {
+            return;
+        }
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + dbFile.toAbsolutePath())) {
+            conn.setAutoCommit(false);
+            try {
+                normalizeTableImagePaths(conn, "artwork", "artwork_id",
+                        sourceDataDir, sourceCoversDir, existingCoversDir);
+                normalizeTableImagePaths(conn, "gamePlatform", "gamePlatform_id",
+                        sourceDataDir, sourceCoversDir, existingCoversDir);
+                normalizeTableImagePaths(conn, "whereToSee", "whereToSee_id",
+                        sourceDataDir, sourceCoversDir, existingCoversDir);
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();
                 throw e;
             }
         } catch (SQLException e) {
-            throw new PersistenceException("Could not update image paths during data directory migration.", e);
+            throw new PersistenceException("Could not normalize managed image paths.", e);
         }
     }
 
-    private void rewriteTableImagePaths(
+    private void normalizeTableImagePaths(
             Connection conn,
             String table,
             String idColumn,
-            Path oldDataDir,
-            Path oldCoversDir,
-            Path newCoversDir) throws SQLException {
+            Path sourceDataDir,
+            Path sourceCoversDir,
+            Path existingCoversDir) throws SQLException {
         record PendingUpdate(int id, String newImagePath) {
         }
         List<PendingUpdate> updates = new ArrayList<>();
@@ -295,23 +480,9 @@ public class BackupService {
                              + " WHERE image IS NOT NULL AND TRIM(image) <> ''")) {
             while (rs.next()) {
                 String raw = rs.getString("image").trim();
-                String lower = raw.toLowerCase(Locale.ROOT);
-                if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file:")) {
-                    continue;
-                }
-                Path resolved;
-                try {
-                    Path parsed = Path.of(raw);
-                    resolved = parsed.isAbsolute()
-                            ? parsed.normalize()
-                            : oldDataDir.resolve(parsed).toAbsolutePath().normalize();
-                } catch (RuntimeException ex) {
-                    continue;
-                }
-                if (resolved.startsWith(oldCoversDir) && !resolved.equals(oldCoversDir)) {
-                    Path relative = oldCoversDir.relativize(resolved);
-                    String updated = newCoversDir.resolve(relative).toAbsolutePath().normalize().toString();
-                    updates.add(new PendingUpdate(rs.getInt(idColumn), updated));
+                String normalized = toPortableCoverPath(raw, sourceDataDir, sourceCoversDir, existingCoversDir);
+                if (normalized != null && !normalized.equals(raw)) {
+                    updates.add(new PendingUpdate(rs.getInt(idColumn), normalized));
                 }
             }
         }
@@ -328,6 +499,46 @@ public class BackupService {
             }
             ps.executeBatch();
         }
+    }
+
+    private String toPortableCoverPath(
+            String raw,
+            Path sourceDataDir,
+            Path sourceCoversDir,
+            Path existingCoversDir) {
+        String lower = raw.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://") || lower.startsWith("https://") || lower.startsWith("file:")) {
+            return null;
+        }
+        String slashes = raw.replace('\\', '/');
+        if (slashes.startsWith("./")) {
+            slashes = slashes.substring(2);
+        }
+        if (slashes.startsWith(COVERS_PREFIX) && slashes.length() > COVERS_PREFIX.length()) {
+            return slashes;
+        }
+        try {
+            Path parsed = Path.of(raw);
+            Path resolved = parsed.isAbsolute()
+                    ? parsed.normalize()
+                    : sourceDataDir.resolve(parsed).toAbsolutePath().normalize();
+            if (resolved.startsWith(sourceCoversDir) && !resolved.equals(sourceCoversDir)) {
+                return COVERS_PREFIX + sourceCoversDir.relativize(resolved).toString().replace('\\', '/');
+            }
+        } catch (RuntimeException ignored) {
+            // Fall back to legacy "/covers/" suffix check below.
+        }
+        int marker = slashes.toLowerCase(Locale.ROOT).lastIndexOf("/covers/");
+        if (marker >= 0 && existingCoversDir != null && Files.isDirectory(existingCoversDir)) {
+            String suffix = slashes.substring(marker + "/covers/".length());
+            if (!suffix.isBlank() && !suffix.contains("..")) {
+                Path candidate = existingCoversDir.resolve(suffix).normalize();
+                if (candidate.startsWith(existingCoversDir) && Files.isRegularFile(candidate)) {
+                    return COVERS_PREFIX + suffix;
+                }
+            }
+        }
+        return null;
     }
 
     private void copyDirectoryContents(Path sourceDir, Path destinationDir) throws IOException {
@@ -373,6 +584,8 @@ public class BackupService {
 
     private void extractAndValidateEntries(Path sourceZip, Path stagingDir) throws IOException {
         Path normalizedRoot = stagingDir.toAbsolutePath().normalize();
+        long totalExtracted = 0L;
+        byte[] buffer = new byte[COPY_BUFFER_SIZE];
         try (InputStream in = Files.newInputStream(sourceZip);
              ZipInputStream zis = new ZipInputStream(in)) {
             ZipEntry entry;
@@ -398,7 +611,17 @@ public class BackupService {
                     if (target.getParent() != null) {
                         Files.createDirectories(target.getParent());
                     }
-                    Files.copy(zis, target, StandardCopyOption.REPLACE_EXISTING);
+                    try (var out = Files.newOutputStream(target)) {
+                        int read;
+                        while ((read = zis.read(buffer)) != -1) {
+                            totalExtracted += read;
+                            if (totalExtracted > maxRestoreBytes) {
+                                throw new IllegalArgumentException(
+                                        "Backup archive exceeds the maximum allowed size (512 MB).");
+                            }
+                            out.write(buffer, 0, read);
+                        }
+                    }
                 }
                 zis.closeEntry();
             }

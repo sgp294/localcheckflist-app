@@ -207,8 +207,8 @@ class BackupServiceTest {
         assertEquals("icon-bytes", Files.readString(expectedNewIcon));
 
         Artwork reloaded = artworkService.findById(migratedFilm.getArtworkId()).orElseThrow();
-        assertEquals(expectedNewCover.toString(), reloaded.getImage());
-        assertEquals(expectedNewIcon.toString(),
+        assertEquals("covers/poster.jpg", reloaded.getImage());
+        assertEquals("covers/platforms/steam.png",
                 artworkService.listGamePlatforms().stream()
                         .filter(p -> p.getGameplatform().equals(platform.getGameplatform()))
                         .findFirst().orElseThrow().getImage());
@@ -264,6 +264,81 @@ class BackupServiceTest {
         dynamicService.changeDataDirectory(dataDir, false, false);
         assertEquals(1, artworkService.listAll().size());
         assertEquals("Old Film", artworkService.listAll().getFirst().getTitle());
+    }
+
+    @Test
+    void exportAndRestoreNormalizeManagedCoverPathsToPortableRelative(@TempDir Path tempDir)
+            throws IOException {
+        Path cover = coversDir.resolve("legacy-poster.jpg");
+        Path icon = coversDir.resolve("platforms/legacy-icon.png");
+        Files.createDirectories(icon.getParent());
+        Files.writeString(cover, "poster");
+        Files.writeString(icon, "icon");
+
+        // Store legacy absolute paths in SQLite.
+        Artwork film = artworkService.save(new Film(
+                null, "Legacy Film", cover.toAbsolutePath().toString(), List.of(), List.of(), 100f));
+        var platform = artworkService.saveGamePlatform("Steam", icon.toAbsolutePath().toString());
+        var service = artworkService.saveWhereToSee("Filmin", "covers\\platforms\\legacy-icon.png");
+
+        Path zip = tempDir.resolve("normalized.zip");
+        backupService.exportBackup(zip);
+        backupService.restoreBackup(zip);
+
+        assertEquals("covers/legacy-poster.jpg",
+                artworkService.findById(film.getArtworkId()).orElseThrow().getImage());
+        assertEquals("covers/platforms/legacy-icon.png",
+                artworkService.listGamePlatforms().stream()
+                        .filter(p -> p.getGameplatform().equals(platform.getGameplatform()))
+                        .findFirst().orElseThrow().getImage());
+        assertEquals("covers/platforms/legacy-icon.png",
+                artworkService.listWhereToSee().stream()
+                        .filter(w -> w.getWhereToSee().equals(service.getWhereToSee()))
+                        .findFirst().orElseThrow().getImage());
+    }
+
+    @Test
+    void restoreRejectsArchivesExceedingSizeLimit(@TempDir Path tempDir) throws IOException {
+        BackupService limited = new BackupService(dataDir, coversDir, 1024L);
+        Path oversizedZip = tempDir.resolve("oversized.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(oversizedZip))) {
+            zos.putNextEntry(new ZipEntry("covers/huge.jpg"));
+            zos.write(new byte[2048]);
+            zos.closeEntry();
+        }
+        IllegalArgumentException ex =
+                assertThrows(IllegalArgumentException.class, () -> limited.restoreBackup(oversizedZip));
+        assertTrue(ex.getMessage().contains("512 MB"));
+    }
+
+    @Test
+    void storageSummaryAndBatchImageOptimizationUpdateDbAtomically() throws IOException {
+        Path coverPng = coversDir.resolve("big-cover.png");
+        java.awt.image.BufferedImage image =
+                new java.awt.image.BufferedImage(1200, 1600, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = image.createGraphics();
+        g.setColor(new java.awt.Color(40, 120, 180));
+        g.fillRect(0, 0, 1200, 1600);
+        g.dispose();
+        assertTrue(javax.imageio.ImageIO.write(image, "png", coverPng.toFile()));
+
+        Artwork film = artworkService.save(new Film(
+                null, "Big Cover", "covers/big-cover.png", List.of(), List.of(), 120f));
+
+        BackupService.StorageSummary before = backupService.getStorageSummary();
+        assertTrue(before.databaseBytes() > 0);
+        assertEquals(1, before.coversFileCount());
+        assertEquals(Files.size(coverPng), before.coversBytes());
+        assertEquals(before.databaseBytes() + before.coversBytes(), before.totalBytes());
+
+        BackupService.ImageOptimizationSummary opt = backupService.optimizeStoredImages();
+        assertEquals(1, opt.totalScanned());
+        assertEquals(1, opt.optimizedCount());
+        assertFalse(Files.exists(coverPng));
+        assertTrue(Files.isRegularFile(coversDir.resolve("big-cover.jpg")));
+
+        assertEquals("covers/big-cover.jpg",
+                artworkService.findById(film.getArtworkId()).orElseThrow().getImage());
     }
 
     @Test
