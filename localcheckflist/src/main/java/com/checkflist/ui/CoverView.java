@@ -4,6 +4,7 @@ import java.util.Locale;
 
 import com.checkflist.model.ArtworkType;
 
+import javafx.beans.value.ChangeListener;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
@@ -39,7 +40,7 @@ public class CoverView extends StackPane {
         "#3b6978", "#6d597a", "#52796f", "#7f5539"
     };
 
-    private final Image loadedImage;
+    private Image loadedImage;
 
     /**
      * Creates a cover view with the specified size.
@@ -47,7 +48,7 @@ public class CoverView extends StackPane {
      * @param title artwork title (used for the initial and deterministic gradient)
      * @param type artwork type (determines the gradient end color)
      * @param imagePath local image path or URL, or {@code null}
-     * @param size preset size ({@link Size#CARD} or {@link Size#DETAIL})
+     * @param size preset size ({@link Size#CARD}, {@link Size#COMPACT}, or {@link Size#DETAIL})
      */
     public CoverView(String title, ArtworkType type, String imagePath, Size size) {
         getStyleClass().add("artwork-cover");
@@ -62,18 +63,86 @@ public class CoverView extends StackPane {
         clip.setArcHeight(12);
         setClip(clip);
 
-        this.loadedImage = UiUtils.tryLoadImage(imagePath);
-        if (this.loadedImage != null) {
-            getChildren().add(createCroppedImageView(this.loadedImage, size));
-        } else {
-            applyFallbackGradient(title, type);
-            Label initial = new Label(extractInitial(title));
-            initial.getStyleClass().add("cover-initial");
-            if (size == Size.COMPACT) {
-                initial.getStyleClass().add("cover-initial-small");
+        if (size == Size.DETAIL) {
+            Image fullImage = UiUtils.tryLoadImage(imagePath);
+            if (fullImage != null) {
+                this.loadedImage = fullImage;
+                getChildren().add(createCroppedImageView(fullImage, size));
+            } else {
+                showFallback(title, type, size);
             }
-            getChildren().add(initial);
+            return;
         }
+
+        double decodeMax = Math.max(size.width, size.height) * 2.0;
+        Image image = UiUtils.tryLoadScaledImage(imagePath, decodeMax, decodeMax, true);
+        if (image != null && !image.isError()
+                && image.getProgress() >= 1.0 && image.getWidth() > 0 && image.getHeight() > 0) {
+            this.loadedImage = image;
+            getChildren().add(createCroppedImageView(image, size));
+        } else if (image != null && !image.isError()) {
+            Label fallbackLabel = showFallback(title, type, size);
+            attachAsyncImageListeners(image, imagePath, size, fallbackLabel);
+        } else {
+            showFallback(title, type, size);
+        }
+    }
+
+    private Label showFallback(String title, ArtworkType type, Size size) {
+        applyFallbackGradient(title, type);
+        Label initial = new Label(extractInitial(title));
+        initial.getStyleClass().add("cover-initial");
+        if (size == Size.COMPACT) {
+            initial.getStyleClass().add("cover-initial-small");
+        }
+        getChildren().add(initial);
+        return initial;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void attachAsyncImageListeners(Image image, String imagePath, Size size, Label fallbackLabel) {
+        boolean[] completed = { false };
+        ChangeListener<Number>[] progressListenerRef = new ChangeListener[1];
+        ChangeListener<Boolean>[] errorListenerRef = new ChangeListener[1];
+
+        Runnable detach = () -> {
+            if (progressListenerRef[0] != null) {
+                image.progressProperty().removeListener(progressListenerRef[0]);
+            }
+            if (errorListenerRef[0] != null) {
+                image.errorProperty().removeListener(errorListenerRef[0]);
+            }
+        };
+
+        Runnable finish = () -> {
+            if (completed[0]) {
+                return;
+            }
+            if (image.isError()) {
+                completed[0] = true;
+                detach.run();
+                UiUtils.invalidateImageCache(imagePath);
+                return;
+            }
+            if (image.getProgress() >= 1.0) {
+                completed[0] = true;
+                detach.run();
+                if (image.getWidth() > 0 && image.getHeight() > 0) {
+                    this.loadedImage = image;
+                    setStyle(null);
+                    getChildren().remove(fallbackLabel);
+                    getChildren().add(0, createCroppedImageView(image, size));
+                } else {
+                    UiUtils.invalidateImageCache(imagePath);
+                }
+            }
+        };
+
+        progressListenerRef[0] = (obs, oldVal, newVal) -> finish.run();
+        errorListenerRef[0] = (obs, oldVal, newVal) -> finish.run();
+        image.progressProperty().addListener(progressListenerRef[0]);
+        image.errorProperty().addListener(errorListenerRef[0]);
+        finish.run();
     }
 
     /** Indicates whether the cover loaded a real image rather than the fallback gradient. */

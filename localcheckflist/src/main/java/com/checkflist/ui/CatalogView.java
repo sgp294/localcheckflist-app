@@ -15,6 +15,7 @@ import com.checkflist.service.CoverSearchService;
 import com.checkflist.service.LocalImageStorage;
 import com.checkflist.service.PersistenceException;
 
+import javafx.animation.PauseTransition;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Group;
@@ -33,6 +34,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.shape.SVGPath;
 import javafx.stage.Window;
+import javafx.util.Duration;
 
 /**
  * Master-detail catalog management view shown when the "Catálogo" button in
@@ -43,6 +45,7 @@ public class CatalogView extends BorderPane {
 
     private static final double OPTIONS_COLUMN_WIDTH = 270;
     private static final double SECTION_ICON_SIZE = 18;
+    private static final int RENDER_BATCH_SIZE = 24;
 
     private static final String ARTWORKS_ICON_SVG =
             "M 2.5 2 L 13.5 2 L 13.5 14 L 2.5 14 Z M 5.5 2 L 5.5 14 M 2.5 6 L 5.5 6 M 2.5 10 L 5.5 10";
@@ -103,6 +106,13 @@ public class CatalogView extends BorderPane {
     private final VBox listPane = new VBox(6);
     private final ScrollPane contentScroll;
 
+    private final UiUtils.BatchLoader batchLoader = new UiUtils.BatchLoader(RENDER_BATCH_SIZE);
+    private final PauseTransition filterDebounce = new PauseTransition(Duration.millis(150));
+    private List<Artwork> cachedArtworks = List.of();
+    private List<EntryItem> cachedItems = List.of();
+    private boolean sectionLoaded;
+    private boolean suppressFilterListener;
+
     private Section activeSection = Section.ARTWORKS;
     private String editingItemName;
     private Runnable onBack;
@@ -112,6 +122,7 @@ public class CatalogView extends BorderPane {
     /** Creates the catalog management view backed by {@code artworkService}. */
     public CatalogView(ArtworkService artworkService) {
         this.artworkService = Objects.requireNonNull(artworkService, "Artwork service is required");
+        this.filterDebounce.setOnFinished(event -> renderFilteredList());
 
         VBox optionsColumn = buildOptionsColumn();
 
@@ -125,7 +136,7 @@ public class CatalogView extends BorderPane {
         masterDetail.setMinHeight(0);
         setCenter(masterDetail);
 
-        selectSection(Section.ARTWORKS);
+        applySectionChrome(Section.ARTWORKS);
     }
 
     /** Callback invoked when the "← Volver" button is clicked. */
@@ -143,12 +154,19 @@ public class CatalogView extends BorderPane {
         this.onEditArtwork = onEditArtwork;
     }
 
+    /** Cancels pending progressive row rendering and filter debounce timers. */
+    public void cancelPendingWork() {
+        batchLoader.cancel();
+        filterDebounce.stop();
+    }
+
     /** Resets transient editing state and refreshes the active catalog section. */
     public void open() {
+        cancelPendingWork();
         editingItemName = null;
         UiUtils.hideError(statusLabel);
         contentScroll.setVvalue(0);
-        refreshList();
+        reloadSectionFromDb();
     }
 
     private VBox buildOptionsColumn() {
@@ -228,8 +246,9 @@ public class CatalogView extends BorderPane {
                 artworkTypeFilter,
                 type -> type == null ? "Todos los tipos" : Formats.formatArtworkType(type));
         artworkTypeFilter.valueProperty().addListener((obs, previous, next) -> {
-            if (activeSection == Section.ARTWORKS) {
-                refreshList();
+            if (activeSection == Section.ARTWORKS && sectionLoaded) {
+                filterDebounce.stop();
+                renderFilteredList();
             }
         });
 
@@ -242,7 +261,11 @@ public class CatalogView extends BorderPane {
                 handleAdd();
             }
         });
-        filterField.textProperty().addListener((obs, previous, next) -> refreshList());
+        filterField.textProperty().addListener((obs, previous, next) -> {
+            if (!suppressFilterListener && sectionLoaded) {
+                filterDebounce.playFromStart();
+            }
+        });
         HBox.setHgrow(filterField, Priority.ALWAYS);
 
         HBox actionBar = new HBox(8, artworkTypeFilter, filterField, primaryActionButton);
@@ -256,13 +279,9 @@ public class CatalogView extends BorderPane {
         return card;
     }
 
-    private void selectSection(Section section) {
-        if (section == null) {
-            return;
-        }
+    private void applySectionChrome(Section section) {
         activeSection = section;
-        editingItemName = null;
-        filterField.clear();
+        clearFilterSilently();
         filterField.setPromptText(section.prompt);
         filterField.setAccessibleText(section.prompt);
         sectionTitleLabel.setText(section.label);
@@ -283,27 +302,65 @@ public class CatalogView extends BorderPane {
                 button.getStyleClass().remove("side-list-item-selected");
             }
         }
-        contentScroll.setVvalue(0);
-        refreshList();
     }
 
-    private void refreshList() {
+    private void clearFilterSilently() {
+        suppressFilterListener = true;
+        try {
+            filterField.clear();
+        } finally {
+            suppressFilterListener = false;
+        }
+    }
+
+    private void selectSection(Section section) {
+        if (section == null) {
+            return;
+        }
+        cancelPendingWork();
+        editingItemName = null;
+        applySectionChrome(section);
+        contentScroll.setVvalue(0);
+        reloadSectionFromDb();
+    }
+
+    private void reloadSectionFromDb() {
+        cancelPendingWork();
+        listPane.getChildren().clear();
+        sectionLoaded = false;
+        try {
+            if (activeSection == Section.ARTWORKS) {
+                cachedArtworks = artworkService.listAll();
+            } else {
+                cachedItems = loadSectionItems(activeSection);
+            }
+        } catch (PersistenceException ex) {
+            showStatus(activeSection == Section.ARTWORKS
+                    ? "No se pudieron cargar las obras desde la base de datos."
+                    : "No se pudieron cargar los datos desde la base de datos.", true);
+            return;
+        }
+        sectionLoaded = true;
+        renderFilteredList();
+    }
+
+    private void renderFilteredList() {
+        if (!sectionLoaded) {
+            reloadSectionFromDb();
+            return;
+        }
+        batchLoader.cancel();
         listPane.getChildren().clear();
         if (activeSection == Section.ARTWORKS) {
-            refreshArtworksList();
-            return;
+            renderArtworksList();
+        } else {
+            renderItemsList();
         }
+    }
 
-        List<EntryItem> allItems;
-        try {
-            allItems = loadSectionItems(activeSection);
-        } catch (PersistenceException ex) {
-            showStatus("No se pudieron cargar los datos desde la base de datos.", true);
-            return;
-        }
-
+    private void renderItemsList() {
         String filter = UiUtils.normalizeKey(filterField.getText());
-        List<EntryItem> filtered = allItems.stream()
+        List<EntryItem> filtered = cachedItems.stream()
                 .filter(item -> filter.isEmpty() || UiUtils.normalizeKey(item.name()).contains(filter))
                 .toList();
 
@@ -316,23 +373,18 @@ public class CatalogView extends BorderPane {
             return;
         }
 
-        for (EntryItem item : filtered) {
-            listPane.getChildren().add(buildItemCard(item));
-        }
+        batchLoader.enqueue(
+                listPane,
+                filtered.size(),
+                i -> buildItemCard(filtered.get(i)),
+                RENDER_BATCH_SIZE,
+                false);
     }
 
-    private void refreshArtworksList() {
-        List<Artwork> allArtworks;
-        try {
-            allArtworks = artworkService.listAll();
-        } catch (PersistenceException ex) {
-            showStatus("No se pudieron cargar las obras desde la base de datos.", true);
-            return;
-        }
-
+    private void renderArtworksList() {
         ArtworkType typeFilter = artworkTypeFilter.getValue();
         String textFilter = UiUtils.normalizeKey(filterField.getText());
-        List<Artwork> filtered = allArtworks.stream()
+        List<Artwork> filtered = cachedArtworks.stream()
                 .filter(a -> typeFilter == null || a.getType() == typeFilter)
                 .filter(a -> textFilter.isEmpty() || UiUtils.normalizeKey(a.getTitle()).contains(textFilter))
                 .toList();
@@ -346,9 +398,12 @@ public class CatalogView extends BorderPane {
             return;
         }
 
-        for (Artwork artwork : filtered) {
-            listPane.getChildren().add(buildArtworkRow(artwork));
-        }
+        batchLoader.enqueue(
+                listPane,
+                filtered.size(),
+                i -> buildArtworkRow(filtered.get(i)),
+                RENDER_BATCH_SIZE,
+                false);
     }
 
     private HBox buildArtworkRow(Artwork artwork) {
@@ -418,7 +473,7 @@ public class CatalogView extends BorderPane {
         try {
             artworkService.delete(artwork.getArtworkId());
             UiUtils.hideError(statusLabel);
-            refreshList();
+            reloadSectionFromDb();
         } catch (PersistenceException ex) {
             ConfirmDialog.showError(
                     getOwnerWindow(),
@@ -467,7 +522,7 @@ public class CatalogView extends BorderPane {
         editButton.setAccessibleText("Editar " + item.name());
         editButton.setOnAction(event -> {
             editingItemName = isExpanded ? null : item.name();
-            refreshList();
+            renderFilteredList();
         });
 
         Button deleteButton = new Button("Eliminar");
@@ -584,8 +639,8 @@ public class CatalogView extends BorderPane {
                 }
             }
             UiUtils.hideError(statusLabel);
-            filterField.clear();
-            refreshList();
+            clearFilterSilently();
+            reloadSectionFromDb();
         } catch (PersistenceException ex) {
             showStatus("No se pudo guardar el elemento en la base de datos.", true);
         }
@@ -608,7 +663,7 @@ public class CatalogView extends BorderPane {
             }
             editingItemName = null;
             UiUtils.hideError(statusLabel);
-            refreshList();
+            reloadSectionFromDb();
         } catch (PersistenceException ex) {
             UiUtils.showError(editorError, "No se pudo renombrar en la base de datos.", nameField);
         } catch (IllegalArgumentException ex) {
@@ -646,7 +701,7 @@ public class CatalogView extends BorderPane {
                 editingItemName = null;
             }
             UiUtils.hideError(statusLabel);
-            refreshList();
+            reloadSectionFromDb();
         } catch (PersistenceException ex) {
             ConfirmDialog.showError(
                     getOwnerWindow(),
@@ -684,7 +739,10 @@ public class CatalogView extends BorderPane {
             } else {
                 artworkService.saveWhereToSee(name, path);
             }
-            refreshList();
+            if (path != null && !path.isBlank()) {
+                UiUtils.invalidateImageCache(path);
+            }
+            reloadSectionFromDb();
             return true;
         } catch (PersistenceException ex) {
             showStatus("No se pudo guardar el icono en la base de datos.", true);

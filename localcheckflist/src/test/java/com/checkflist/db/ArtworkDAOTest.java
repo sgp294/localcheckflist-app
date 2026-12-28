@@ -241,6 +241,77 @@ class ArtworkDAOTest {
     }
 
     @Test
+    void findAllLoadsAllTypesWithCategoriesAndFranchisesInBulk() throws SQLException {
+        artworkDAO.insert(new Book(
+                null,
+                "Dune",
+                null,
+                List.of(new Category(0, "Sci-Fi"), new Category(0, "Classic")),
+                List.of(new Franchise(0, "Dune Universe")),
+                688,
+                48));
+        artworkDAO.insert(new Film(
+                null,
+                "Arrival",
+                "/covers/arrival.jpg",
+                List.of(),
+                List.of(),
+                116f));
+        artworkDAO.insert(new Serie(
+                null,
+                "Severance",
+                null,
+                List.of(new Category(0, "Thriller")),
+                List.of(),
+                50f,
+                2,
+                19));
+        artworkDAO.insert(new Videogame(
+                null,
+                "Hollow Knight",
+                null,
+                List.of(new Category(0, "Metroidvania"), new Category(0, "Indie")),
+                List.of(new Franchise(0, "Hallownest"), new Franchise(0, "Aardvark Saga")),
+                35.5f));
+
+        List<Artwork> all = artworkDAO.findAll();
+        assertEquals(4, all.size());
+        assertEquals(List.of("Arrival", "Dune", "Hollow Knight", "Severance"),
+                all.stream().map(Artwork::getTitle).toList());
+
+        Film arrival = assertInstanceOf(Film.class, all.get(0));
+        assertEquals(116f, arrival.getDuration());
+        assertEquals("/covers/arrival.jpg", arrival.getImage());
+        assertTrue(arrival.getCategories().isEmpty());
+        assertTrue(arrival.getFranchises().isEmpty());
+        // Relationship lists must remain mutable when empty.
+        arrival.getCategories().add(new Category(0, "Drama"));
+        arrival.getFranchises().add(new Franchise(0, "Standalone"));
+
+        Book dune = assertInstanceOf(Book.class, all.get(1));
+        assertEquals(688, dune.getNumPages());
+        assertEquals(48, dune.getNumChapters());
+        assertEquals(List.of("Classic", "Sci-Fi"),
+                dune.getCategories().stream().map(Category::getCategory).toList());
+        assertEquals(List.of("Dune Universe"),
+                dune.getFranchises().stream().map(Franchise::getFranchise).toList());
+
+        Videogame hollowKnight = assertInstanceOf(Videogame.class, all.get(2));
+        assertEquals(35.5f, hollowKnight.getDuration());
+        assertEquals(List.of("Indie", "Metroidvania"),
+                hollowKnight.getCategories().stream().map(Category::getCategory).toList());
+        assertEquals(List.of("Aardvark Saga", "Hallownest"),
+                hollowKnight.getFranchises().stream().map(Franchise::getFranchise).toList());
+
+        Serie severance = assertInstanceOf(Serie.class, all.get(3));
+        assertEquals(2, severance.getNumSeason());
+        assertEquals(19, severance.getNumEpisodes());
+        assertEquals(List.of("Thriller"),
+                severance.getCategories().stream().map(Category::getCategory).toList());
+        assertTrue(severance.getFranchises().isEmpty());
+    }
+
+    @Test
     void rejectsInvalidArtworkInputs() {
         assertThrows(IllegalArgumentException.class, () -> artworkDAO.insert(null));
         assertThrows(IllegalArgumentException.class, () -> artworkDAO.insert(

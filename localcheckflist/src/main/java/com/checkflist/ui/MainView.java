@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntFunction;
 
 import com.checkflist.model.ArtworkType;
 import com.checkflist.model.BookFormat;
@@ -57,15 +59,19 @@ public class MainView extends BorderPane {
     public record ActiveFilterChip(String label, Runnable onRemove) {
     }
 
-    /** Section descriptor supporting collapsible and flat (non-collapsible) headers. */
+    /** Section descriptor supporting lazy card creation and in-place folding. */
     public record SectionData(
             String key,
             String title,
-            List<ArtworkCard> cards,
+            int count,
+            IntFunction<ArtworkCard> cardFactory,
             boolean collapsed,
             boolean collapsible,
-            Runnable onToggle) {
+            Consumer<Boolean> onCollapsedChanged) {
     }
+
+    private static final int INITIAL_IMMEDIATE_BUDGET = 24;
+    private static final int BATCH_SIZE = 24;
 
     private static final double FILTER_DRAWER_WIDTH = 310;
     private static final Duration DRAWER_ANIMATION_DURATION = Duration.millis(180);
@@ -149,6 +155,7 @@ public class MainView extends BorderPane {
     private final SettingsView settingsView = new SettingsView();
     private CatalogView catalogView;
     private final Deque<SubViewEntry> subViewStack = new ArrayDeque<>();
+    private final UiUtils.BatchLoader batchLoader = new UiUtils.BatchLoader(BATCH_SIZE);
 
     private TranslateTransition drawerAnimation;
     private boolean filterDrawerOpen;
@@ -541,6 +548,8 @@ public class MainView extends BorderPane {
         }
         if (show) {
             catalogView.open();
+        } else {
+            catalogView.cancelPendingWork();
         }
         showHeaderPanel(catalogView, show);
     }
@@ -637,6 +646,7 @@ public class MainView extends BorderPane {
 
     /** Shows the empty-state message and hides the artworks grid. */
     public void showEmptyState(String title, String subtitle) {
+        batchLoader.cancel();
         emptyTitleLabel.setText(title);
         emptySubtitleLabel.setText(subtitle);
         emptyState.setVisible(true);
@@ -645,37 +655,61 @@ public class MainView extends BorderPane {
         scrollArea.setManaged(false);
     }
 
-    /** Displays a flat grid of cards (ungrouped history view). */
-    public void showCards(List<ArtworkCard> cards) {
-        artworksGrid.getChildren().setAll(cards);
+    /** Displays a flat grid of cards progressively (ungrouped history view). */
+    public void showCards(int count, IntFunction<ArtworkCard> cardFactory) {
+        batchLoader.cancel();
+        artworksGrid.getChildren().clear();
         listContainer.getChildren().setAll(artworksGrid);
+        batchLoader.enqueue(artworksGrid, count, cardFactory, INITIAL_IMMEDIATE_BUDGET, false);
         showGrid();
     }
 
-    /** Displays cards grouped under collapsible or static section headers. */
+    /** Displays cards grouped under lazily materialized collapsible or static headers. */
     public void showSections(List<SectionData> sections) {
+        batchLoader.cancel();
         listContainer.getChildren().clear();
+        int[] remainingImmediateBudget = { INITIAL_IMMEDIATE_BUDGET };
         for (SectionData section : sections) {
-            if (!section.cards().isEmpty()) {
-                listContainer.getChildren().add(createCardSection(section));
+            if (section.count() > 0) {
+                listContainer.getChildren().add(createCardSection(section, remainingImmediateBudget));
             }
         }
         showGrid();
     }
 
-    private VBox createCardSection(SectionData section) {
+    private VBox createCardSection(SectionData section, int[] remainingImmediateBudget) {
         Label header = new Label(section.title());
         header.getStyleClass().add("section-subtitle");
 
-        Label counter = new Label(String.valueOf(section.cards().size()));
+        Label counter = new Label(String.valueOf(section.count()));
         counter.getStyleClass().add("section-counter");
 
+        boolean[] collapsedState = { section.collapsed() };
+        FlowPane[] gridRef = { null };
         VBox block = new VBox(12);
+
+        Runnable ensureGrid = () -> {
+            if (gridRef[0] != null) {
+                return;
+            }
+            FlowPane grid = new FlowPane(14, 14);
+            grid.setAlignment(Pos.TOP_LEFT);
+            grid.setRowValignment(VPos.TOP);
+            gridRef[0] = grid;
+            if (section.collapsed()) {
+                batchLoader.enqueue(grid, section.count(), section.cardFactory(), BATCH_SIZE, true);
+            } else {
+                int sync = Math.min(remainingImmediateBudget[0], section.count());
+                remainingImmediateBudget[0] -= sync;
+                batchLoader.enqueue(grid, section.count(), section.cardFactory(), sync, false);
+            }
+        };
+
         if (section.collapsible()) {
             SVGPath chevron = new SVGPath();
             chevron.setContent(CHEVRON_DOWN_SVG);
             chevron.getStyleClass().add("section-chevron");
-            chevron.setRotate(section.collapsed() ? -90 : 0);
+            chevron.setRotate(collapsedState[0] ? -90 : 0);
 
             StackPane chevronBox = new StackPane(new Group(chevron));
             chevronBox.setMinSize(16, 16);
@@ -690,10 +724,23 @@ public class MainView extends BorderPane {
             toggleButton.setContentDisplay(ContentDisplay.GRAPHIC_ONLY);
             toggleButton.setMaxWidth(Double.MAX_VALUE);
             toggleButton.getStyleClass().add("section-header-button");
-            toggleButton.setAccessibleText((section.collapsed() ? "Desplegar " : "Plegar ") + section.title());
+            toggleButton.setAccessibleText((collapsedState[0] ? "Desplegar " : "Plegar ") + section.title());
             toggleButton.setOnAction(event -> {
-                if (section.onToggle() != null) {
-                    section.onToggle().run();
+                collapsedState[0] = !collapsedState[0];
+                chevron.setRotate(collapsedState[0] ? -90 : 0);
+                toggleButton.setAccessibleText((collapsedState[0] ? "Desplegar " : "Plegar ") + section.title());
+                if (collapsedState[0]) {
+                    if (gridRef[0] != null) {
+                        block.getChildren().remove(gridRef[0]);
+                    }
+                } else {
+                    ensureGrid.run();
+                    if (!block.getChildren().contains(gridRef[0])) {
+                        block.getChildren().add(gridRef[0]);
+                    }
+                }
+                if (section.onCollapsedChanged() != null) {
+                    section.onCollapsedChanged().accept(collapsedState[0]);
                 }
             });
             block.getChildren().add(toggleButton);
@@ -704,12 +751,9 @@ public class MainView extends BorderPane {
             block.getChildren().add(titleRow);
         }
 
-        if (!section.collapsed()) {
-            FlowPane grid = new FlowPane(14, 14);
-            grid.setAlignment(Pos.TOP_LEFT);
-            grid.setRowValignment(VPos.TOP);
-            grid.getChildren().setAll(section.cards());
-            block.getChildren().add(grid);
+        if (!collapsedState[0]) {
+            ensureGrid.run();
+            block.getChildren().add(gridRef[0]);
         }
         return block;
     }

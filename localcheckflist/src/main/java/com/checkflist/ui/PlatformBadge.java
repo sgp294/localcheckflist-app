@@ -69,7 +69,7 @@ public final class PlatformBadge {
     public static StackPane createIcon(String name, String imagePath, double size) {
         String safeName = (name == null || name.isBlank()) ? "Plataforma" : name.trim();
         StackPane icon = createIconBase(size);
-        Image image = UiUtils.tryLoadImage(imagePath);
+        Image image = UiUtils.tryLoadScaledImage(imagePath, 48, 48, false);
         if (image != null) {
             icon.getStyleClass().add("platform-icon-image");
             ImageView imageView = new ImageView(image);

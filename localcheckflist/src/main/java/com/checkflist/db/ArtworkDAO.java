@@ -7,7 +7,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import com.checkflist.model.Artwork;
 import com.checkflist.model.ArtworkType;
@@ -46,25 +48,27 @@ public class ArtworkDAO {
     }
 
     /**
-     * Retrieves all artworks using the provided connection.
+     * Retrieves all artworks using the provided connection in 3 bulk queries
+     * (categories, franchises, and artworks) to avoid N+1 round trips.
      *
      * @param conn the connection to use
      * @return all artworks
      * @throws SQLException if a database error occurs
      */
     public List<Artwork> findAll(Connection conn) throws SQLException {
-        List<Integer> ids = new ArrayList<>();
-        String sql = "SELECT artwork_id FROM artwork ORDER BY title";
+        Map<Integer, List<Category>> categoriesByArtwork = findAllCategoriesByArtwork(conn);
+        Map<Integer, List<Franchise>> franchisesByArtwork = findAllFranchisesByArtwork(conn);
+
+        List<Artwork> artworks = new ArrayList<>();
+        String sql = "SELECT " + COLUMNS + " FROM artwork ORDER BY title";
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
-                ids.add(rs.getInt("artwork_id"));
+                int id = rs.getInt("artwork_id");
+                List<Category> categories = categoriesByArtwork.getOrDefault(id, new ArrayList<>());
+                List<Franchise> franchises = franchisesByArtwork.getOrDefault(id, new ArrayList<>());
+                artworks.add(mapArtworkRow(rs, id, categories, franchises));
             }
-        }
-
-        List<Artwork> artworks = new ArrayList<>(ids.size());
-        for (int id : ids) {
-            artworks.add(findById(conn, id));
         }
         return artworks;
     }
@@ -98,37 +102,75 @@ public class ArtworkDAO {
                 if (!rs.next()) {
                     return null;
                 }
-
-                ArtworkType type;
-                try {
-                    type = ArtworkType.valueOf(rs.getString("type"));
-                } catch (IllegalArgumentException e) {
-                    throw new SQLException("Unsupported artwork type in the database", e);
-                }
-
                 List<Category> categories = findCategories(conn, id);
                 List<Franchise> franchises = findFranchises(conn, id);
-                String title = rs.getString("title");
-                String image = rs.getString("image");
-                Float duration = nullableFloat(rs, "duration");
-
-                switch (type) {
-                    case FILM:
-                        return new Film(id, title, image, categories, franchises, duration);
-                    case SERIE:
-                        return new Serie(id, title, image, categories, franchises, duration,
-                                nullableInteger(rs, "num_season"),
-                                nullableInteger(rs, "num_episode"));
-                    case VIDEOGAME:
-                        return new Videogame(id, title, image, categories, franchises, duration);
-                    case BOOK:
-                        return new Book(id, title, image, categories, franchises,
-                                nullableInteger(rs, "pages"), nullableInteger(rs, "chapters"));
-                    default:
-                        throw new SQLException("Unsupported artwork type: " + type);
-                }
+                return mapArtworkRow(rs, id, categories, franchises);
             }
         }
+    }
+
+    /** Maps the current artwork row and its preloaded relationships into a typed model. */
+    private Artwork mapArtworkRow(
+            ResultSet rs,
+            int id,
+            List<Category> categories,
+            List<Franchise> franchises) throws SQLException {
+        ArtworkType type;
+        try {
+            type = ArtworkType.valueOf(rs.getString("type"));
+        } catch (IllegalArgumentException e) {
+            throw new SQLException("Unsupported artwork type in the database", e);
+        }
+
+        String title = rs.getString("title");
+        String image = rs.getString("image");
+        Float duration = nullableFloat(rs, "duration");
+
+        return switch (type) {
+            case FILM -> new Film(id, title, image, categories, franchises, duration);
+            case SERIE -> new Serie(id, title, image, categories, franchises, duration,
+                    nullableInteger(rs, "num_season"),
+                    nullableInteger(rs, "num_episode"));
+            case VIDEOGAME -> new Videogame(id, title, image, categories, franchises, duration);
+            case BOOK -> new Book(id, title, image, categories, franchises,
+                    nullableInteger(rs, "pages"), nullableInteger(rs, "chapters"));
+        };
+    }
+
+    /** Loads all category relationships grouped by artwork ID. */
+    private Map<Integer, List<Category>> findAllCategoriesByArtwork(Connection conn) throws SQLException {
+        String sql = "SELECT ac.artwork_id, c.category_id, c.name "
+                + "FROM artwork_category ac "
+                + "JOIN category c ON c.category_id = ac.category_id "
+                + "ORDER BY ac.artwork_id, c.name";
+        Map<Integer, List<Category>> grouped = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                int artworkId = rs.getInt("artwork_id");
+                grouped.computeIfAbsent(artworkId, k -> new ArrayList<>())
+                        .add(new Category(rs.getInt("category_id"), rs.getString("name")));
+            }
+        }
+        return grouped;
+    }
+
+    /** Loads all franchise relationships grouped by artwork ID. */
+    private Map<Integer, List<Franchise>> findAllFranchisesByArtwork(Connection conn) throws SQLException {
+        String sql = "SELECT af.artwork_id, f.franchise_id, f.name "
+                + "FROM artwork_franchise af "
+                + "JOIN franchise f ON f.franchise_id = af.franchise_id "
+                + "ORDER BY af.artwork_id, f.name";
+        Map<Integer, List<Franchise>> grouped = new HashMap<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                int artworkId = rs.getInt("artwork_id");
+                grouped.computeIfAbsent(artworkId, k -> new ArrayList<>())
+                        .add(new Franchise(rs.getInt("franchise_id"), rs.getString("name")));
+            }
+        }
+        return grouped;
     }
 
     /**

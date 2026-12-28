@@ -24,6 +24,7 @@ import com.checkflist.ui.AppPreferences.HistoryGrouping;
 import com.checkflist.ui.MainView.ActiveFilterChip;
 import com.checkflist.ui.MainView.SectionData;
 
+import javafx.animation.PauseTransition;
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.ComboBox;
@@ -31,6 +32,7 @@ import javafx.scene.control.Tab;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
+import javafx.util.Duration;
 
 /**
  * Controller for {@link MainView}.
@@ -66,6 +68,7 @@ public class MainController {
     private boolean inProgressSectionCollapsed;
     private boolean pendingSectionCollapsed = AppPreferences.isCollapsePendingDefault();
     private final Map<String, Boolean> historySectionCollapseOverrides = new HashMap<>();
+    private final PauseTransition searchDebounce = new PauseTransition(Duration.millis(150));
 
     /**
      * Creates the controller and wires event handlers for the main view.
@@ -74,6 +77,7 @@ public class MainController {
         this.view = view;
         this.artworkService = artworkService;
         this.reviewService = reviewService;
+        this.searchDebounce.setOnFinished(event -> reload());
         CatalogView catalogView = new CatalogView(artworkService);
         catalogView.setOnBack(() -> view.getCatalogButton().setSelected(false));
         catalogView.setOnCreateArtwork(this::openNewArtworkFromCatalog);
@@ -216,7 +220,7 @@ public class MainController {
             });
 
         view.getSearchField().textProperty()
-            .addListener((obs, previous, next) -> reload());
+            .addListener((obs, previous, next) -> searchDebounce.playFromStart());
 
         view.getFiltersButton().setOnAction(event -> {
             if (view.isFilterDrawerOpen()) {
@@ -293,6 +297,7 @@ public class MainController {
         view.getSettingsView().setOnTabDisplayModeChanged(
                 () -> view.applyTabDisplayMode(AppPreferences.getTypeTabDisplayMode()));
         view.getSettingsView().setOnDataRestored(() -> {
+            UiUtils.clearImageCache();
             reloadFilterOptions();
             reload();
         });
@@ -470,76 +475,77 @@ public class MainController {
         boolean forceExpand = (searchText != null && !searchText.isBlank()) || !activeChips.isEmpty();
 
         if (pendingMode) {
-            List<ArtworkCard> inProgress = new ArrayList<>();
-            List<ArtworkCard> pending = new ArrayList<>();
+            List<CatalogEntry> inProgressEntries = new ArrayList<>();
+            List<CatalogEntry> pendingEntries = new ArrayList<>();
             for (CatalogEntry entry : entries) {
-                ArtworkCard card = createCard(entry, true, showType);
                 if (entry.record().state() == ReviewState.WATCHING) {
-                    inProgress.add(card);
+                    inProgressEntries.add(entry);
                 } else {
-                    pending.add(card);
+                    pendingEntries.add(entry);
                 }
             }
             List<SectionData> sections = List.of(
                     new SectionData(
                             "WATCHING",
                             "En curso",
-                            inProgress,
+                            inProgressEntries.size(),
+                            i -> createCard(inProgressEntries.get(i), true, showType),
                             !forceExpand && inProgressSectionCollapsed,
                             true,
-                            () -> {
-                                inProgressSectionCollapsed = !inProgressSectionCollapsed;
-                                reload();
-                            }),
+                            collapsed -> inProgressSectionCollapsed = collapsed),
                     new SectionData(
                             "PENDING",
                             "Pendientes",
-                            pending,
+                            pendingEntries.size(),
+                            i -> createCard(pendingEntries.get(i), true, showType),
                             !forceExpand && pendingSectionCollapsed,
                             true,
-                            () -> {
-                                pendingSectionCollapsed = !pendingSectionCollapsed;
-                                reload();
-                            }));
+                            collapsed -> pendingSectionCollapsed = collapsed));
             view.showSections(sections);
         } else if (sortOption == ArtworkSortOption.RATING_DESC) {
-            List<ArtworkCard> cards = entries.stream().map(e -> createCard(e, false, showType)).toList();
             view.showSections(List.of(new SectionData(
-                    "FLAT_RATING", "Mejor valoradas", cards, false, false, null)));
+                    "FLAT_RATING",
+                    "Mejor valoradas",
+                    entries.size(),
+                    i -> createCard(entries.get(i), false, showType),
+                    false,
+                    false,
+                    null)));
         } else if (sortOption == ArtworkSortOption.TITLE_ASC) {
-            List<ArtworkCard> cards = entries.stream().map(e -> createCard(e, false, showType)).toList();
             view.showSections(List.of(new SectionData(
-                    "FLAT_TITLE", "Orden alfabético", cards, false, false, null)));
+                    "FLAT_TITLE",
+                    "Orden alfabético",
+                    entries.size(),
+                    i -> createCard(entries.get(i), false, showType),
+                    false,
+                    false,
+                    null)));
         } else {
             HistoryGrouping grouping = AppPreferences.getHistoryGrouping();
             if (grouping == HistoryGrouping.NONE) {
-                List<ArtworkCard> cards = entries.stream().map(e -> createCard(e, false, showType)).toList();
-                view.showCards(cards);
+                view.showCards(entries.size(), i -> createCard(entries.get(i), false, showType));
             } else {
-                Map<String, List<ArtworkCard>> grouped = new LinkedHashMap<>();
+                Map<String, List<CatalogEntry>> grouped = new LinkedHashMap<>();
                 for (CatalogEntry entry : entries) {
                     String label = Formats.formatHistorySectionLabel(entry.record(), grouping);
-                    grouped.computeIfAbsent(label, k -> new ArrayList<>())
-                            .add(createCard(entry, false, showType));
+                    grouped.computeIfAbsent(label, k -> new ArrayList<>()).add(entry);
                 }
                 List<SectionData> sections = new ArrayList<>(grouped.size());
                 boolean collapsePast = AppPreferences.isCollapsePastHistoryDefault();
-                for (Map.Entry<String, List<ArtworkCard>> group : grouped.entrySet()) {
+                for (Map.Entry<String, List<CatalogEntry>> group : grouped.entrySet()) {
                     String label = group.getKey();
+                    List<CatalogEntry> groupEntries = group.getValue();
                     boolean defaultCollapsed = collapsePast && !Formats.isCurrentHistorySection(label, grouping);
                     boolean isCollapsed = !forceExpand
                             && historySectionCollapseOverrides.getOrDefault(label, defaultCollapsed);
                     sections.add(new SectionData(
                             label,
                             label,
-                            group.getValue(),
+                            groupEntries.size(),
+                            i -> createCard(groupEntries.get(i), false, showType),
                             isCollapsed,
                             true,
-                            () -> {
-                                boolean current = historySectionCollapseOverrides.getOrDefault(label, defaultCollapsed);
-                                historySectionCollapseOverrides.put(label, !current);
-                                reload();
-                            }));
+                            collapsed -> historySectionCollapseOverrides.put(label, collapsed)));
                 }
                 view.showSections(sections);
             }
